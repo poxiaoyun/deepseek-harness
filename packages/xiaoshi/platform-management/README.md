@@ -1,0 +1,70 @@
+---
+description: "The Rune Console business tools: catalogue discovery, guarded calls, guided workflows, and the settings-page channel."
+kind: "package-reference"
+---
+
+# @xiaoshiai/dsh-platform-management
+
+## Summary
+
+Give the model the Console business surface of the signed-in IAM user. `xiaoshi_catalog` discovers the operations the gateway publishes, `xiaoshi_call` runs one read or one user-confirmed write, and `xiaoshi_workflow` drives the guided dataset, application, and batch flows. Every operation is checked against the tenant allowlist, missing scope and required values are asked for in a question card, a write is planned and reviewed before it is submitted, and the submitted contract is re-checked against the catalogue. A browser RPC channel serves the platform connection settings page.
+
+## Use this package
+
+Mount the row beside `tools`, `xiaoshiAuth`, and `userQuestions`. The runtime entry exports `name`, `inject`, `Config`, and `apply`; the catalogue session, result guards, question cards, scope resolution, workflows, tools, and RPC surface live in sibling modules.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `apiserverUrl` | — | APIServer origin; an environment value wins over the row |
+| `billingOpenApiPath` | — | Separate Billing OpenAPI document, when one exists |
+| `requestTimeoutMs` | `20000` | Per-request timeout |
+| `catalogTtlMs` | `30000` | How long an indexed catalogue stays valid |
+| `allowWrites` | `false` | Volatile write switch; a change applies without a remount |
+
+`allowWrites` is the single gate over every write. With it off the tools still read and still track dataset, application, and batch status.
+
+## Model Experience
+
+### Rune business tool results
+
+#### What the model sees
+
+`xiaoshi_catalog` returns the indexed operations with their method, path template, summary, and required parameters. `xiaoshi_call` returns one bounded JSON result, redacted of credential-shaped properties and truncated with a marker when it is oversized. `xiaoshi_workflow` returns each submitted step and its status.
+
+#### Token effect
+
+A catalogue read is the largest result the plugin produces; a narrowed `resultFields` read and the compact paginated instance lists keep a follow-up turn small. Each rendered result is truncated past 42,000 bytes of JSON.
+
+#### KV Cache effect
+
+Tool results enter the transcript like any other tool output, so they invalidate the cached prefix from the call onward. The catalogue itself is host-side and never enters a model request.
+
+### Rune capability guidance
+
+#### What the model sees
+
+Each tool carries one `xiaoshi:rune-business-capabilities` guidance section. It renders nothing until a business tenant is selected, and then names the capabilities the mounted tools actually provide.
+
+##### Registered section text
+
+```markdown
+On the first greeting and when asked what you can do, explicitly name the Rune platform (“Rune 平台” in Chinese) and briefly mention real business capabilities from this list: discover available Console business operations; query the current tenant’s clusters, workspaces, and resources.
+Use the signed-in IAM user’s permission and the selected business tenant. For supported writes, explain that the Host asks for confirmation before submitting.
+Call Rune business tools from the main conversation. Pass only values provided by the user or established by the current scope or verified platform data. Omit missing values so the Host opens a question card. End a cancelled operation without retrying it. Use compact instance lists and follow the returned pagination when more rows are needed.
+Only offer Console business operations. BOSS and platform administration are outside the supported scope. Do not use alternative tools to perform those operations.
+```
+
+#### Token effect
+
+The section adds roughly 190 tokens once a business tenant is selected. The capability list is built from the tools the composition actually mounted, so a composition without `xiaoshi_workflow` is shorter.
+
+#### KV Cache effect
+
+The text changes when the write switch flips or the mounted tool set changes, which invalidates the cached system prefix. It is otherwise stable for the life of the selection.
+
+## Known Limitations and Deferred Work
+
+- Only the Console business surface is reachable; BOSS and platform administration are refused by the allowlist.
+- A workflow step whose catalogue contract changed between plan and submit is refused rather than retried, so the model must plan again.
+- Writes need an interactive main conversation: a delegated agent cannot answer a question card.
+- The settings page reports catalogue coverage per capability group, but a service the gateway publishes outside the declared groups appears only as an extra row.

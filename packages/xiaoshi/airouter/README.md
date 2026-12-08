@@ -1,0 +1,56 @@
+---
+description: "The Rune model gateway as an LLM provider, with AIRouter usage, balance, and audit tools and the settings-page channel."
+kind: "package-reference"
+---
+
+# @xiaoshiai/dsh-airouter
+
+## Summary
+
+Mount the Rune model gateway. The plugin registers the tenant's AIRouter model catalog as the `xiaoshi-airouter` LLM provider, resolves the data-plane key only for inference, and answers a `/xiaoshi-airouter` RPC channel with usage, balance, audit, model, and voice operations for the settings page. Three tools expose the same readers to the model. The model routes re-register when the signed-in tenant changes, and an agent created under a retired route is moved to the current default.
+
+## Use this package
+
+Mount the row beside `connection`. The runtime entry exports `name`, `inject`, `Config`, and `apply`; the HTTP reader, usage projections, account operations, model routes, and voice operations live in sibling modules.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `apiserverUrl` | `https://rune.exp.xiaoshiai.cn` | APIServer origin; the model data plane base URL is derived from it |
+| `channel` | `/xiaoshi-airouter` | Browser RPC channel |
+| `interval` | `7d` | Default usage and audit window |
+| `usagePath` | `/api/airouter/v1/me/usage/dashboard` | Usage dashboard read |
+| `auditPath` | `/api/airouter/v1/me/audit/records` | Audit record read |
+| `profilePath` | `/api/airouter/v1/me/profile` | Profile read that names the billing organization |
+| `balancePath` | `/api/airouter/v2/tenants/{organization}/me/account` | Billing balance read |
+| `tokenUrlPath` | `/iam/oauth2/token` | Client-credentials token endpoint |
+| `timeoutMs` | `10000` | Per-request timeout |
+| `usageTimeoutMs` | `20000` | Timeout of the analytics reads |
+| `catalogTtlMs` | `30000` | How long a tenant catalog stays valid |
+| `serviceToken` | — | Explicit deployment credential |
+| `resource` / `scope` | — | Client-credentials audience and scope |
+| `clientId` / `clientSecret` | — | Client-credentials identity |
+
+A caller without a browser Peer falls back to a deployment credential: an explicit `serviceToken`, then `XIAOSHI_DSH_SERVICE_TOKEN` or `XIAOSHI_AIROUTER_TOKEN`, then IAM client credentials cached until shortly before they expire.
+
+## Model Experience
+
+### AIRouter tool results
+
+#### What the model sees
+
+Three tools — `airouter_usage`, `airouter_balance`, and `airouter_audit` — return bounded JSON text blocks rendered from the same projections the settings page reads. Each result carries the window it was read over, so a later turn can ask for a different interval.
+
+#### Token effect
+
+Each call adds one tool result whose size follows the window: the usage and audit summaries are compact, and a rendered block is truncated past 20,000 characters. The plugin registers no system prompt section of its own.
+
+#### KV Cache effect
+
+Tool results enter the conversation transcript like any other tool output, so they invalidate the cached prefix from the call onward. The catalog reads behind them are host-side and never enter a model request.
+
+## Known Limitations and Deferred Work
+
+- The tenant model catalog is read through the APIServer, so a gateway outage leaves the previous generation registered until the next successful read.
+- Voice operations are capped at 8 MiB of audio and a 90-second upstream timeout.
+- A balance read needs a billing organization; a tenant without Billing reports `not-configured` rather than an error.
+- The deployment credential is resolved once per process and is not rotated while the plugin stays mounted.

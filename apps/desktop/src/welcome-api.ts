@@ -1,75 +1,135 @@
 /** Operations available to the isolated native welcome renderer. */
 
-import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
-import type { ProductEventMap } from '@deepseek-ai/dsh-client-product-analytics/types'
 import type { DesktopLocale } from './locale.ts'
 
 /** Private native welcome channels, installed only while its window exists. */
 export const WELCOME_IPC = {
-  saveApiKey: 'dsh-welcome:save-api-key',
-  analytics: 'dsh-welcome:analytics',
-  analyticsEnabled: 'dsh-welcome:analytics-enabled',
-  skip: 'dsh-welcome:skip',
-  start: 'dsh-welcome:start',
-  cancel: 'dsh-welcome:cancel',
-  copyLink: 'dsh-welcome:copy-link',
-  state: 'dsh-welcome:state',
-  takeNotice: 'dsh-welcome:take-notice',
+  runeLogo: 'dsh-welcome:rune-logo',
+  chooseRuneLogo: 'dsh-welcome:choose-rune-logo',
+  resetRuneLogo: 'dsh-welcome:reset-rune-logo',
+  signIn: 'dsh-welcome:sign-in',
+  tenants: 'dsh-welcome:tenants',
+  selectTenant: 'dsh-welcome:select-tenant',
+  signOut: 'dsh-welcome:sign-out',
+  startupEnvironment: 'dsh-welcome:startup-environment',
+  applyStartupEnvironment: 'dsh-welcome:apply-startup-environment',
 } as const
 
-/** Credential writes return a safe outcome without exposing Host diagnostics. */
-export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false }
+/** Safe outcome of one IAM sign-in attempt; the message never carries upstream diagnostics. */
+export type WelcomeSignInResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly message: string }
 
-/** One-time notification retained by the main process until Welcome receives it. */
-export type WelcomeNotice = 'session-expired'
+/** A current IAM tenant and its availability. */
+export interface WelcomeTenant {
+  readonly id: string
+  readonly name: string
+  readonly enabled: boolean
+}
 
-type WelcomeEventName = 'auth_page_view' | 'auth_page_click' | 'api_key_save_click'
+/** Display-only IAM snapshot safe to publish to the workspace renderer. */
+export interface WelcomeIdentity {
+  readonly signedIn: true
+  readonly user?: { readonly name?: string; readonly displayName?: string; readonly email?: string }
+  readonly avatar?: string
+  readonly tenant?: WelcomeTenant
+}
+
+/** Native Host success may also carry the authenticated identity. */
+export type WelcomeAdmissionResult =
+  | { readonly ok: true; readonly identity?: WelcomeIdentity }
+  | { readonly ok: false; readonly message: string }
+
+/** Membership lookup for the signed-in user. */
+export type WelcomeTenantResult =
+  | { readonly ok: true; readonly signedIn: boolean; readonly tenants: readonly WelcomeTenant[] }
+  | { readonly ok: false; readonly message: string }
+
+/** Non-secret environment variables the native welcome window can override. */
+export const WELCOME_ENV_KEYS = ['DSH_HOME', 'XIAOSHI_APISERVER_URL'] as const
+
+/** One supported startup environment variable. */
+export type WelcomeEnvironmentKey = typeof WELCOME_ENV_KEYS[number]
+
+/** Values scoped to the supported startup variables. */
+export type WelcomeEnvironment = Partial<Record<WelcomeEnvironmentKey, string>>
+
+/** Saved overrides and the launch values restored when a field is left empty. */
+export interface WelcomeEnvironmentState {
+  readonly overrides: WelcomeEnvironment
+  readonly inherited: WelcomeEnvironment
+}
+
+/** Outcome of saving settings and scheduling the app restart. */
+export type WelcomeEnvironmentResult =
+  | { readonly ok: true; readonly restarting: boolean }
+  | { readonly ok: false; readonly reason: 'invalid'; readonly field?: WelcomeEnvironmentKey }
+  | { readonly ok: false; readonly reason: 'home' | 'cancelled' | 'unavailable' | 'write' }
+
+export interface RuneLogoState {
+  readonly revision: number
+  readonly customized: boolean
+}
+
+export type RuneLogoChange =
+  | { readonly ok: true; readonly logo: RuneLogoState }
+  | { readonly ok: false; readonly reason: 'cancelled' | 'invalid' | 'write' }
+
+interface WelcomeLogoActions {
+  runeLogo(): Promise<RuneLogoState>
+  chooseRuneLogo(): Promise<RuneLogoChange>
+  resetRuneLogo(): Promise<RuneLogoChange>
+}
 
 /** Host-owned operations used by the welcome window. */
 export interface WelcomeOperations {
-  /** @param eventName - allowed welcome event. @param attributes - approved fields without credentials. */
-  analytics?<K extends WelcomeEventName>(eventName: K, attributes: ProductEventMap[K]): Promise<void>
-  /** @returns the Host's current effective collection policy. */
-  analyticsEnabled(): Promise<boolean>
-  /** @returns the pending notification, clearing it before another renderer can receive it. */
-  takeNotice(): Promise<WelcomeNotice | undefined>
-  /** @returns account state after starting a login attempt. */
-  startSignIn(): Promise<AccountView>
-  /** @param id - attempt to cancel. @returns the settled state. */
-  cancelSignIn(id: SignInAttemptId): Promise<AccountView>
-  /** @param id - current waiting attempt whose authorization URL is copied to the system clipboard. */
-  copySignInLink(id: SignInAttemptId): Promise<void>
-
+  runeLogo(): RuneLogoState
+  saveRuneLogo(path: string): Promise<RuneLogoState>
+  resetRuneLogo(): Promise<RuneLogoState>
   /**
-   * Store the official provider's key before entering the workspace.
-   * @param value - validated, trimmed API key.
-   * @returns whether the write completed, without private error details.
+   * Authenticate against XiaoShi IAM before showing the tenant picker.
+   * @param username - submitted IAM username or email.
+   * @param password - submitted IAM password.
+   * @returns success, or a user-facing failure message.
    */
-  saveApiKey(value: string): Promise<WelcomeSaveResult>
+  signIn(username: string, password: string): Promise<WelcomeSignInResult>
+  /** @returns Membership or a safe failure for the welcome renderer. */
+  tenants(): Promise<WelcomeTenantResult>
+  /** @param tenantId - chosen IAM tenant. @returns the workspace admission outcome. */
+  selectTenant(tenantId: string): Promise<WelcomeSignInResult>
+  /** End the IAM login while the picker is visible. */
+  signOut(): Promise<void>
+  /** @returns The display-only values for the welcome startup settings form. */
+  startupEnvironment(): Promise<WelcomeEnvironmentState>
   /**
-   * Enter the workspace without writing an onboarding-completion setting.
-   * @returns completion after the workspace opens.
+   * @param values - Proposed override fields.
+   * @returns The restart or refusal outcome.
    */
-  skip(): Promise<void>
+  applyStartupEnvironment(values: unknown, restart?: boolean): Promise<WelcomeEnvironmentResult>
 }
 
-/** The renderer receives localized copy, login operations, and safe account snapshots. */
-export type WelcomeApi = DesktopLocale & WelcomeOperations & {
-  /** @param listener - safe account snapshot recipient. @returns subscription disposer. */
-  onAccountState(listener: (state: AccountView) => void): () => void
-}
+/** The renderer receives localized copy and IAM entry operations. */
+export type WelcomeApi = DesktopLocale & Omit<WelcomeOperations, 'applyStartupEnvironment' | 'runeLogo' | 'saveRuneLogo' | 'resetRuneLogo'>
+  & WelcomeLogoActions & {
+  /**
+   * @param values - Complete replacement of the overrides.
+   * @param restart - Restart even when the overrides are unchanged, after a logo change.
+   * @returns The restart or refusal outcome.
+   */
+    applyStartupEnvironment(values: WelcomeEnvironment, restart?: boolean): Promise<WelcomeEnvironmentResult>
+  }
 
-/** Authentication facts supplied at cold start or after a completed sign-out. */
+/** Authentication facts supplied at cold start. */
 export interface WelcomeAuthentication {
-  readonly loggedIn: boolean
-  readonly hasApiKey: boolean
+  readonly iamSignedIn: boolean
+  readonly iamTenantSelected: boolean
 }
 
 /**
- * Decide whether a startup or sign-out requires the welcome entry.
- * @param authentication - current account and independently stored API-key facts.
- * @returns true only when neither authentication route is configured.
+ * Decide whether the native welcome window is required.
+ * @param authentication - current IAM session and tenant admission.
+ * @returns true when sign-in or tenant selection is required.
  */
 export function needsWelcome(authentication: WelcomeAuthentication): boolean {
-  return !authentication.loggedIn && !authentication.hasApiKey
+  return !authentication.iamSignedIn || !authentication.iamTenantSelected
 }

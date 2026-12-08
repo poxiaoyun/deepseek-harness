@@ -48,6 +48,7 @@ function selection(settings: { provider: string; model: string; reasoningEffort?
  */
 export class AgentDefaultModelConfig extends Service {
   private saves: Promise<void> = Promise.resolve()
+  private resolveSelection: ((selection: ModelSelection) => ModelSelection) | undefined
 
   static Config = z.object({
     provider: z.string().required().volatile(),
@@ -67,10 +68,22 @@ export class AgentDefaultModelConfig extends Service {
    */
   currentSelection(): ModelSelection {
     const reasoningEffort = this.config.reasoningEffort.get()
-    return selection({
+    const configured = selection({
       provider: this.config.provider.get(), model: this.config.model.get(),
       ...reasoningEffort === undefined ? {} : { reasoningEffort },
     })
+    return this.resolveSelection?.(configured) ?? configured
+  }
+
+  /**
+   * Apply the deployment's live catalog to the configured default.
+   * @param resolve - synchronous resolver of the current catalog.
+   * @returns a disposer that restores the configured default.
+   */
+  registerResolver(resolve: (selection: ModelSelection) => ModelSelection): () => void {
+    if (this.resolveSelection !== undefined) throw new Error('default model resolver already registered')
+    this.resolveSelection = resolve
+    return () => { if (this.resolveSelection === resolve) this.resolveSelection = undefined }
   }
 
   /**

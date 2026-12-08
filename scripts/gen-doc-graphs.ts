@@ -138,6 +138,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Serves the owner-only upload route that imports each conversation of a DeepSeek chat export as a Session, and the upload limits the browser checks first.',
   },
   {
+    key: 'xiaoshiAuth',
+    pkg: 'iam-auth',
+    title: 'XiaoShi IAM session',
+    mode: 'service',
+    consumers: ['airouter', 'platform-management'],
+    note: 'Owns the signed-in XiaoShi IAM credential, the selected business tenant, and the platform scope the Rune packages call through.',
+  },
+  {
     key: 'headlessStartup',
     pkg: 'headless',
     title: 'Headless invocation options',

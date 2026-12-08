@@ -2,151 +2,178 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Welcome } from '../src/client/WelcomePage.tsx'
-import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveDesktopLocale } from '../src/locale.ts'
-import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
-import type { WelcomeSaveResult, WelcomeNotice } from '../src/welcome-api.ts'
+import type { WelcomeApi, WelcomeTenant } from '../src/welcome-api.ts'
 
 const html = readFileSync(join(import.meta.dirname, '../renderer/welcome.html'), 'utf8')
 afterEach(cleanup)
 
-function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotice | undefined>>().mockResolvedValue(undefined)) {
+// jsdom ships the dialog element without its modal methods; the startup editor
+// opens itself through showModal().
+beforeAll(() => {
+  const proto = globalThis.HTMLDialogElement.prototype
+  proto.showModal = function showModal(this: HTMLDialogElement): void { this.setAttribute('open', '') }
+  proto.close = function close(this: HTMLDialogElement): void { this.removeAttribute('open') }
+})
+
+const TENANTS: readonly WelcomeTenant[] = [
+  { id: 'tenant-1', name: 'Tenant One', enabled: true },
+  { id: 'tenant-2', name: 'Tenant Two', enabled: false },
+]
+
+function mount(language = 'zh-CN', overrides: Partial<WelcomeApi> = {}) {
   cleanup()
-  const stopAccount = vi.fn()
-  const api = {
-    takeNotice,
-    analytics: vi.fn(async (_event: string, _attributes: object) => {}),
-    analyticsEnabled: async () => true,
-    onAccountState: vi.fn((_listener: (state: AccountView) => void) => stopAccount),
-    startSignIn: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
-    cancelSignIn: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
-    copySignInLink: vi.fn(async () => undefined),
-    ...resolveDesktopLocale(language),
-    saveApiKey: vi.fn<(value: string) => Promise<WelcomeSaveResult>>().mockResolvedValue({ ok: true }),
-    skip: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+  const calls = {
+    runeLogo: vi.fn<WelcomeApi['runeLogo']>(async () => ({ revision: 3, customized: false })),
+    chooseRuneLogo: vi.fn<WelcomeApi['chooseRuneLogo']>(async () => ({ ok: false, reason: 'cancelled' })),
+    resetRuneLogo: vi.fn<WelcomeApi['resetRuneLogo']>(async () => ({ ok: true, logo: { revision: 4, customized: false } })),
+    signIn: vi.fn<WelcomeApi['signIn']>(async () => ({ ok: true })),
+    tenants: vi.fn<WelcomeApi['tenants']>(async () => ({ ok: true, signedIn: false, tenants: TENANTS })),
+    selectTenant: vi.fn<WelcomeApi['selectTenant']>(async () => ({ ok: true })),
+    signOut: vi.fn<WelcomeApi['signOut']>(async () => {}),
+    startupEnvironment: vi.fn<WelcomeApi['startupEnvironment']>(async () => ({ overrides: {}, inherited: { DSH_HOME: '/home' } })),
+    applyStartupEnvironment: vi.fn<WelcomeApi['applyStartupEnvironment']>(async () => ({ ok: true, restarting: true })),
   }
+  const api: WelcomeApi = { ...resolveDesktopLocale(language), ...calls, ...overrides }
   const mounted = render(<Welcome api={api} />)
-  const input = document.querySelector('input')!
-  const button = (id: string) => document.querySelector<HTMLButtonElement>(id)!
-  const enterKey = (value: string) => {
-    fireEvent.change(input, { target: { value } })
-  }
-  const submit = () => fireEvent.submit(document.querySelector('form')!)
-  const copy = () => {
-    const heading = document.querySelector('main')!.getAttribute('aria-labelledby')!
-    return [
-      document.title, document.querySelector('img')!.alt, document.getElementById(heading)!.textContent,
-      ...heading === 'welcome-heading' ? [document.querySelector('#welcome-description')!.textContent] : [],
-      ...heading === 'key-title' ? [document.querySelector('#key-description')!.textContent, `${input.placeholder} [password]`] : [],
-      ...[...document.querySelectorAll('button')].filter(item => item.closest('[hidden]') === null)
-        .map(item => `${item.textContent || item.getAttribute('aria-label')}${item.disabled ? ' [disabled]' : ''}`),
-      '',
-    ].join('\n')
-  }
-  return { document, api, input, button, enterKey, submit, copy, unmount: mounted.unmount, stopAccount }
+  const field = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!
+  const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!
+  const submit = (id: string) => { fireEvent.submit(document.querySelector(`#${id}`)!) }
+  return { document, api, calls, field, button, submit, unmount: mounted.unmount }
+}
+
+/** Let the mounted entry settle its logo and tenant reads. */
+async function settle(): Promise<void> {
+  await act(async () => { await Promise.resolve() })
+  await act(async () => { await Promise.resolve() })
 }
 
 describe('desktop welcome presentation', () => {
-  it.each(['zh-CN', 'en'])('renders the %s entry and API-key step', async (language) => {
+  it.each(['zh-CN', 'en'])('opens the %s IAM entry from the shell dictionaries', async (language) => {
     const view = mount(language)
+    await settle()
     expect(view.document.documentElement.lang).toBe(language)
-    expect(view.document.querySelector('img')!.getAttribute('src')).toBe('assets/welcome-brand.svg')
-    await expect(view.copy()).toMatchFileSnapshot(`./expected/welcome/${language}.expected.txt`)
-    fireEvent.click(view.button('#api-key'))
-    expect(view.document.activeElement).toBe(view.input)
-    expect(view.input.type).toBe('password')
-    await expect(view.copy()).toMatchFileSnapshot(`./expected/welcome/${language}-api-key.expected.txt`)
+    expect(view.document.title).toBe('Rune')
+    expect(view.document.querySelector('img')!.getAttribute('src')).toBe('dsh-app://shell/rune-logo.png?v=3')
+    expect(view.calls.runeLogo).toHaveBeenCalledOnce()
+    expect(view.calls.tenants).toHaveBeenCalledOnce()
+    expect(view.field('iam-username').placeholder).toBe(view.api.messages.welcomeIamUsername)
+    expect(view.field('iam-password').type).toBe('password')
+    expect(view.document.querySelector('h1')!.textContent).toBe(`${view.api.messages.welcomeTaglineBefore}Rune`)
+    // Both credentials are required before the entry can be submitted.
+    expect(view.button('button[form="iam-form"]').disabled).toBe(true)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('sends one trimmed key, prevents competing actions, and clears it after saving', async () => {
+  it('sends the submitted credentials, locks the form while signing in, and clears the password', async () => {
     const view = mount()
-    const saved = Promise.withResolvers<WelcomeSaveResult>()
-    view.api.saveApiKey.mockReturnValue(saved.promise)
-    fireEvent.click(view.button('#api-key'))
-    view.enterKey('  sk-desktop-example  ')
-    view.submit()
-    view.submit()
-    fireEvent.click(view.button('#skip-key'))
-    fireEvent.click(view.button('#back-to-login'))
-    expect(view.api.saveApiKey).toHaveBeenCalledExactlyOnceWith('sk-desktop-example')
-    expect(view.api.skip).not.toHaveBeenCalled()
-    expect(view.button('#save-key').disabled).toBe(true)
-    expect(view.button('#save-key').textContent).toBe(view.api.messages.welcomeKeySave)
-    expect(view.button('#back-to-login').disabled).toBe(true)
-    expect(view.document.querySelector<HTMLElement>('#key-form')!.hidden).toBe(false)
-    saved.resolve({ ok: true })
-    await vi.waitFor(() => { expect(view.input.value).toBe('') })
-    expect(view.document.body.textContent).not.toContain('sk-desktop-example')
+    await settle()
+    const pending = Promise.withResolvers<{ ok: true }>()
+    view.calls.signIn.mockReturnValueOnce(pending.promise)
+    fireEvent.change(view.field('iam-username'), { target: { value: '  user  ' } })
+    fireEvent.change(view.field('iam-password'), { target: { value: 'secret' } })
+    expect(view.button('button[form="iam-form"]').disabled).toBe(false)
+    view.submit('iam-form')
+    await act(async () => { await Promise.resolve() })
+    expect(view.calls.signIn).toHaveBeenCalledExactlyOnceWith('  user  ', 'secret')
+    expect(view.button('button[form="iam-form"]').disabled).toBe(true)
+    expect(view.button('button[form="iam-form"]').textContent).toBe(view.api.messages.welcomeAuthExchanging)
+    expect(view.field('iam-username').disabled).toBe(true)
+    view.calls.tenants.mockResolvedValueOnce({ ok: true, signedIn: true, tenants: TENANTS })
+    await act(async () => { pending.resolve({ ok: true }); await pending.promise })
+    await settle()
+    expect(view.document.body.textContent).not.toContain('secret')
+    expect(view.document.querySelector('#tenant-form')).not.toBeNull()
   })
 
-  it.each(['', 'bad key', '密钥', 'DEEPSEEK_API_KEY=sk-example', '"sk-example"', '`sk-example`'])(
-    'rejects invalid input before sending it: %s', (value) => {
-      const view = mount()
-      fireEvent.click(view.button('#api-key'))
-      view.enterKey(value)
-      view.submit()
-      expect(view.api.saveApiKey).not.toHaveBeenCalled()
-      expect(view.document.querySelector<HTMLElement>('#key-error')!.hidden).toBe(false)
-      expect(view.input.getAttribute('aria-invalid')).toBe('true')
-    },
-  )
-
-  it('retains an unsaved draft and allows retry after a refused save', async () => {
+  it('shows a refused sign-in message and keeps the username draft', async () => {
     const view = mount()
-    view.api.saveApiKey.mockResolvedValue({ ok: false })
-    fireEvent.click(view.button('#api-key'))
-    view.enterKey('sk-retry')
-    view.submit()
-    await vi.waitFor(() => { expect(view.button('#save-key').disabled).toBe(false) })
-    expect(view.input.value).toBe('sk-retry')
-    expect(view.document.querySelector('#key-error')!.textContent).toBe(view.api.messages.welcomeKeyFailed)
-    view.api.saveApiKey.mockResolvedValue({ ok: true })
-    view.submit()
-    await vi.waitFor(() => { expect(view.input.value).toBe('') })
+    await settle()
+    view.calls.signIn.mockResolvedValueOnce({ ok: false, message: 'Bad credentials' })
+    fireEvent.change(view.field('iam-username'), { target: { value: 'user' } })
+    fireEvent.change(view.field('iam-password'), { target: { value: 'wrong' } })
+    view.submit('iam-form')
+    await settle()
+    expect(screen.getByRole('alert').textContent).toBe('Bad credentials')
+    expect(view.field('iam-username').value).toBe('user')
+    // A refusal without a message falls back to the shell dictionary.
+    view.calls.signIn.mockResolvedValueOnce({ ok: false, message: '' })
+    view.submit('iam-form')
+    await settle()
+    expect(screen.getByRole('alert').textContent).toBe(view.api.messages.welcomeIamFailed)
   })
 
-  it('skips without saving and starts a fresh renderer at the entry again', async () => {
+  it('reports a rejected sign-in call and a failed tenant read, then reloads on retry', async () => {
     const view = mount()
-    const skipped = Promise.withResolvers<undefined>()
-    view.api.skip.mockReturnValue(skipped.promise)
-    fireEvent.click(view.button('#api-key'))
-    view.enterKey('sk-not-saved')
-    fireEvent.click(view.button('#skip-key'))
-    try {
-      expect(view.button('#save-key').textContent).toBe(view.api.messages.welcomeKeySave)
-      expect(view.button('#skip-key').textContent).toBe(view.api.messages.welcomeKeyLater)
-      expect(view.button('#save-key').disabled).toBe(true)
-      expect(view.button('#skip-key').disabled).toBe(true)
-      expect(view.button('#back-to-login').disabled).toBe(true)
-      fireEvent.click(view.button('#skip-key'))
-      view.submit()
-      expect(view.api.skip).toHaveBeenCalledOnce()
-      expect(view.api.saveApiKey).not.toHaveBeenCalled()
-    } finally {
-      skipped.resolve(undefined)
-    }
-    await vi.waitFor(() => { expect(view.input.value).toBe('') })
-    expect(view.api.skip).toHaveBeenCalledOnce()
-    expect(view.api.saveApiKey).not.toHaveBeenCalled()
-    expect(mount().document.querySelector<HTMLElement>('#key-form')!.hidden).toBe(true)
+    await settle()
+    view.calls.signIn.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.change(view.field('iam-username'), { target: { value: 'user' } })
+    fireEvent.change(view.field('iam-password'), { target: { value: 'secret' } })
+    view.submit('iam-form')
+    await settle()
+    expect(screen.getByRole('alert').textContent).toBe(view.api.messages.welcomeIamFailed)
+
+    view.calls.tenants.mockResolvedValueOnce({ ok: false, message: '' })
+    view.submit('iam-form')
+    await settle()
+    expect(screen.getByRole('alert').textContent).toBe(view.api.messages.welcomeTenantLoadFailed)
+    const retry = [...document.querySelectorAll('button')].find(item => item.textContent === view.api.messages.welcomeTenantRetry)!
+    expect(retry).toBeDefined()
+    view.calls.tenants.mockResolvedValueOnce({ ok: true, signedIn: true, tenants: TENANTS })
+    fireEvent.click(retry)
+    await settle()
+    expect(view.calls.tenants).toHaveBeenCalledTimes(3)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('returns to the entry without saving and clears the draft and validation error', () => {
-    const view = mount()
-    fireEvent.click(view.button('#api-key'))
-    view.enterKey('invalid key')
-    view.submit()
-    fireEvent.click(view.button('#back-to-login'))
-    expect(view.document.querySelector<HTMLElement>('#key-form')!.hidden).toBe(true)
-    expect(view.document.activeElement).toBe(view.button('#api-key'))
-    expect(view.input.value).toBe('')
-    expect(view.api.saveApiKey).not.toHaveBeenCalled()
-    expect(view.api.skip).not.toHaveBeenCalled()
-    fireEvent.click(view.button('#api-key'))
-    expect(view.input.value).toBe('')
-    expect(view.document.querySelector<HTMLElement>('#key-error')!.hidden).toBe(true)
-    expect(view.button('#save-key').disabled).toBe(true)
+  it('admits only an enabled tenant and reports a refused admission', async () => {
+    const view = mount('en')
+    await settle()
+    view.calls.tenants.mockResolvedValue({ ok: true, signedIn: true, tenants: TENANTS })
+    fireEvent.change(view.field('iam-username'), { target: { value: 'user' } })
+    fireEvent.change(view.field('iam-password'), { target: { value: 'secret' } })
+    view.submit('iam-form')
+    await settle()
+    const options = [...document.querySelectorAll<HTMLInputElement>('input[name="tenant"]')]
+    expect(options.map(option => option.value)).toEqual(['tenant-1', 'tenant-2'])
+    expect(options[1]!.disabled).toBe(true)
+    // A disabled tenant can never be selected, so the entry stays closed.
+    view.submit('tenant-form')
+    expect(view.calls.selectTenant).not.toHaveBeenCalled()
+
+    fireEvent.click(options[0]!)
+    expect(view.button('button[form="tenant-form"]').disabled).toBe(false)
+    view.calls.selectTenant.mockResolvedValueOnce({ ok: false, message: 'no admission' })
+    view.submit('tenant-form')
+    await settle()
+    expect(view.calls.selectTenant).toHaveBeenCalledExactlyOnceWith('tenant-1')
+    expect(screen.getByRole('alert').textContent).toBe('no admission')
+
+    view.submit('tenant-form')
+    await settle()
+    expect(view.calls.selectTenant).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('explains an account without enabled tenants and signs back out to the entry', async () => {
+    const view = mount('en')
+    await settle()
+    view.calls.tenants.mockResolvedValue({ ok: true, signedIn: true, tenants: [{ id: 'tenant-2', name: 'Tenant Two', enabled: false }] })
+    fireEvent.change(view.field('iam-username'), { target: { value: 'user' } })
+    fireEvent.change(view.field('iam-password'), { target: { value: 'secret' } })
+    view.submit('iam-form')
+    await settle()
+    expect(view.document.body.textContent).toContain(view.api.messages.welcomeTenantEmpty)
+    expect(view.button('button[form="tenant-form"]').disabled).toBe(true)
+
+    const signOut = [...document.querySelectorAll('button')].find(item => item.textContent === view.api.messages.welcomeTenantSignOut)!
+    fireEvent.click(signOut)
+    await settle()
+    expect(view.calls.signOut).toHaveBeenCalledOnce()
+    expect(view.field('iam-username')).toBeDefined()
+    expect(view.document.querySelector('#tenant-form')).toBeNull()
   })
 
   it('keeps visible copy in the shell dictionaries and denies network access', () => {
@@ -156,188 +183,66 @@ describe('desktop welcome presentation', () => {
   })
 })
 
-it.each(['zh-CN', 'en'])('renders %s timeout with manual retry and API-key alternative', async (language) => {
-  const view = mount(language)
-  const receive = (state: AccountView) => { act(() => { view.api.onAccountState.mock.calls[0]![0](state) }) }
-  receive({ status: 'signed-out', links: { usageUrl: '', topUpUrl: '' }, attempt: { id: 'expired' as NonNullable<AccountView['attempt']>['id'], phase: 'expired' } })
-  expect(view.button('#auth-retry').hidden).toBe(false)
-  expect(view.button('#auth-api-key').hidden).toBe(false)
-  expect(view.api.startSignIn).not.toHaveBeenCalled()
-  await expect(view.copy() + view.document.querySelector('#auth-description')!.textContent + '\n').toMatchFileSnapshot(`./expected/welcome/${language}-timeout.expected.txt`)
-  fireEvent.click(view.button('#auth-api-key'))
-  expect(view.document.querySelector('#auth-page')!.hasAttribute('hidden')).toBe(true)
-  expect(view.document.querySelector('#key-form')!.hasAttribute('hidden')).toBe(false)
-})
-
-it.each(['zh-CN', 'en'])('renders %s browser fallback and copies only the active login link', async (language) => {
-  const view = mount(language)
-  const receive = (state: AccountView) => { act(() => { view.api.onAccountState.mock.calls[0]![0](state) }) }
-  const waiting: AccountView = { status: 'signed-out', links: { usageUrl: '', topUpUrl: '' },
-    attempt: { id: 'waiting' as NonNullable<AccountView['attempt']>['id'], phase: 'waiting-browser', authorizeUrl: 'https://example.test/login' } }
-  receive(waiting)
-  await expect(view.copy() + view.document.querySelector('#auth-description')!.textContent + '\n')
-    .toMatchFileSnapshot(`./expected/welcome/${language}-waiting.expected.txt`)
-  fireEvent.click(view.button('#auth-copy'))
-  await vi.waitFor(() => { expect(view.button('#auth-copy').textContent).toBe(view.api.messages.welcomeAuthCopied) })
-  expect(view.api.copySignInLink).toHaveBeenCalledWith('waiting')
-  await vi.waitFor(() => { expect(view.button('#auth-copy').disabled).toBe(false) }, { timeout: 3000 })
-  view.api.copySignInLink.mockRejectedValueOnce(new Error('clipboard unavailable'))
-  fireEvent.click(view.button('#auth-copy'))
-  await vi.waitFor(() => { expect(view.button('#auth-copy').textContent).toBe(view.api.messages.welcomeAuthCopyFailed) })
-  expect(view.button('#auth-cancel').disabled).toBe(false)
-  receive({ ...waiting, attempt: { ...waiting.attempt!, phase: 'exchanging' } })
-  expect(view.button('#auth-copy').hidden).toBe(true)
-  expect(view.button('#auth-loading').hidden).toBe(false)
-  receive({ ...waiting, attempt: { ...waiting.attempt!, phase: 'cancelled' } })
-  expect(view.document.querySelector('main')!.classList.contains('waiting-page')).toBe(false)
-})
-
-it('keeps a newer account notification when the start response arrives late', async () => {
-  const view = mount()
-  const started = Promise.withResolvers<AccountView>()
-  view.api.startSignIn.mockReturnValueOnce(started.promise)
-  fireEvent.click(view.button('#sign-in'))
-  expect(view.button('#auth-cancel').disabled).toBe(true)
-  const state: AccountView = { status: 'signed-out', links: { usageUrl: '', topUpUrl: '' },
-    attempt: { id: 'attempt' as NonNullable<AccountView['attempt']>['id'], phase: 'expired' } }
-  act(() => { view.api.onAccountState.mock.calls[0]![0](state) })
-  await act(async () => { started.resolve({ ...state, attempt: { ...state.attempt!, phase: 'waiting-browser' } }); await started.promise })
-  expect(view.document.querySelector('#auth-status')!.textContent).toBe(view.api.messages.welcomeAuthExpired)
-  expect(view.button('#auth-retry').hidden).toBe(false)
-})
-
-it('does not restore a copied-link status after leaving the waiting phase', async () => {
-  const view = mount()
-  const copied = Promise.withResolvers<undefined>()
-  view.api.copySignInLink.mockReturnValueOnce(copied.promise)
-  const waiting: AccountView = { status: 'signed-out', links: { usageUrl: '', topUpUrl: '' },
-    attempt: { id: 'attempt' as NonNullable<AccountView['attempt']>['id'], phase: 'waiting-browser' } }
-  act(() => { view.api.onAccountState.mock.calls[0]![0](waiting) })
-  fireEvent.click(view.button('#auth-copy'))
-  expect(view.button('#auth-copy').disabled).toBe(true)
-  act(() => { view.api.onAccountState.mock.calls[0]![0]({ ...waiting, attempt: { ...waiting.attempt!, phase: 'exchanging' } }) })
-  await act(async () => { copied.resolve(undefined); await copied.promise })
-  expect(view.button('#auth-copy').hidden).toBe(true)
-  expect(view.button('#auth-copy').textContent).toBe(view.api.messages.welcomeAuthCopyLink)
-})
-
-it('keeps the key draft while account notifications arrive and releases the subscription on unmount', () => {
-  const view = mount()
-  fireEvent.click(view.button('#api-key'))
-  view.enterKey('sk-draft')
-  act(() => { view.api.onAccountState.mock.calls[0]![0]({ status: 'signed-out', links: { usageUrl: '', topUpUrl: '' },
-    attempt: { id: 'expired' as NonNullable<AccountView['attempt']>['id'], phase: 'expired' } }) })
-  expect(view.document.querySelector<HTMLElement>('#key-form')!.hidden).toBe(false)
-  expect(view.input.value).toBe('sk-draft')
-  view.unmount()
-  expect(view.stopAccount).toHaveBeenCalledOnce()
-})
-
-it.each(['copied', 'failed'] as const)('restores the copy action after %s feedback and cleans up on unmount', async (result) => {
-  vi.useFakeTimers()
-  try {
+describe('desktop welcome startup settings', () => {
+  it('reads the launch environment and applies an override with a restart', async () => {
     const view = mount('en')
-    if (result === 'failed') view.api.copySignInLink.mockRejectedValue(new Error('clipboard unavailable'))
-    const waiting: AccountView = { status: 'signed-out', links: { usageUrl: '', topUpUrl: '' },
-      attempt: { id: 'waiting' as NonNullable<AccountView['attempt']>['id'], phase: 'waiting-browser' } }
-    act(() => { view.api.onAccountState.mock.calls[0]![0](waiting) })
-    const feedback = result === 'copied' ? view.api.messages.welcomeAuthCopied : view.api.messages.welcomeAuthCopyFailed
-    const copy = async () => { await act(async () => { fireEvent.click(view.button('#auth-copy')) }) }
-    await copy()
-    expect(view.button('#auth-copy').textContent).toBe(feedback)
-    expect(view.button('#auth-copy').disabled).toBe(result === 'copied')
-    await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
-    await copy()
-    expect(view.api.copySignInLink).toHaveBeenCalledTimes(result === 'copied' ? 1 : 2)
-    await act(async () => { await vi.advanceTimersByTimeAsync(result === 'copied' ? 499 : 1999) })
-    expect(view.button('#auth-copy').textContent).toBe(feedback)
-    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
-    expect(view.button('#auth-copy').textContent).toBe(view.api.messages.welcomeAuthCopyLink)
-    expect(view.button('#auth-copy').disabled).toBe(false)
-    await copy()
-    expect(view.api.copySignInLink).toHaveBeenCalledTimes(result === 'copied' ? 2 : 3)
-    view.unmount()
-    expect(vi.getTimerCount()).toBe(0)
-  } finally {
-    cleanup()
-    vi.useRealTimers()
-  }
-})
+    await settle()
+    fireEvent.click(view.button('.startup-settings-button'))
+    await settle()
+    expect(view.calls.startupEnvironment).toHaveBeenCalledOnce()
+    expect(view.field('startup-DSH_HOME').placeholder).toBe('/home')
+    expect(view.field('startup-XIAOSHI_APISERVER_URL').value).toBe('')
+    const save = view.button('.startup-actions button.primary')
+    expect(save.disabled).toBe(true)
 
-it.each(['zh-CN', 'en'])('keeps the expiry notice visible after returning to Welcome: %s', async (language) => {
-  vi.useFakeTimers()
-  try {
-    const takeNotice = vi.fn<() => Promise<WelcomeNotice | undefined>>().mockResolvedValue(undefined).mockResolvedValueOnce('session-expired')
-    const view = mount(language, takeNotice)
-    await act(async () => {})
-    const publish = view.api.onAccountState.mock.calls[0]![0]
-    const expired: AccountView = { status: 'signed-out', attempt: null,
-      links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' } }
-    await act(async () => { publish(expired) })
-    const notice = screen.getByRole('alert')
-    expect(notice.textContent).toBe(view.api.messages.welcomeSessionExpired)
-    await expect(`${notice.textContent}\n`).toMatchFileSnapshot(`./expected/welcome/${language}-expired.expected.txt`)
-    expect(view.button('#sign-in').closest('[hidden]')).toBeNull()
-    await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
-    expect(screen.queryByRole('alert')).toBeNull()
-    await act(async () => { publish(expired) })
-    expect(screen.queryByRole('alert')).toBeNull()
-    view.unmount()
-    mount(language, takeNotice)
-    await act(async () => {})
-    expect(screen.queryByRole('alert')).toBeNull()
-  } finally { cleanup(); vi.useRealTimers() }
-})
-
-it('does not infer a notification from a retained expired account snapshot', async () => {
-  const view = mount()
-  await act(async () => {
-    view.api.onAccountState.mock.calls[0]![0]({ status: 'signed-out', attempt: null,
-      links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' } })
+    fireEvent.change(view.field('startup-DSH_HOME'), { target: { value: '/elsewhere' } })
+    expect(save.disabled).toBe(false)
+    fireEvent.submit(document.querySelector('.startup-environment form')!)
+    await settle()
+    expect(view.calls.applyStartupEnvironment).toHaveBeenCalledExactlyOnceWith({ DSH_HOME: '/elsewhere' }, false)
   })
-  expect(screen.queryByRole('alert')).toBeNull()
-})
 
-it('keeps the entry usable when notification IPC fails', async () => {
-  const view = mount('en', vi.fn<() => Promise<WelcomeNotice | undefined>>().mockRejectedValue(new Error('closed')))
-  await act(async () => {})
-  expect(screen.queryByRole('alert')).toBeNull()
-  fireEvent.click(view.button('#api-key'))
-  expect(view.input.closest('[hidden]')).toBeNull()
-})
+  it('keeps the editor open and marks the refused field', async () => {
+    const view = mount('en')
+    await settle()
+    fireEvent.click(view.button('.startup-settings-button'))
+    await settle()
+    view.calls.applyStartupEnvironment.mockResolvedValueOnce({ ok: false, reason: 'invalid', field: 'XIAOSHI_APISERVER_URL' })
+    fireEvent.change(view.field('startup-XIAOSHI_APISERVER_URL'), { target: { value: 'not an origin' } })
+    fireEvent.submit(document.querySelector('.startup-environment form')!)
+    await settle()
+    expect(screen.getByRole('alert').textContent).toBe('Enter the HTTP or HTTPS server origin, without a path or credentials.')
+    expect(view.field('startup-XIAOSHI_APISERVER_URL').getAttribute('aria-invalid')).toBe('true')
+    expect(view.document.querySelector('.startup-environment')).not.toBeNull()
+  })
 
-it('ignores a notification received after its renderer unmounts', async () => {
-  const pending = Promise.withResolvers<WelcomeNotice | undefined>()
-  const view = mount('en', vi.fn<() => Promise<WelcomeNotice | undefined>>().mockReturnValue(pending.promise))
-  view.unmount()
-  mount('en')
-  await act(async () => { pending.resolve('session-expired') })
-  expect(screen.queryByRole('alert')).toBeNull()
-})
+  it('publishes a chosen logo and restarts even when no override changed', async () => {
+    const view = mount('en')
+    await settle()
+    fireEvent.click(view.button('.startup-settings-button'))
+    await settle()
+    view.calls.chooseRuneLogo.mockResolvedValueOnce({ ok: true, logo: { revision: 9, customized: true } })
+    const choose = [...document.querySelectorAll('button')].find(item => item.textContent === 'Choose image')!
+    fireEvent.click(choose)
+    await settle()
+    expect(view.calls.chooseRuneLogo).toHaveBeenCalledOnce()
+    expect(view.document.querySelector('.startup-logo-preview')!.getAttribute('src')).toBe('dsh-app://shell/rune-logo.png?v=9')
+    fireEvent.submit(document.querySelector('.startup-environment form')!)
+    await settle()
+    expect(view.calls.applyStartupEnvironment).toHaveBeenCalledExactlyOnceWith({}, true)
+  })
 
-
-it.each(['zh-CN', 'en'])('returns from completed sign-in to the initial page after sign-out: %s', async (language) => {
-  const view = mount(language)
-  const publish = view.api.onAccountState.mock.calls[0]![0]
-  const links = { usageUrl: 'https://example.test/usage', topUpUrl: 'https://example.test/top_up' }
-  act(() => { publish({ status: 'credential-stored', links,
-    attempt: { id: 'completed' as NonNullable<AccountView['attempt']>['id'], phase: 'succeeded' } }) })
-  expect(view.document.querySelector<HTMLElement>('#auth-page')!.hidden).toBe(false)
-  act(() => { publish({ status: 'signed-out', links, attempt: null }) })
-  expect(view.button('#sign-in').closest('[hidden]')).toBeNull()
-  expect(view.document.querySelector<HTMLElement>('#auth-page')!.hidden).toBe(true)
-  await expect(view.copy()).toMatchFileSnapshot(`./expected/welcome/${language}.expected.txt`)
-})
-
-it('reports each return to the welcome entry once, including account cancellation', async () => {
-  const view = mount()
-  expect(view.api.analytics).not.toHaveBeenCalled()
-  fireEvent.click(view.button('#api-key'))
-  fireEvent.click(view.button('#back-to-login'))
-  expect(view.api.analytics.mock.calls.map(([action]) => action)).toEqual(['auth_page_click', 'auth_page_view'])
-  const pending = Promise.withResolvers<AccountView>()
-  view.api.startSignIn.mockReturnValueOnce(pending.promise)
-  fireEvent.click(view.button('#sign-in'))
-  await act(async () => { pending.resolve({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null }) })
-  expect(view.api.analytics.mock.calls.map(([action]) => action)).toEqual(['auth_page_click', 'auth_page_view', 'auth_page_click', 'auth_page_view'])
+  it('reports a failed startup read and retries it', async () => {
+    const view = mount('en')
+    await settle()
+    view.calls.startupEnvironment.mockRejectedValueOnce(new Error('closed'))
+    fireEvent.click(view.button('.startup-settings-button'))
+    await settle()
+    expect(screen.getByRole('alert').textContent).toBe('Could not load startup settings.')
+    const retry = [...document.querySelectorAll('button')].find(item => item.textContent === 'Try again')!
+    fireEvent.click(retry)
+    await settle()
+    expect(view.calls.startupEnvironment).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
 })

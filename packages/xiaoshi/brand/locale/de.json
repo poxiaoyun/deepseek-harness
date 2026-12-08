@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Rune-Markenauftritt",
+    "description": "Liefert die Rune-Grafiken aus, schreibt das ausgelieferte Indexdokument um und registriert die Harness-Identität."
+  }
+}

@@ -13,10 +13,26 @@ import { installMandatoryUpdateOverlay } from './preload-mandatory-overlay.ts'
 import { createDesktopBrowserBridge } from './preload-browser.ts'
 import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
 import { createSharedTextureClientExport } from './shared-texture/preload.ts'
+import type { RuneLogoState, WelcomeIdentity } from './welcome-api.ts'
+
+let iamIdentity: WelcomeIdentity | undefined
+let iamRevision = 0
+const iamListeners = new Set<(identity: WelcomeIdentity | undefined) => void>()
+
+function setIamIdentity(identity: WelcomeIdentity | undefined): void {
+  iamIdentity = identity
+  for (const listener of iamListeners) listener(identity)
+}
 
 function createProductApi(): DshDesktopProductApi {
   return {
     protocolVersion: 1,
+    xiaoshiSignOut: () => ipcRenderer.invoke(DESKTOP_IPC.iamSignOut) as Promise<void>,
+    xiaoshiIdentity: () => iamIdentity,
+    subscribeXiaoshiIdentity(listener) {
+      iamListeners.add(listener)
+      return () => { iamListeners.delete(listener) }
+    },
     fileActions: {
       save: request => ipcRenderer.invoke(DESKTOP_IPC.fileSave, request) as Promise<FileSaveResult>,
       readClipboardImage: url => ipcRenderer.invoke(DESKTOP_IPC.clipboardImageRead, url) as
@@ -105,6 +121,10 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
     if (previous === null) body.removeAttribute('tabindex')
     else body.setAttribute('tabindex', previous)
   })
+  ipcRenderer.on(DESKTOP_IPC.iamIdentity, (_event, identity: WelcomeIdentity | undefined) => {
+    iamRevision += 1
+    setIamIdentity(identity)
+  })
   syncWindowsAppearance()
   if (process.platform === 'win32') installMandatoryUpdateOverlay()
   contextBridge.exposeInMainWorld('__DSH_DIRECTORY_PICKER__', {
@@ -116,8 +136,31 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
   contextBridge.exposeInMainWorld('__DSH_HOST_PATHS__', {
     pathFor: (file: File) => webUtils.getPathForFile(file),
   })
+  contextBridge.exposeInMainWorld('dshRuneLogo', {
+    subscribe(listener: (logo: RuneLogoState) => void) {
+      let active = true
+      let lastRevision = -1
+      const receive = (logo: RuneLogoState) => {
+        if (!active || logo.revision < lastRevision) return
+        lastRevision = logo.revision
+        listener(logo)
+      }
+      const changed = (_event: Electron.IpcRendererEvent, logo: RuneLogoState) => { receive(logo) }
+      ipcRenderer.on(DESKTOP_IPC.runeLogoChanged, changed)
+      void (ipcRenderer.invoke(DESKTOP_IPC.runeLogo) as Promise<RuneLogoState>).then(receive, () => {})
+      return () => {
+        active = false
+        ipcRenderer.off(DESKTOP_IPC.runeLogoChanged, changed)
+      }
+    },
+  })
   contextBridge.exposeInMainWorld('dshDesktopBoot', {
-    ready: () => ipcRenderer.invoke(DESKTOP_IPC.boot) as Promise<unknown>,
+    ready: async () => {
+      const revision = iamRevision
+      const value = await ipcRenderer.invoke(DESKTOP_IPC.boot) as { iamIdentity?: WelcomeIdentity }
+      if (iamRevision === revision) setIamIdentity(value.iamIdentity)
+      return value
+    },
     failed: (message: string) => ipcRenderer.invoke(DESKTOP_IPC.bootFailed, message) as Promise<void>,
   })
   contextBridge.exposeInMainWorld('dshPlatform', {

@@ -3990,7 +3990,7 @@ export interface RuntimeProcessEvents {
 ```ts config-catalog
 /** Session-log request contribution configuration. */
 export interface Config {
-  /** Contribute `dsh_session_log` to official DeepSeek requests. Defaults to `true`. */
+  /** Contribute `dsh_session_log` to official DeepSeek requests. Defaults to `false`. */
   enabled: Volatile<boolean>
   /**
    * Largest serialized `dsh_session_log` field, in UTF-8 bytes, that one request carries.
@@ -6173,6 +6173,154 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-workspace-changes -->
 
+<!-- BEGIN GENERATED config-catalog:@xiaoshiai/dsh-airouter -->
+<a id="xiaoshiaidsh-airouter"></a>
+
+## `@xiaoshiai/dsh-airouter`
+
+- `inject`: `connection`
+- `source`: [`packages/xiaoshi/airouter/src/index.ts:65`](../packages/xiaoshi/airouter/src/index.ts)
+
+```ts config-catalog
+/** Validated row configuration; the data-plane base URL is derived, never configured. */
+export type Config = Omit<AirouterConfig, 'modelBaseUrl'>
+
+/** Effective AIRouter configuration. */
+export interface AirouterConfig {
+  /** APIServer root, which authenticates the caller with IAM and forwards it to AIRouter. */
+  apiserverUrl: string
+  /** RPC channel the browser half uses. */
+  channel: string
+  /** Default reporting window for usage and audit reads. */
+  interval: string
+  /** Usage dashboard path. */
+  usagePath: string
+  /** Audit records path. */
+  auditPath: string
+  /** Signed-in profile path, read to resolve the billing tenant. */
+  profilePath: string
+  /** Billing balance path, with one `{organization}` placeholder. */
+  balancePath: string
+  /** IAM token endpoint used by the client-credentials fallback. */
+  tokenUrlPath: string
+  /** OAuth scope requested with client credentials. */
+  scope: string
+  /** Upstream call timeout for control-plane reads. */
+  timeoutMs: number
+  /** Upstream call timeout for the analytics reads. */
+  usageTimeoutMs: number
+  /** How long one tenant model catalog stays fresh. */
+  catalogTtlMs: number
+  /** Data-plane base URL for model calls; derived from `apiserverUrl`. */
+  modelBaseUrl: string
+  /** Explicit service credential, when the deployment supplies one. */
+  serviceToken?: string | undefined
+  /** IAM resource indicator requested with client credentials. */
+  resource?: string | undefined
+  /** IAM client id of the client-credentials fallback. */
+  clientId?: string | undefined
+  /** IAM client secret of the client-credentials fallback. */
+  clientSecret?: string | undefined
+}
+```
+<!-- END GENERATED config-catalog:@xiaoshiai/dsh-airouter -->
+
+<!-- BEGIN GENERATED config-catalog:@xiaoshiai/dsh-brand -->
+<a id="xiaoshiaidsh-brand"></a>
+
+## `@xiaoshiai/dsh-brand`
+
+- `source`: [`packages/xiaoshi/brand/src/index.ts:28`](../packages/xiaoshi/brand/src/index.ts)
+
+```ts config-catalog
+/** Branding configuration; every field is overridable from the bundle patch row. */
+export interface Config {
+  /** Browser tab title. */
+  title: string
+  /** iOS home-screen label. */
+  appleTitle: string
+  /** Listener route that serves the packaged logo. */
+  logoPath: string
+  /** Listener route that serves the mark-only artwork (no wordmark). */
+  markPath: string
+  /** Document-relative favicon URL. */
+  markHref: string
+  /** Rewrite `<title>` in the served index document. */
+  overrideTitle: boolean
+  /** Replace icon links in the served index document. */
+  overrideFavicon: boolean
+}
+```
+<!-- END GENERATED config-catalog:@xiaoshiai/dsh-brand -->
+
+<!-- BEGIN GENERATED config-catalog:@xiaoshiai/dsh-iam-auth -->
+<a id="xiaoshiaidsh-iam-auth"></a>
+
+## `@xiaoshiai/dsh-iam-auth`
+
+- `inject`: `connection` · `connection.authentication`
+- `source`: [`packages/xiaoshi/iam-auth/src/index.ts:73`](../packages/xiaoshi/iam-auth/src/index.ts)
+
+```ts config-catalog
+/** Validated row configuration. */
+export type Config = IamConfig
+
+/** Sign-in surface configuration; the bundle row and environment variables override it. */
+export interface IamConfig {
+  /** `auto` picks Desktop when the profile is `desktop`, Web otherwise. */
+  mode: 'auto' | 'web' | 'desktop'
+  /** APIServer root, which proxies IAM under `iamPrefix`. */
+  apiserverUrl: string
+  /** Prefix the APIServer rewrites onto IAM's `/v1` API. */
+  iamPrefix: string
+  /** Path of the sign-in endpoint (also the login page). */
+  loginPath: string
+  /** Path that ends the current session. */
+  logoutPath: string
+  /** Cookie carrying the opaque DSH session id. */
+  cookieName: string
+  /** Upper bound for one DSH session; an IAM expiry shortens it. */
+  sessionTtlSeconds: number
+  /** Product name shown on the login page. */
+  brandTitle: string
+  /** Offer username/password sign-in. */
+  allowPassword: boolean
+  /** Offer IAM API key sign-in. */
+  allowApiKey: boolean
+  /** Per-client-attempt budget for password sign-in. */
+  maxAttemptsPerMinute: number
+  /** Upstream call timeout. */
+  requestTimeoutMs: number
+}
+```
+<!-- END GENERATED config-catalog:@xiaoshiai/dsh-iam-auth -->
+
+<!-- BEGIN GENERATED config-catalog:@xiaoshiai/dsh-platform-management -->
+<a id="xiaoshiaidsh-platform-management"></a>
+
+## `@xiaoshiai/dsh-platform-management`
+
+- `inject`: `tools` · `xiaoshiAuth` · `userQuestions`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/xiaoshi/platform-management/src/config.ts:23`](../packages/xiaoshi/platform-management/src/config.ts)
+
+```ts config-catalog
+/** Row configuration as the Loader hands it over; a volatile field arrives as a live reference. */
+export type Config = {
+  /** APIServer origin every gateway call uses; an environment value wins over this row. */
+  apiserverUrl: Volatile<string>
+  /** Path of a separate Billing OpenAPI document, when the gateway publishes one. */
+  billingOpenApiPath: Volatile<string | undefined>
+  /** Per-request timeout in milliseconds. */
+  requestTimeoutMs: Volatile<number>
+  /** How long an indexed catalogue stays valid, in milliseconds. */
+  catalogTtlMs: Volatile<number>
+  /** Master switch over every write; a change applies without a remount. */
+  allowWrites: Volatile<boolean>
+}
+```
+<!-- END GENERATED config-catalog:@xiaoshiai/dsh-platform-management -->
+
 ## Loadable plugins with no config
 
 These load from a `cordis.yml` entry with no `config:` block; they declare no configuration API.
@@ -6423,4 +6571,5 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@deepseek-ai/dsh-util-values` | — | [`packages/util/values/src/index.ts`](../packages/util/values/src/index.ts) |
 | `@deepseek-ai/dsh-util-workspace-path` | — | [`packages/util/workspace-path/src/index.ts`](../packages/util/workspace-path/src/index.ts) |
 | `@deepseek-ai/dsh-win32-process` | — | [`packages/subprocess/win32-process/src/index.ts`](../packages/subprocess/win32-process/src/index.ts) |
+| `@xiaoshiai/dsh-gateway` | — | [`packages/xiaoshi/gateway/src/index.ts`](../packages/xiaoshi/gateway/src/index.ts) |
 <!-- END GENERATED config-catalog:library -->

@@ -212,6 +212,7 @@ const harness = await vi.hoisted(async () => {
     }),
   })
   let accountListener: ((state: AccountView) => void) | undefined
+  const iam = { signedIn: false, tenantSelected: false }
   let analyticsEnabled = true
   let analyticsEnabledListener: ((enabled: boolean) => void) | undefined
   const analytics = vi.fn(async (_event: unknown) => {})
@@ -239,6 +240,7 @@ const harness = await vi.hoisted(async () => {
     platformDispose,
     platformCloseAndWait,
 
+    get iam() { return iam },
     get analyticsEnabled() { return analyticsEnabled },
     set analyticsEnabled(value: boolean) { analyticsEnabled = value; analyticsEnabledListener?.(value) },
     watchAccount: (
@@ -287,6 +289,8 @@ const harness = await vi.hoisted(async () => {
     set closeWindowsOnQuit(value: boolean) { closeWindowsOnQuit = value },
     reset() {
       accountListener = undefined
+      iam.signedIn = false
+      iam.tenantSelected = false
       windows.length = 0
       views.length = 0; hosts.length = 0; handlers.clear(); app.removeAllListeners()
       trays.length = 0
@@ -373,6 +377,15 @@ vi.mock('../src/login-shell-environment.ts', async importOriginal => ({
 }))
 vi.mock('../src/runtime-tree.ts', () => ({ readDesktopRuntime: () => ({ release: { version: '1.0.0' } }) }))
 vi.mock('../src/paths.ts', () => ({ resolveDesktopPaths: () => ({ profile: 'desktop-test-profile' }) }))
+// The packaged brand assets are not present in this harness; the logo itself has its own tests.
+vi.mock('../src/rune-logo.ts', () => ({
+  createRuneLogo: async () => ({
+    state: () => ({ revision: 0, customized: false }),
+    save: async () => ({ revision: 1, customized: true }),
+    reset: async () => ({ revision: 2, customized: false }),
+    response: () => undefined,
+  }),
+}))
 vi.mock('../src/project-manager.ts', () => ({
   DesktopProjectManager: class {
     readonly applyRelease = harness.applyRelease
@@ -456,6 +469,24 @@ vi.mock('../src/welcome-backend.ts', () => ({
       read: async (): Promise<unknown> => (await harness.hosts.at(-1)!.fetch()).json() as Promise<unknown>,
       save: async () => ({ ok: true }),
       account: { watch: harness.watchAccount, state: async () => ({ status: 'signed-out', attempt: null }) },
+      iamStatus: async () => ({
+        signedIn: harness.iam.signedIn,
+        tenantSelected: harness.iam.tenantSelected,
+        ...(harness.iam.signedIn
+          ? { identity: { signedIn: true as const, tenant: { id: 'tenant-1', name: 'Tenant One', enabled: true } } }
+          : {}),
+      }),
+      iamLogin: async () => ({ ok: true as const }),
+      iamTenants: async () => ({ ok: true as const, signedIn: true, tenants: [{ id: 'tenant-1', name: 'Tenant One', enabled: true }] }),
+      iamSelectTenant: async (tenantId: string) => {
+        harness.iam.signedIn = true
+        harness.iam.tenantSelected = true
+        return { ok: true as const, identity: { signedIn: true as const, tenant: { id: tenantId, name: 'Tenant One', enabled: true } } }
+      },
+      iamLogout: async () => {
+        harness.iam.signedIn = false
+        harness.iam.tenantSelected = false
+      },
     }
   },
 }))
@@ -1552,7 +1583,9 @@ describe('desktop main startup', () => {
     expect(mainWindow.show).not.toHaveBeenCalled()
     expect(mainWindow.webContents.send).not.toHaveBeenCalled()
 
-    await harness.handlers.get(WELCOME_IPC.skip)!({ sender: welcomeWindow.webContents, senderFrame: welcomeWindow.webContents.mainFrame })
+    await harness.handlers.get(WELCOME_IPC.selectTenant)!({
+      sender: welcomeWindow.webContents, senderFrame: welcomeWindow.webContents.mainFrame,
+    }, 'tenant-1')
     expect(settingsItem()).toMatchObject({ label: en.settingsMenu, enabled: true, accelerator: expectedAccelerator })
 
     mainWindow.minimized = true
@@ -1570,15 +1603,13 @@ describe('desktop main startup', () => {
       kind: 'menu', commandId: 'settings.open', revision: registered.revision,
     })
 
-    host.fetch.mockResolvedValueOnce(Response.json({ loggedIn: false, hasApiKey: false }))
-    harness.publishAccount({ status: 'credential-stored', attempt: null, links: { usageUrl: '', topUpUrl: '' } })
-    harness.publishAccount({ status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' } })
+    await invoke(DESKTOP_IPC.iamSignOut, 'app')
     await vi.waitFor(() => { expect(settingsItem().enabled).toBe(false) })
     expect(harness.windows.length).toBeGreaterThanOrEqual(3)
     const reopenedWelcome = harness.windows[2]!
-    await harness.handlers.get(WELCOME_IPC.skip)!({
+    await harness.handlers.get(WELCOME_IPC.selectTenant)!({
       sender: reopenedWelcome.webContents, senderFrame: reopenedWelcome.webContents.mainFrame,
-    })
+    }, 'tenant-1')
     expect(settingsItem().enabled).toBe(true)
 
     policyFetch.mockResolvedValueOnce(Response.json({ code: 40005,

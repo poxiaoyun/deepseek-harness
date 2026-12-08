@@ -76,10 +76,11 @@ const pluginMarketGeneratorDirectory = 'apps/plugin-market-generator'
 const desktopPublisherDirectory = 'apps/desktop-publisher'
 /**
  * Ordinary directories whose packages this repository publishes: one release member each. The reference plugin
- * market generator is a private repository tool, not a published application.
+ * market generator is a private repository tool, not a published application. `packages/xiaoshi` holds this
+ * fork's Rune product packages: they ship inside the built application and are never published to npm.
  */
 const standardReleaseMemberDirectory = new RegExp(
-  `^(?:packages/(?!experimental/)[^/]+/[^/]+|apps/(?!desktop(?:-host)?$|${pluginMarketGeneratorDirectory.slice('apps/'.length)}$|${desktopPublisherDirectory.slice('apps/'.length)}$)[^/]+|vendor/(?:im/)?[^/]+)$`,
+  `^(?:packages/(?!experimental/|xiaoshi/)[^/]+/[^/]+|apps/(?!desktop(?:-host)?$|${pluginMarketGeneratorDirectory.slice('apps/'.length)}$|${desktopPublisherDirectory.slice('apps/'.length)}$)[^/]+|vendor/(?:im/)?[^/]+)$`,
   'u',
 )
 /** Installable application assembled by electron-builder rather than published to npm. */
@@ -245,7 +246,9 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // delegation-tool instances.
   '@deepseek-ai/dsh-tool-subagent': ['lib/model-selection-settings.js'],
   // A provider row is a separate Loader entry of the adapter package.
-  '@deepseek-ai/dsh-llm-pi-ai': ['lib/provider-row.js'],
+  // The provider row is a Loader row module; the catalog adapter is the
+  // library seam a Host-owned catalog registers through.
+  '@deepseek-ai/dsh-llm-pi-ai': ['lib/provider-row.js', 'lib/catalog-adapter.js'],
   // A server row is a separate Loader entry of the manager package.
   '@deepseek-ai/dsh-mcp-manager': ['lib/server-row.js'],
   // The JSONL backend resolves its private verification Worker relative to

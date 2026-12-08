@@ -1,16 +1,16 @@
 /**
- * Render the install icons of the Web application from the official
+ * Render the install icons of the Web application from the XiaoShi
  * application tile.
  *
- * This script rasterizes the official application tile
+ * This script rasterizes the XiaoShi application tile
  * (`apps/desktop/resources/icon.svg`) into the committed PNGs under `public/`.
- * The bare favicon has no background, and its edge-to-edge fins can be cropped
- * by a launcher mask. The tile's drop shadow belongs to a desktop window, so
- * every install variant crops it. The generic 192px and 512px icons have
- * transparent rounded corners matching the macOS tile. Safari prefers the
- * linked Apple touch icon, which stays square for system masking. The maskable
- * variant scales the whale inside the platform's safe zone while retaining
- * the tile's own gradient to the edges, so no platform mask meets a seam.
+ * The tile is a raster composite of `brand/xiaoshi-logo.png`; the two filter
+ * groups are identity offsets that keep the document rewritable. The generic
+ * 192px and 512px icons have transparent rounded corners matching the macOS
+ * tile. Safari prefers the linked Apple touch icon, which stays square for
+ * system masking. The maskable variant scales the artwork inside the
+ * platform's safe zone while retaining the tile's own fill to the edges, so no
+ * platform mask meets a seam.
  *
  * The committed PNGs are the output; rerun
  * `pnpm --filter @deepseek-ai/dsh-web-frontend run render:app-icons` after the
@@ -64,10 +64,10 @@ const SOURCE_ROOT = /^<svg[^>]*>/u
 /** Source definitions element, including attributes preserved during clip insertion. */
 const SOURCE_DEFINITIONS = /<defs(?:\s[^>]*)?>/u
 
-/** The tile group's drop shadow; stripped because a launcher icon has no window around it. */
+/** The outermost tile group; a variant replaces it to clip or keep the tile. */
 const TILE_SHADOW_GROUP = '<g filter="url(#filter0_d_1637_371)">'
 
-/** The whale group inside the tile; the only element a maskable icon scales. */
+/** The artwork group inside the tile; the only element a maskable icon scales. */
 const TILE_ARTWORK_GROUP = '<g filter="url(#filter1_ddi_1637_371)">'
 
 /** One committed install icon: the manifest or link member it serves and its edge in pixels. */
@@ -139,9 +139,9 @@ export function roundedDocument(source: string): string {
 }
 
 /**
- * Rewrite the tile source into a maskable icon. The tile keeps its own gradient
+ * Rewrite the tile source into a maskable icon. The tile keeps its own fill
  * and extent, so the icon's border is the real tile rather than an extension;
- * only the whale scales into the safe zone a platform mask may crop.
+ * only the artwork scales into the safe zone a platform mask may crop.
  * @param source - complete `icon.svg` document.
  * @returns an SVG document whose artwork survives a circular mask whole.
  */

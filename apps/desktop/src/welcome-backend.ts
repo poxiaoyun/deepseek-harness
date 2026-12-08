@@ -3,6 +3,7 @@ import type { ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/typ
 
 import { randomUUID } from 'node:crypto'
 import { desktopAccountBackend, type DesktopAccountBackend } from './account-backend.ts'
+import type { WelcomeAdmissionResult, WelcomeIdentity, WelcomeTenant, WelcomeTenantResult } from './welcome-api.ts'
 
 /** Metadata needed before the native entry or workspace becomes visible. */
 export interface WelcomeState {
@@ -23,6 +24,20 @@ export interface DesktopWelcomeBackend {
   report(event: ProductEvent): Promise<void>
   /** @returns Configured-key presence and the shared language and theme preferences, without credential values. */
   read(): Promise<WelcomeState>
+  /** @returns whether the Host holds a signed-in IAM session with an admitted tenant. */
+  iamStatus(): Promise<{ readonly signedIn: boolean; readonly tenantSelected: boolean; readonly identity?: WelcomeIdentity }>
+  /**
+   * @param username - IAM username or email.
+   * @param password - IAM password.
+   * @returns success, or a user-facing failure message.
+   */
+  iamLogin(username: string, password: string): Promise<WelcomeAdmissionResult>
+  /** @returns tenant membership for the current sign-in. */
+  iamTenants(): Promise<WelcomeTenantResult>
+  /** @param tenantId - chosen member tenant. @returns the Host's selection decision. */
+  iamSelectTenant(tenantId: string): Promise<WelcomeAdmissionResult>
+  /** Clear the Host-owned IAM session before the main process leaves the workspace. */
+  iamLogout(): Promise<void>
   /** @returns The saved UI language without account or provider requests. */
   readLocalePreference(): Promise<string | null>
   /**
@@ -34,6 +49,29 @@ export interface DesktopWelcomeBackend {
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function tenantOf(item: unknown): WelcomeTenant | undefined {
+  if (record(item) && typeof item.id === 'string' && typeof item.name === 'string' && typeof item.enabled === 'boolean') {
+    return { id: item.id, name: item.name, enabled: item.enabled }
+  }
+  return undefined
+}
+
+function identityOf(value: unknown): WelcomeIdentity | undefined {
+  if (!record(value) || value.signedIn !== true) return undefined
+  const user = record(value.user) ? value.user : undefined
+  const tenant = tenantOf(value.tenant)
+  return {
+    signedIn: true,
+    ...(user === undefined ? {} : { user: {
+      ...(typeof user.name === 'string' ? { name: user.name } : {}),
+      ...(typeof user.displayName === 'string' ? { displayName: user.displayName } : {}),
+      ...(typeof user.email === 'string' ? { email: user.email } : {}),
+    } }),
+    ...(typeof value.avatar === 'string' && value.avatar.startsWith('data:image/') ? { avatar: value.avatar } : {}),
+    ...(tenant === undefined ? {} : { tenant }),
+  }
 }
 
 /**
@@ -67,6 +105,20 @@ export function connectDesktopWelcome(
       throw new Error('desktop welcome: Web RPC failed')
     }
     return envelope.result.value
+  }
+  const iamRpc = async (method: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const rpcId = randomUUID()
+    const response = await send(new URL(`/xiaoshi-iam/${method}`, origin).href, {
+      method: 'POST', redirect: 'error',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ type: 'client-request', rpcId, method, payload }),
+    })
+    if (!response.ok) throw new Error('desktop welcome: IAM request failed')
+    const envelope: unknown = await response.json()
+    if (!record(envelope) || envelope.type !== 'server-response' || envelope.rpcId !== rpcId || !record(envelope.result)) {
+      throw new Error('desktop welcome: IAM RPC failed')
+    }
+    return envelope.result
   }
   const account = desktopAccountBackend(origin, invoke, cookie)
   const settingsAndReference = async () => {
@@ -132,6 +184,61 @@ export function connectDesktopWelcome(
   return {
     account,
     read,
+    async iamStatus() {
+      try {
+        const result = await iamRpc('status', {})
+        const value = result.ok === true ? result.value : undefined
+        const identity = identityOf(value)
+        return { signedIn: identity !== undefined, tenantSelected: identity?.tenant !== undefined,
+          ...(identity === undefined ? {} : { identity }) }
+      } catch {
+        return { signedIn: false, tenantSelected: false }
+      }
+    },
+    async iamLogin(username: string, password: string) {
+      try {
+        const result = await iamRpc('login', { mode: 'password', username, password })
+        if (result.ok === true) {
+          const identity = identityOf(result.value)
+          if (identity !== undefined) return { ok: true, identity }
+        }
+        const error = record(result.error) ? result.error : {}
+        return { ok: false, message: typeof error.message === 'string' ? error.message : 'IAM sign-in failed.' }
+      } catch {
+        return { ok: false, message: 'IAM sign-in failed.' }
+      }
+    },
+    async iamTenants() {
+      let result: Record<string, unknown> | undefined
+      try {
+        result = await iamRpc('tenants', {})
+      } catch (_error) {
+        // No upstream payload is needed in the welcome renderer.
+      }
+      const value = result?.value
+      if (result?.ok === true && record(value) && typeof value.signedIn === 'boolean' && Array.isArray(value.tenants)) {
+        const tenants = value.tenants.map(tenantOf).filter((item): item is WelcomeTenant => item !== undefined)
+        return { ok: true, signedIn: value.signedIn, tenants }
+      }
+      return { ok: false, message: '' }
+    },
+    async iamSelectTenant(tenantId) {
+      let result: Record<string, unknown> | undefined
+      try {
+        result = await iamRpc('selectTenant', { tenantId })
+      } catch (_error) {
+        // The renderer displays a localized retry.
+      }
+      const identity = identityOf(result?.value)
+      if (result?.ok === true && identity?.tenant?.id === tenantId) return { ok: true, identity }
+      return { ok: false, message: '' }
+    },
+    async iamLogout() {
+      const result = await iamRpc('logout', {})
+      if (result.ok !== true || !record(result.value) || result.value.signedIn !== false) {
+        throw new Error('desktop welcome: IAM sign-out failed')
+      }
+    },
     async analyticsEnabled() {
       const enabled = await invoke({ namespace: 'productAnalytics', method: 'enabled', args: {} }, AbortSignal.timeout(1000))
       if (typeof enabled !== 'boolean') throw new Error('desktop analytics: invalid collection policy')

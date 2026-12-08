@@ -115,6 +115,14 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@deepseek-ai/dsh-timeout': ['deadline', 'timeoutOf'],
   // Imported web tool results must render exactly like the installed web tools' results and cards.
   '@deepseek-ai/dsh-tool-web': ['fetchMetaFromValue', 'formatFetchOutput', 'formatSearchOutput', 'searchMetaFromValue'],
+  // The XiaoShi plugins call the APIServer through one shared transport and catalogue, and match gateway
+  // failures with `instanceof GatewayError`; every plugin must resolve the host's single gateway copy.
+  '@xiaoshiai/dsh-gateway': [
+    'GatewayError', 'assertBusinessOperation', 'components', 'contractHash', 'coverage', 'createCatalog',
+    'createTransport', 'dereference', 'findRoute', 'gatewayPath', 'isBusinessOperation', 'isBusinessTenant',
+    'isObject', 'isWrite', 'parametersOf', 'prepareRequest', 'publicRoute', 'redact', 'requestMediaType',
+    'scopeParameters', 'secretField', 'segment', 'toolJsonValue', 'workspaceInstancesRoute',
+  ],
 } as const satisfies HostDependencyExports
 
 /** Exact import specifier to reviewed runtime exports. */

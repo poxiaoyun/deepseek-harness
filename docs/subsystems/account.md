@@ -214,6 +214,58 @@ async authorize(request: DeepSeekAuthRequest, signal?: AbortSignal): Promise<Dee
 
 Source: [`packages/account/deepseek-auth/src/index.ts`](../../packages/account/deepseek-auth/src/index.ts)
 
+<a id="ctxxiaoshiauth--xiaoshiauth"></a>
+
+### `ctx.xiaoshiAuth` — `XiaoShiAuth`
+
+IAM credentials and platform scope of the signed-in XiaoShi user.
+
+```ts cordis-catalog
+/**
+ * The IAM profile of one Peer, if that Peer signed in through this plugin.
+ * @param peerId - identifier of the Peer that asked.
+ * @returns the profile, or undefined when that Peer is not signed in.
+ */
+userForPeer(peerId: string): IamUser | undefined
+
+/**
+ * The IAM credential of one Peer; Host-only, never sent to a browser.
+ * @param peerId - identifier of the Peer that asked.
+ * @returns the credential, or undefined when that Peer is not signed in.
+ */
+tokenForPeer(peerId: string): string | undefined
+
+/**
+ * The credential a caller without a browser Peer may use.
+ * @returns the Desktop credential, or undefined on the Web surface.
+ */
+currentToken(): string | undefined
+
+/**
+ * The live Desktop login, so a Host operation can be pinned to its lifetime.
+ * @returns the session, or undefined when nobody is signed in.
+ */
+currentSession(): DesktopSession | undefined
+
+/**
+ * Scope for platform operations, without exposing credentials.
+ * @returns the selected tenant and location, or undefined before a tenant is chosen.
+ */
+currentScope(): ({ tenant: string } & PlatformLocation) | undefined
+
+/**
+ * Authorized clusters, or the workspaces of one cluster.
+ * @param session - the live Desktop login the caller pinned.
+ * @param cluster - cluster whose workspaces are read; omit for the cluster list.
+ * @param signal - cancellation of the caller's own lifetime.
+ * @returns the choices the signed-in user may select.
+ * @throws When the login is no longer current or no tenant is selected.
+ */
+scopeOptions(session: DesktopSession, cluster?: string | undefined, signal?: AbortSignal | undefined): Promise<ScopeOption[]>
+```
+
+Source: [`packages/xiaoshi/iam-auth/src/service.ts`](../../packages/xiaoshi/iam-auth/src/service.ts)
+
 <a id="deepseek-account-events"></a>
 
 ### `deepseek-account/*` events

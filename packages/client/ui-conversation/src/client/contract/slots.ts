@@ -298,6 +298,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe'; owner: HeroAgentPresetOwnerProps }
     /** Compact options right-aligned in the New Session row after the workspace and preset controls; rendered only with a Session. */
     'conversation.hero.options': { kind: 'list'; scope: 'session' }
+    /** Platform scope control before the composer's model selector. */
+    'conversation.composer.scope': { kind: 'list'; scope: 'session-maybe'; owner: ComposerScopeOwnerProps }
     /**
      * Full-width entries above the composer card; fixed overlays must portal to the document body
      * because the docked composer contains them.
@@ -670,6 +672,36 @@ export interface InputActivityOwnerProps extends InputControlOwnerProps {
   onActiveChange: (active: boolean) => void
 }
 
+/** One scope level inside the composer's platform scope menu. */
+export interface ComposerScopeLevel {
+  kind: 'cluster' | 'workspace'
+  label: string
+  value?: string
+  options: readonly { id: string; name: string }[]
+  emptyLabel: string
+  error?: string
+  /** @param id - id of the selected resource, or an empty string to clear it. */
+  onSelect: (id: string) => void
+}
+
+/** The platform scope control the composer lends to its integration. */
+export interface ComposerScopeSelectProps {
+  label: string
+  levels: readonly ComposerScopeLevel[]
+  busy: boolean
+  disabled: boolean
+  clearLabel: string
+  retryLabel: string
+  /** Reload the options after a failed request. */
+  onRetry: () => void
+}
+
+/** Present the scope choices with the composer's own menu control. */
+export interface ComposerScopeOwnerProps {
+  control: import('react').ComponentType<ComposerScopeSelectProps>
+  locked: boolean
+}
+
 /** Adding a key here changes the default render keys for plugins using ComposerBarProps. */
 const baseComposerChildren = {
   'conversation.input.attachments': { kind: 'single', scope: 'session-maybe' },
@@ -686,6 +718,7 @@ const baseComposerChildren = {
 /** Child slots owned by the built-in input bar. */
 export const inputBarChildren = {
   ...baseComposerChildren,
+  'conversation.composer.scope': { kind: 'list', scope: 'session-maybe' },
   'conversation.input.placeholder': { kind: 'chain', scope: 'session', inline: true },
 } as const satisfies ChildrenDecl
 

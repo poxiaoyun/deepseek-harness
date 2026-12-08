@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Rune-Modellgateway",
+    "description": "Registriert den Modellkatalog des Mandanten als Anbieter und liefert Verbrauchs-, Saldo- und Audit-Abfragen."
+  }
+}

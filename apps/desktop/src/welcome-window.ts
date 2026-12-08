@@ -1,11 +1,10 @@
-import type { SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 /** Native welcome window and its presentation-only renderer. */
 
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent } from 'electron'
 import type { DesktopLocale } from './locale.ts'
-import { WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
+import { WELCOME_IPC, type RuneLogoChange, type WelcomeOperations } from './welcome-api.ts'
 
 /**
  * Resolve the fixed-size welcome window's native material and controls.
@@ -23,7 +22,7 @@ export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopL
     maximizable: false,
     fullscreenable: false,
     show: false,
-    title: locale.messages.welcomeTitle,
+    title: 'Rune',
     backgroundColor: platform === 'darwin' || platform === 'win32' ? '#00000000' : '#FFFFFF',
     ...(platform === 'darwin' ? {
       titleBarStyle: 'hidden',
@@ -53,7 +52,7 @@ let disposeActiveHandlers: (() => void) | undefined
  * Open the process's sole welcome window with desktop-owned operations.
  * Replaces IPC ownership immediately; the caller closes the previous native window.
  * @param locale - shell-owned localized copy.
- * @param operations - credential write and this-launch-only skip actions.
+ * @param operations - IAM sign-in and tenant admission actions performed by the shell.
  * @returns the visible window; a failed load destroys it before rejecting.
  */
 export async function openWelcomeWindow(locale: DesktopLocale, operations: WelcomeOperations): Promise<BrowserWindow> {
@@ -64,13 +63,11 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
   const disposeHandlers = (): void => {
     if (!active) return
     active = false
-    for (const channel of [
-      WELCOME_IPC.analyticsEnabled, WELCOME_IPC.analytics, WELCOME_IPC.takeNotice, WELCOME_IPC.saveApiKey,
-      WELCOME_IPC.skip, WELCOME_IPC.start, WELCOME_IPC.cancel, WELCOME_IPC.copyLink,
-    ]) {
-      ipcMain.removeHandler(channel)
+    // A superseded window can emit `closed` after its replacement owns the channel.
+    if (disposeActiveHandlers === disposeHandlers) {
+      for (const channel of Object.values(WELCOME_IPC)) ipcMain.removeHandler(channel)
+      disposeActiveHandlers = undefined
     }
-    disposeActiveHandlers = undefined
   }
   disposeActiveHandlers = disposeHandlers
   const assertSender = (event: IpcMainInvokeEvent): void => {
@@ -78,40 +75,60 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
       throw new Error('desktop welcome: rejected action from an unowned frame')
     }
   }
-  ipcMain.handle(WELCOME_IPC.analyticsEnabled, (event) => {
+  let changingLogo = false
+  async function changeLogo(event: IpcMainInvokeEvent, reset: boolean): Promise<RuneLogoChange> {
     assertSender(event)
-    return operations.analyticsEnabled()
+    if (changingLogo) return { ok: false, reason: 'cancelled' }
+    changingLogo = true
+    try {
+      if (reset) return { ok: true, logo: await operations.resetRuneLogo() }
+      const pick = await dialog.showOpenDialog(window, {
+        properties: ['openFile'],
+        filters: [{ name: 'PNG / JPEG', extensions: ['png', 'jpg', 'jpeg'] }],
+      })
+      if (!active || pick.canceled || pick.filePaths[0] === undefined) return { ok: false, reason: 'cancelled' }
+      return { ok: true, logo: await operations.saveRuneLogo(pick.filePaths[0]) }
+    } catch (error) {
+      console.warn('Rune logo: could not change the image', error instanceof Error ? error.message : '')
+      return { ok: false, reason: reset ? 'write' : 'invalid' }
+    } finally {
+      changingLogo = false
+    }
+  }
+  ipcMain.handle(WELCOME_IPC.runeLogo, (event) => {
+    assertSender(event)
+    return operations.runeLogo()
   })
-  ipcMain.handle(WELCOME_IPC.analytics, async (event, eventName: unknown, attributes: unknown) => {
+  ipcMain.handle(WELCOME_IPC.chooseRuneLogo, event => changeLogo(event, false))
+  ipcMain.handle(WELCOME_IPC.resetRuneLogo, event => changeLogo(event, true))
+  ipcMain.handle(WELCOME_IPC.signIn, async (event, username: unknown, password: unknown) => {
     assertSender(event)
-    if (typeof attributes !== 'object' || attributes === null || Array.isArray(attributes)) throw new Error('desktop welcome: invalid analytics attributes')
-    if (eventName === 'auth_page_click' && 'button_name' in attributes && Object.keys(attributes).length === 1
-      && (attributes.button_name === 'sign_in' || attributes.button_name === 'api-key')) {
-      await operations.analytics?.(eventName, { button_name: attributes.button_name })
-    } else if ((eventName === 'auth_page_view' || eventName === 'api_key_save_click') && Object.keys(attributes).length === 0) {
-      await operations.analytics?.(eventName, {})
-    } else throw new Error('desktop welcome: invalid analytics event')
+    if (typeof username !== 'string' || username.trim() === ''
+      || typeof password !== 'string' || password === '') {
+      return { ok: false, message: 'Enter your IAM username and password.' }
+    }
+    return operations.signIn(username.trim(), password)
   })
-  ipcMain.handle(WELCOME_IPC.takeNotice, async (event) => { assertSender(event); return operations.takeNotice() })
-  ipcMain.handle(WELCOME_IPC.saveApiKey, async (event, value: unknown) => {
+  ipcMain.handle(WELCOME_IPC.tenants, (event) => {
     assertSender(event)
-    if (typeof value !== 'string' || !/^[\x21-\x7e]+$/.test(value)) return { ok: false }
-    return operations.saveApiKey(value)
+    return operations.tenants()
   })
-  ipcMain.handle(WELCOME_IPC.skip, async (event) => {
+  ipcMain.handle(WELCOME_IPC.selectTenant, (event, tenantId: unknown) => {
     assertSender(event)
-    await operations.skip()
+    return typeof tenantId === 'string' && tenantId !== ''
+      ? operations.selectTenant(tenantId) : { ok: false, message: '' }
   })
-  ipcMain.handle(WELCOME_IPC.start, async (event) => { assertSender(event); return operations.startSignIn() })
-  ipcMain.handle(WELCOME_IPC.cancel, async (event, id: unknown) => {
+  ipcMain.handle(WELCOME_IPC.signOut, (event) => {
     assertSender(event)
-    if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
-    return operations.cancelSignIn(id as SignInAttemptId)
+    return operations.signOut()
   })
-  ipcMain.handle(WELCOME_IPC.copyLink, async (event, id: unknown) => {
+  ipcMain.handle(WELCOME_IPC.startupEnvironment, (event) => {
     assertSender(event)
-    if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
-    return operations.copySignInLink(id as SignInAttemptId)
+    return operations.startupEnvironment()
+  })
+  ipcMain.handle(WELCOME_IPC.applyStartupEnvironment, (event, values: unknown, restart: unknown) => {
+    assertSender(event)
+    return operations.applyStartupEnvironment(values, restart === true)
   })
   window.once('closed', disposeHandlers)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -124,9 +141,6 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     throw error
   }
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Another window can replace ownership during loadFile.
-  if (active && !window.isDestroyed()) {
-    window.show()
-    void operations.analytics?.('auth_page_view', {})
-  }
+  if (active && !window.isDestroyed()) window.show()
   return window
 }

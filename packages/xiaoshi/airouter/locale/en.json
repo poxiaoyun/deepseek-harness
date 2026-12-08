@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Rune model gateway",
+    "description": "Register the tenant model catalog as a provider and serve usage, balance, and audit reads."
+  }
+}

@@ -8,9 +8,12 @@ import type { IpcMainInvokeEvent } from 'electron'
 import type { DesktopBrowserBridge } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
 import type { DesktopFileDrag } from '@deepseek-ai/dsh-util-file-drag'
 import type { SharedTextureClientExport } from '@deepseek-ai/dsh-shared-texture/types'
+import type { WelcomeIdentity } from './welcome-api.ts'
 
 /** IPC channel names kept private to the desktop application bundle. */
 export const DESKTOP_IPC = {
+  runeLogo: 'dsh-desktop:rune-logo',
+  runeLogoChanged: 'dsh-desktop:rune-logo-changed',
   fileSave: 'dsh-desktop:file-save',
   clipboardImageRead: 'dsh-desktop:clipboard-image-read',
   shortcutsInput: 'dsh-desktop:shortcuts-input',
@@ -21,6 +24,8 @@ export const DESKTOP_IPC = {
   shortcutsRecording: 'dsh-desktop:shortcuts-recording',
   boot: 'dsh-desktop:boot',
   enterWorkspace: 'dsh-desktop:enter-workspace',
+  iamIdentity: 'dsh-desktop:iam-identity',
+  iamSignOut: 'dsh-desktop:iam-sign-out',
   onboardingActive: 'dsh-desktop:onboarding-active',
   onboardingApiKey: 'dsh-desktop:onboarding-api-key',
   bootFailed: 'dsh-desktop:boot-failed',
@@ -97,6 +102,12 @@ export interface DesktopUpdatePresentation {
 export interface DshDesktopProductApi {
   readonly fileActions: DesktopFileActions
   readonly protocolVersion: 1
+  /** Clear the Desktop IAM session and return to the native welcome window. */
+  xiaoshiSignOut(): Promise<void>
+  /** @returns the IAM profile already acquired during welcome, if signed in. */
+  xiaoshiIdentity(): WelcomeIdentity | undefined
+  /** @param listener - callback for native IAM display changes. @returns the unsubscribe function. */
+  subscribeXiaoshiIdentity(listener: (identity: WelcomeIdentity | undefined) => void): () => void
   readonly browser: DesktopBrowserBridge
   readonly fileDrag: DesktopFileDrag
   readonly keyboard: DesktopKeyboardApi

@@ -35,6 +35,8 @@ export interface AccountSnapshot {
 
 /** Host operations injected into the Cordis-free account component. */
 export interface AccountSectionInjected {
+  /** Fork-only XiaoShi IAM launcher state; absent outside the branded desktop build. */
+  xiaoshiIam?: import('./xiaoshi-iam.ts').XiaoshiIam
   /** @param snapshot - picture attempt whose rendered image failed; superseded attempts are ignored. */
   avatarFailed: (snapshot: AccountAvatarSnapshot) => void
   /** Subscribe to live credential-expiry notifications.

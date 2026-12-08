@@ -28,6 +28,12 @@
     // not declaration path aliases, keep each package/vendor source compiled
     // under its own tsconfig boundary.
     "paths": {
+      "@xiaoshiai/dsh-brand": ["./packages/xiaoshi/brand/src/index.ts"],
+      "@xiaoshiai/dsh-gateway": ["./packages/xiaoshi/gateway/src/index.ts"],
+      "@xiaoshiai/dsh-iam-auth": ["./packages/xiaoshi/iam-auth/src/index.ts"],
+      "@xiaoshiai/dsh-airouter": ["./packages/xiaoshi/airouter/src/index.ts"],
+      "@xiaoshiai/dsh-platform-management": ["./packages/xiaoshi/platform-management/src/index.ts"],
+      "@xiaoshiai/dsh-platform-management/client": ["./packages/xiaoshi/platform-management/src/client/index.ts"],
       "@deepseek-ai/dsh-desktop-publisher/*": ["./apps/desktop-publisher/src/*"],
       "@deepseek-ai/dsh-client-script-realm": ["./packages/client/script-realm/src/index.ts"],
       "@deepseek-ai/dsh-client-script-realm/client": ["./packages/client/script-realm/src/client/index.ts"],
@@ -282,6 +288,7 @@
       "@deepseek-ai/dsh-tool-testkit": ["./packages/test-support/tool-testkit/src/index.ts"],
       "@deepseek-ai/dsh-tool-subagent/model-selection-settings": ["./packages/subagent/tool-subagent/src/model-selection-settings.ts"],
       "@deepseek-ai/dsh-llm-pi-ai/provider": ["./packages/llm/llm-pi-ai/src/provider-row.ts"],
+      "@deepseek-ai/dsh-llm-pi-ai/catalog-adapter": ["./packages/llm/llm-pi-ai/src/catalog-adapter.ts"],
       "@deepseek-ai/dsh-user-approval/types": ["./packages/interaction/user-approval/src/types.ts"],
       "@deepseek-ai/dsh-user-questions/types": ["./packages/interaction/user-questions/src/types.ts"],
       "@deepseek-ai/dsh-agent/types": ["./packages/core/agent/src/types.ts"],

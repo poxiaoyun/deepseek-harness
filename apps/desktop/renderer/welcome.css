@@ -341,3 +341,283 @@ body {
 .actions .welcome-loading { color: inherit; }
 
 .auth-waiting .copy-link:disabled { cursor: default; }
+
+/* XiaoShi IAM entry: one form between the wordmark and the primary action. */
+.welcome > .iam-entry {
+  grid-row: 2;
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  width: 440px;
+}
+
+.iam-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.iam-error {
+  width: 100%;
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+  text-align: center;
+}
+
+.iam-brand {
+  position: relative;
+  width: min(176px, 100%);
+  height: 60px;
+  margin-inline: auto;
+}
+
+.iam-brand img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.rune-logo-wordmark-in-dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .rune-logo-wordmark-in-dark {
+    position: absolute;
+    inset: 0;
+    display: block;
+    clip-path: inset(0 0 0 39.5%);
+    filter: brightness(0) invert(1);
+  }
+}
+
+.welcome > .tenant-entry {
+  gap: 8px;
+  max-height: 100%;
+  width: min(440px, 100%);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.tenant-entry form {
+  width: 100%;
+}
+
+.tenant-entry .key-heading {
+  margin-block-end: 8px;
+}
+
+.tenant-list {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+}
+
+.tenant-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.tenant-option:hover:not(:has(input:disabled)),
+.tenant-option:has(input:checked) {
+  background: var(--dsw-alias-button-floating-hover);
+  border-color: var(--dsw-alias-border-l4);
+}
+
+.tenant-option:has(input:focus-visible) {
+  outline: 2px solid var(--dsw-alias-label-secondary);
+  outline-offset: -2px;
+}
+
+.tenant-option:has(input:disabled) {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+.tenant-option-text {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.tenant-option-text small {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.startup-settings-button {
+  position: absolute;
+  inset-block-start: 50px;
+  inset-inline-end: 24px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  cursor: pointer;
+  app-region: no-drag;
+}
+
+.startup-settings-icon,
+.startup-settings-icon svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.startup-settings-button:hover {
+  background: var(--dsw-alias-button-floating-hover);
+}
+
+.startup-environment {
+  width: min(456px, calc(100% - 48px));
+  max-height: calc(100% - 96px);
+  padding: 22px;
+  overflow: auto;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-button-elevated-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 20px;
+  font: 400 13px/1.5 var(--dsw-font-family);
+}
+
+.startup-environment::backdrop {
+  background: rgb(0 0 0 / 36%);
+}
+
+.startup-environment form {
+  display: grid;
+  gap: 12px;
+}
+
+.startup-logo {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+}
+
+.startup-logo legend {
+  padding-inline: 4px;
+  font-weight: 600;
+}
+
+.startup-logo-preview {
+  width: min(132px, 100%);
+  height: 44px;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.startup-logo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.startup-logo-actions button {
+  padding: 5px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.startup-logo-actions button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.startup-environment h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.startup-hint {
+  margin: -6px 0 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.startup-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.startup-field input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--welcome-tint);
+  border: 1px solid var(--dsw-alias-border-l4);
+  border-radius: 12px;
+  font: inherit;
+  user-select: text;
+}
+
+.startup-field input::placeholder {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.startup-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.startup-actions button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.startup-actions button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.startup-actions .startup-cancel {
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+  border-color: var(--dsw-alias-border-l4);
+}
+
+.startup-settings-button:focus-visible,
+.startup-environment :is(input, button):focus-visible {
+  outline: 2px solid var(--dsw-alias-label-primary);
+  outline-offset: 2px;
+}

@@ -23,6 +23,7 @@
       "default": "./lib/startup.js"
     },
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./xiaoshi.patch.yml": "./xiaoshi.patch.yml",
     "./presets/*.patch.yml": "./presets/*.patch.yml",
     "./src/*": "./src/*",
     "./package.json": "./package.json",
@@ -39,6 +40,7 @@
     "presets/ptc.patch.yml",
     "presets/minimal.patch.yml",
     "presets/cordis.patch.yml",
+    "xiaoshi.patch.yml",
     "lib/public-url-*.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
@@ -53,7 +55,8 @@
         "./presets/standard.patch.yml",
         "./presets/ptc.patch.yml",
         "./presets/minimal.patch.yml",
-        "./presets/cordis.patch.yml"
+        "./presets/cordis.patch.yml",
+        "./xiaoshi.patch.yml"
       ]
     }
   },
@@ -209,6 +212,11 @@
     "@deepseek-ai/dsh-workspace": "workspace:*",
     "@deepseek-ai/dsh-workspace-changes": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
+    "@xiaoshiai/dsh-airouter": "workspace:*",
+    "@xiaoshiai/dsh-brand": "workspace:*",
+    "@xiaoshiai/dsh-gateway": "workspace:*",
+    "@xiaoshiai/dsh-iam-auth": "workspace:*",
+    "@xiaoshiai/dsh-platform-management": "workspace:*",
     "commander": "^15.0.0",
     "open": "^11.0.2",
     "@deepseek-ai/dsh-client-remote-connection": "workspace:*",

@@ -60,4 +60,8 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
   'packages/client/ui-dockkit': { category: 'web-distribution', reason: 'Dock layout package composed into the Web distribution.' },
   'packages/util/package-manifest': { category: 'declarations', reason: 'Shared package metadata declarations have no runtime mount.' },
   'packages/client/config': { category: 'declarations', reason: 'Types of browser-synced plugin configuration; Client Modules implements them and plugins import them type-only.' },
+  // The Rune product composition mounts both rows disabled: the Rune gateway owns
+  // model routing and the account surface, so neither page has a product to edit.
+  'packages/client/ui-settings-models': { category: 'optional', reason: 'Rune replaces the DeepSeek-hosted model picker; the xiaoshi composition mounts this row disabled.' },
+  'packages/client/ui-account-notifications': { category: 'optional', reason: 'Rune owns the account surface; the xiaoshi composition mounts this row disabled.' },
 }

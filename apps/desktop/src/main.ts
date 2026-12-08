@@ -13,7 +13,6 @@ import { fileURLToPath } from 'node:url'
 import {
   app,
   BrowserWindow,
-  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -27,8 +26,11 @@ import {
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
 } from 'electron'
-import { resolveDesktopPaths } from './paths.ts'
+import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
+import { resolveDesktopPaths, type DesktopPaths } from './paths.ts'
+import { parseStartupEnvironment, prepareStartupHome, readStartupEnvironment, writeStartupEnvironment } from './startup-environment.ts'
 import { DesktopProjectManager } from './project-manager.ts'
+import { createRuneLogo } from './rune-logo.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
@@ -50,8 +52,8 @@ import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashRep
 import { OperationJournal } from './operation-journal.ts'
 import { runOperationReportJob, type OperationReportJobResult } from './operation-report-job.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
-import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'
 import { connectDesktopWelcome, type DesktopWelcomeBackend } from './welcome-backend.ts'
+import { needsWelcome, WELCOME_ENV_KEYS, type WelcomeEnvironment, type WelcomeEnvironmentResult, type WelcomeIdentity } from './welcome-api.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
 import { DesktopUpdateSchedule, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
@@ -76,6 +78,7 @@ import { DesktopBackgroundNotice } from './background-notice.ts'
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
 let shuttingDown = false
+let startupPaths: DesktopPaths | undefined
 /**
  * Set by quit entries that must not ask: crash recovery exit and restart, and the
  * development restart command. The installer handoff has its own before-quit branch.
@@ -108,7 +111,7 @@ const recovery = new DesktopFatalRecovery({
   show: options => dialog.showMessageBox(options),
   stop: () => { shuttingDown = true; return stopForRecovery() },
   disablePlugins: async () => {
-    const manager = new DesktopProjectManager(resolveDesktopPaths(), runtimeResources())
+    const manager = new DesktopProjectManager(startupPaths ?? resolveDesktopPaths(), runtimeResources())
     const backupPath = await manager.disableAllPlugins()
     console.info('Desktop profile recovery completed:', { profilePatchBackup: backupPath ?? null, homePatch: 'unchanged' })
   },
@@ -383,17 +386,22 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
 }
 
 async function main(): Promise<void> {
-  const desktopSettings = await readDesktopSettings(app.getPath('userData'))
+  const userData = app.getPath('userData')
+  const [desktopSettings, startupEnvironment] = await Promise.all([
+    readDesktopSettings(userData), readStartupEnvironment(userData),
+  ])
   void pruneCrashReports(app.getPath('logs'))
   const journalDirectory = process.env.DSH_DESKTOP_UPDATE_JOURNAL_DIR
   const updateJournal = journalDirectory === undefined ? undefined : new DesktopUpdateJournal(journalDirectory, app.getVersion())
   const resources = runtimeResources()
-  const paths = resolveDesktopPaths()
+  const paths = resolveDesktopPaths(resolveDshHome(startupEnvironment.DSH_HOME))
+  startupPaths = paths
   const development = !app.isPackaged
   const primaryRuntime = development
     ? developmentPrimaryRuntime()
     : join(process.resourcesPath, 'runtime', 'primary-runtime')
   const activeProject = paths.profile
+  const runeLogo = await createRuneLogo(userData, join(resources.dsh, 'node_modules', '@xiaoshiai', 'dsh-brand', 'assets'))
   const manager = new DesktopProjectManager(paths, resources)
   // Dock and Finder launches inherit only launchd's environment; every Host shares one login-shell read.
   const loginShellRead = new AbortController()
@@ -406,7 +414,9 @@ async function main(): Promise<void> {
     return result.environment
   })
   let hostEnvironment: NodeJS.ProcessEnv = process.env
-  const prepareHostEnvironment = async (): Promise<void> => { hostEnvironment = await loginShell }
+  const prepareHostEnvironment = async (): Promise<void> => {
+    hostEnvironment = { ...await loginShell, ...startupEnvironment }
+  }
   let quitting = false
   let startup: Promise<void> | undefined
   let workspaceRecovery: Promise<void> | undefined
@@ -496,6 +506,12 @@ async function main(): Promise<void> {
   const browserGuests = new DesktopBrowserGuests(() => hostUrl)
   let injections: readonly unknown[] = []
   let welcomeBackend: DesktopWelcomeBackend | undefined
+  let iamIdentity: WelcomeIdentity | undefined
+  const publishIamIdentity = (identity: WelcomeIdentity | undefined): void => {
+    if (iamIdentity === identity) return
+    iamIdentity = identity
+    if (mainWindow !== undefined && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_IPC.iamIdentity, identity)
+  }
   let reportedLaunch = false
   let analyticsEnabled = false
   const track = async <K extends keyof ProductEventMap>(eventName: K, attributes: ProductEventMap[K]): Promise<void> => {
@@ -507,8 +523,6 @@ async function main(): Promise<void> {
   let stopAccount: (() => void) | undefined
   let openedAttempt: string | undefined
   let returnedAttempt: string | undefined
-  let pendingWelcomeNotice: WelcomeNotice | undefined
-  let previousAccountStatus: string | undefined
   const assertProductSender = (event: IpcMainInvokeEvent): BrowserWindow => {
     assertDesktopSender(event, ['app'])
     if (mainWindow === undefined || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents
@@ -579,7 +593,6 @@ async function main(): Promise<void> {
         const accountBackend = welcomeBackend.account
         stopAccount = accountBackend.watch((state) => {
           if (quitting) return
-          if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
           const attempt = state.attempt
           if (attempt?.phase === 'waiting-browser' && attempt.authorizeUrl !== undefined && openedAttempt !== attempt.id) {
             openedAttempt = attempt.id
@@ -589,35 +602,10 @@ async function main(): Promise<void> {
             returnedAttempt = attempt.id
             focusPrimaryWindow()
           }
-          if (state.status === 'credential-stored' && attempt?.phase === 'succeeded' && welcomeWindow !== undefined) void enterWorkspace({ activate: false }).catch(() => undefined)
-          if (previousAccountStatus === 'credential-stored' && state.status === 'signed-out') {
-            void readWelcomeState().then(async (value) => {
-              if (needsWelcome(value) && !quitting) {
-                if (enteredWorkspace) {
-                  enteredWorkspace = false
-                  refreshApplicationMenu()
-                }
-                await showWelcome()
-                if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
-              }
-              return undefined
-            }).catch(() => undefined)
-          }
-          previousAccountStatus = state.status
         }, () => {
           // The stream reconnects; a transport failure does not change account state.
         }, () => {
-          void readWelcomeState().then(async (value) => {
-            if (!needsWelcome(value) || quitting) return
-            pendingWelcomeNotice = 'session-expired'
-            if (enteredWorkspace) {
-              enteredWorkspace = false
-              refreshApplicationMenu()
-            }
-            await showWelcome()
-            const state = await accountBackend.state()
-            if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
-          }).catch(() => undefined)
+          // The Host reconnected; the workspace owns account state after entry.
         }, (enabled) => { analyticsEnabled = enabled })
       },
       stop: async () => {
@@ -683,6 +671,7 @@ async function main(): Promise<void> {
           // A replacement Host can have a new port, cookie, or boot injections even at the same URL.
           navigation = undefined
           await navigateMain(applicationUrl)
+          if (backend.host !== undefined) await openInitialWindow()
           if (backend.host !== undefined) updateJournal?.action('workspace-ready')
         })
         workspaceRecovery = recovery
@@ -833,6 +822,10 @@ async function main(): Promise<void> {
 
   protocol.handle(SCHEME, (request) => {
     const url = new URL(request.url)
+    if ((url.hostname === 'app' || url.hostname === 'shell') && request.method === 'GET') {
+      const logo = runeLogo.response(url.pathname)
+      if (logo !== undefined) return Promise.resolve(logo)
+    }
     // Shell-owned documents live in the application bundle and never pass through the Host.
     if (url.hostname === 'shell') return serveWebDocument(request, join(app.getAppPath(),
       url.pathname === '/design-platform.css' ? 'lib/welcome' : 'renderer'))
@@ -855,11 +848,15 @@ async function main(): Promise<void> {
     process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux', () => { refreshApplicationMenu() }, window => updateOverlays.input(window))
   app.on('will-quit', () => { shortcuts.dispose() })
 
+  ipcMain.handle(DESKTOP_IPC.runeLogo, (event) => {
+    assertProductSender(event)
+    return runeLogo.state()
+  })
   ipcMain.handle(DESKTOP_IPC.boot, async (event) => {
     assertDesktopSender(event, ['app'])
     await startup
     if (backend.host === undefined || hostUrl === undefined) throw new Error('Desktop Host is unavailable')
-    return { injections, streamBaseUrl: new URL(hostUrl).origin }
+    return { injections, streamBaseUrl: new URL(hostUrl).origin, ...(iamIdentity === undefined ? {} : { iamIdentity }) }
   })
 
   ipcMain.handle(DESKTOP_IPC.bootFailed, (event, message: unknown) => {
@@ -1455,6 +1452,7 @@ async function main(): Promise<void> {
     const window = mainWindow ?? createMainWindow()
     await navigateMain(applicationUrl)
     if (isQuitting() || recovery.active || window.isDestroyed()) return
+    if (iamIdentity !== undefined) window.webContents.send(DESKTOP_IPC.iamIdentity, iamIdentity)
     if (process.platform === 'win32') window.setBackgroundColor(chromeFallbackFill())
     if (activate) window.show()
     else window.showInactive()
@@ -1475,6 +1473,36 @@ async function main(): Promise<void> {
       window.webContents.openDevTools({ mode: 'detach' })
     }
   }
+  let applyingStartupEnvironment = false
+  const applyStartupEnvironment = async (input: unknown, restart?: boolean): Promise<WelcomeEnvironmentResult> => {
+    if (applyingStartupEnvironment || enteredWorkspace || isQuitting() || recovery.active) return { ok: false, reason: 'unavailable' }
+    const parsed = parseStartupEnvironment(input)
+    if (!parsed.ok) return { ok: false, reason: 'invalid', ...(parsed.field === undefined ? {} : { field: parsed.field }) }
+    // A logo change is already applied, so the reader may ask for the restart itself.
+    if (restart !== true && WELCOME_ENV_KEYS.every(key => parsed.values[key] === startupEnvironment[key])) {
+      return { ok: true, restarting: false }
+    }
+    applyingStartupEnvironment = true
+    let restarting = false
+    try {
+      if (!await quitConfirmation.confirm()) return { ok: false, reason: 'cancelled' }
+      if (enteredWorkspace || isQuitting() || recovery.active) return { ok: false, reason: 'unavailable' }
+      if (parsed.values.DSH_HOME !== undefined) {
+        try { await prepareStartupHome(parsed.values.DSH_HOME) } catch { return { ok: false, reason: 'home' } }
+      }
+      await writeStartupEnvironment(userData, parsed.values)
+      restarting = true
+      setImmediate(() => {
+        app.relaunch()
+        quitWithoutConfirmation()
+      })
+      return { ok: true, restarting: true }
+    } catch {
+      return { ok: false, reason: 'write' }
+    } finally {
+      if (!restarting) applyingStartupEnvironment = false
+    }
+  }
   let openingWelcome: Promise<void> | undefined
   const showWelcome = (): Promise<void> => {
     if (quitting) return Promise.resolve()
@@ -1485,45 +1513,53 @@ async function main(): Promise<void> {
       return Promise.resolve()
     }
     openingWelcome ??= (async () => {
+      const publishLogo = (state: ReturnType<typeof runeLogo.state>) => {
+        if (mainWindow !== undefined && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send(DESKTOP_IPC.runeLogoChanged, state)
+        }
+        return state
+      }
       welcomeWindow = await openWelcomeWindow(locale, {
-        analytics: track,
-        analyticsEnabled: () => Promise.resolve(analyticsEnabled),
-        takeNotice: () => {
-          const notice = pendingWelcomeNotice
-          pendingWelcomeNotice = undefined
-          return Promise.resolve(notice)
+        runeLogo: runeLogo.state,
+        saveRuneLogo: async path => publishLogo(await runeLogo.save(path)),
+        resetRuneLogo: async () => publishLogo(await runeLogo.reset()),
+        signIn: async (username, password) => {
+          const welcome = welcomeBackend
+          if (welcome === undefined) return { ok: false, message: '' }
+          const result = await welcome.iamLogin(username, password)
+          if (!result.ok) return result
+          if (welcomeBackend !== welcome) return { ok: false, message: '' }
+          publishIamIdentity(result.identity)
+          return { ok: true }
         },
-        startSignIn: async () => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          return welcomeBackend.account.start(desktopClientMetadata(locale.id))
-        },
-        cancelSignIn: async (id) => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          return welcomeBackend.account.cancel(id)
-        },
-        copySignInLink: async (id) => {
-          const state = await welcomeBackend?.account.state()
-          if (state?.attempt?.id !== id || state.attempt.phase !== 'waiting-browser' || state.attempt.authorizeUrl === undefined) {
-            throw new Error('desktop welcome: login link is unavailable')
-          }
-          await clipboard.writeText(platformLoginUrl(state.attempt.authorizeUrl))
-        },
-        saveApiKey: async (apiKey) => {
-          if (backend.host === undefined || welcomeBackend === undefined) return { ok: false }
-          const saved = await welcomeBackend.save(apiKey)
-          if (!saved.ok) return saved
+        tenants: () => welcomeBackend?.iamTenants() ?? Promise.resolve({ ok: false, message: '' }),
+        selectTenant: async (tenantId) => {
+          const welcome = welcomeBackend
+          if (welcome === undefined || isQuitting() || recovery.active) return { ok: false, message: '' }
+          const result = await welcome.iamSelectTenant(tenantId)
+          if (!result.ok) return result
+          if (welcomeBackend !== welcome || isQuitting() || recovery.active) return { ok: false, message: '' }
+          publishIamIdentity(result.identity)
           await enterWorkspace()
           return { ok: true }
         },
-        skip: enterWorkspace,
+        signOut: async () => {
+          await welcomeBackend?.iamLogout()
+          publishIamIdentity(undefined)
+        },
+        startupEnvironment: async () => {
+          const launch = await loginShell
+          const inherited: WelcomeEnvironment = { DSH_HOME: resolveDshHome(undefined, launch) }
+          for (const key of WELCOME_ENV_KEYS) {
+            if (key === 'DSH_HOME' || launch[key] === undefined) continue
+            const parsed = parseStartupEnvironment({ [key]: launch[key] })
+            if (parsed.ok && parsed.values[key] !== undefined) inherited[key] = parsed.values[key]
+          }
+          return { overrides: startupEnvironment, inherited }
+        },
+        applyStartupEnvironment,
       })
       const window = welcomeWindow
-      window.once('closed', () => {
-        void welcomeBackend?.account.state().then((state) => {
-          if (state.attempt !== null && !enteredWorkspace) return welcomeBackend?.account.cancel(state.attempt.id)
-          return undefined
-        }).catch(() => undefined)
-      })
       window.once('closed', () => {
         if (welcomeWindow === window) welcomeWindow = undefined
         if (enteredWorkspace || recovery.active) return
@@ -1537,6 +1573,26 @@ async function main(): Promise<void> {
     })().finally(() => { openingWelcome = undefined })
     return openingWelcome
   }
+  let signingOut: Promise<void> | undefined
+  ipcMain.handle(DESKTOP_IPC.iamSignOut, (event) => {
+    const window = assertProductSender(event)
+    if (welcomeBackend === undefined || isQuitting() || recovery.active || !enteredWorkspace) {
+      throw new Error('desktop welcome: IAM sign-out is unavailable')
+    }
+    const welcome = welcomeBackend
+    signingOut ??= (async () => {
+      await welcome.iamLogout()
+      publishIamIdentity(undefined)
+      enteredWorkspace = false
+      refreshApplicationMenu()
+      window.hide()
+      if (isQuitting() || recovery.active) return
+      // The next tenant admission must not resume the signed-out document; the hidden window reloads it.
+      navigation = undefined
+      await showWelcome()
+    })().finally(() => { signingOut = undefined })
+    return signingOut
+  })
   const openInitialWindow = async (): Promise<void> => {
     if (quitting || recovery.active) return
     const state = await readWelcomeState()
@@ -1546,8 +1602,13 @@ async function main(): Promise<void> {
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
-    if (!enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
+    const iam = await welcomeBackend?.iamStatus()
+    if (isQuitting() || backend.state.phase !== 'ready') return
+    publishIamIdentity(iam?.identity)
+    if (needsWelcome({ iamSignedIn: iam?.signedIn === true, iamTenantSelected: iam?.tenantSelected === true })) {
       // A later login must retain its own activation policy instead of replaying startup focus.
+      enteredWorkspace = false
+      mainWindow?.hide()
       raiseAfterUpdate = false
       await showWelcome()
     } else {

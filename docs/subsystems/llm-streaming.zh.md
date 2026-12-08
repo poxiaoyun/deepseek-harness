@@ -1347,4 +1347,24 @@ Prepare headers for one pi-ai inference call, excluding model discovery. Listene
 ```
 
 Source: [`packages/llm/llm-pi-ai/src/index.ts`](../../packages/llm/llm-pi-ai/src/index.ts)
+
+<a id="xiaoshi-airouter-events"></a>
+
+### `xiaoshi-airouter/*` events
+
+<a id="xiaoshi-airouterkeys-updated--emit"></a>
+
+#### `xiaoshi-airouter/keys-updated` — emit
+
+The selected tenant's AIRouter API keys changed; the model catalog drops its cached data-plane key.
+
+```ts cordis-catalog
+/**
+ * The selected tenant's AIRouter API keys changed; the model catalog drops its cached data-plane key.
+ * @mode emit
+ */
+'xiaoshi-airouter/keys-updated'(): void
+```
+
+Source: [`packages/xiaoshi/airouter/src/models.ts`](../../packages/xiaoshi/airouter/src/models.ts)
 <!-- END GENERATED cordis-surface -->

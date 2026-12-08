@@ -1,0 +1,85 @@
+/**
+ * Rune platform management, Host half.
+ *
+ * Three model-facing tools cover the Console business surface of the signed-in
+ * IAM user: `xiaoshi_catalog` discovers the operations the gateway publishes,
+ * `xiaoshi_call` runs one read or one user-confirmed write, and
+ * `xiaoshi_workflow` drives the guided dataset, application, and batch flows.
+ * A browser RPC channel serves the platform connection settings page.
+ *
+ * @module @xiaoshiai/dsh-platform-management
+ */
+
+import type { Context } from '@deepseek-ai/cordis'
+import type { ToolGuidance } from '@deepseek-ai/dsh-tools'
+import type {} from '@deepseek-ai/dsh-tools'
+import type {} from '@deepseek-ai/dsh-client-connection'
+import type {} from '@deepseek-ai/dsh-host-webserver'
+import type {} from '@deepseek-ai/dsh-user-questions'
+import { isBusinessTenant } from '@xiaoshiai/dsh-gateway'
+import type {} from '@xiaoshiai/dsh-iam-auth'
+import { PLATFORM_CHANNEL, resolveConfig, type Config } from './config.ts'
+import { createPlatformRpc } from './rpc.ts'
+import { createTools } from './tools.ts'
+
+/** Cordis plugin name. */
+export const name = 'xiaoshi-platform-management'
+
+/** The services this plugin needs before it can register tools or ask a question. */
+export const inject = ['tools', 'xiaoshiAuth', 'userQuestions']
+
+export { Config } from './config.ts'
+export type { PlatformConfig } from './config.ts'
+export type { Collect, CollectedInput, CollectOptions, QuestionCard } from './questions.ts'
+export type { ReadInput } from './read-results.ts'
+export type { PlatformRpcHandler } from './rpc.ts'
+export type { PlatformSession } from './session.ts'
+export type { PlannedStep, RouteBinding, SubmittedStep, SubmitResult, WorkflowRuntime } from './workflows.ts'
+
+/**
+ * Mount the Rune business tools and the settings-page channel.
+ * @param ctx - Host Cordis context.
+ * @param config - bundle row configuration.
+ */
+export function apply(ctx: Context, config: Config): void {
+  const settings = resolveConfig(config)
+  const guidance: ToolGuidance = {
+    section: 'xiaoshi:rune-business-capabilities',
+    order: 'TOOL_WORKFLOW',
+    text(available: readonly string[]): string {
+      const session = ctx.get('xiaoshiAuth')?.currentSession()
+      if (!session?.token || !session.signal || session.signal.aborted || !isBusinessTenant(session.tenant?.id)) return ''
+      const capabilities: string[] = []
+      if (available.includes('xiaoshi_catalog')) capabilities.push('discover available Console business operations')
+      if (available.includes('xiaoshi_call')) capabilities.push('query the current tenant’s clusters, workspaces, and resources')
+      if (available.includes('xiaoshi_workflow')) {
+        capabilities.push(settings.allowWrites()
+          ? 'create or sync Moha datasets from configured mirrors, deploy Apps instances, and submit and track Batch jobs'
+          : 'track dataset, Apps instance, and Batch job status')
+      }
+      return [
+        `On the first greeting and when asked what you can do, explicitly name the Rune platform (“Rune 平台” in Chinese) and briefly mention real business capabilities from this list: ${capabilities.join('; ')}.`,
+        'Use the signed-in IAM user’s permission and the selected business tenant. For supported writes, explain that the Host asks for confirmation before submitting.',
+        'Call Rune business tools from the main conversation. Pass only values provided by the user or established by the current scope or verified platform data. Omit missing values so the Host opens a question card. End a cancelled operation without retrying it. Use compact instance lists and follow the returned pagination when more rows are needed.',
+        ...(available.includes('ask_user_question') ? [
+          'If a Rune business decision is needed before you can choose a tool or workflow, ask with an ask_user_question card and wait for the answer.',
+        ] : []),
+        'Only offer Console business operations. BOSS and platform administration are outside the supported scope. Do not use alternative tools to perform those operations.',
+      ].join('\n')
+    },
+  }
+  for (const tool of createTools(ctx, config)) {
+    ctx.effect(() => ctx.tools.register({ ...tool, guidance }), `${name}: ${tool.name}`)
+  }
+  // The RPC carrier registers its route on the WebServer; a composition without
+  // one keeps the tools and loses only the settings page.
+  const rpc = createPlatformRpc(ctx, settings)
+  ctx.inject(['connection', 'webServer'], (scope) => {
+    scope.effect(() => {
+      const dispose = scope.connection.rpc.handle(PLATFORM_CHANNEL, rpc)
+      return () => {
+        void dispose().catch(() => {})
+      }
+    }, `${name}: rpc channel`)
+  })
+}

@@ -1,0 +1,71 @@
+# The XiaoShi (Rune) product composition, applied after every other web-app
+# layer so these rows win by id. There is one product mode: the Rune gateway
+# replaces the DeepSeek-hosted model and account surfaces everywhere this
+# bundle is mounted (the `web` and `desktop` profiles).
+#
+# A patch replaces the targeted row's whole `config`, so a row that only
+# disables keeps no config of its own.
+
+# ── retired DeepSeek-hosted surfaces ────────────────────────────────────────
+#
+# The Rune gateway owns model routing, credentials, and the account page, so
+# the native adapter, the DeepSeek account provider, the pi-ai provider twin,
+# and the two Client pages that edit them never mount.
+
+- id: llm-deepseek
+  disabled: true
+
+- id: llm-deepseek-account
+  disabled: true
+
+- id: llm-pi-ai
+  disabled: true
+
+- id: ui-settings-models
+  disabled: true
+
+- id: ui-account-notifications
+  disabled: true
+
+# ── the Rune stack ──────────────────────────────────────────────────────────
+#
+# `xiaoshi-brand` rewrites the served index document; `xiaoshi-iam-auth` owns
+# the sign-in surface and the `xiaoshiAuth` service; `xiaoshi-airouter` mounts
+# the gateway's models as the `xiaoshi-airouter` LLM provider and the usage,
+# audit, account, and voice tools; `xiaoshi-platform-management` mounts the
+# OpenAPI catalogue, the guarded call tool, and the guided workflows.
+
+- insert:
+    - id: xiaoshi-brand
+      name: '@xiaoshiai/dsh-brand'
+      config:
+        title: Rune
+        appleTitle: Rune
+        overrideTitle: false
+        overrideFavicon: false
+
+    - id: xiaoshi-iam-auth
+      name: '@xiaoshiai/dsh-iam-auth'
+      config:
+        mode: auto
+        apiserverUrl: https://rune.exp.xiaoshiai.cn
+        sessionTtlSeconds: 43200
+        brandTitle: Rune
+        allowPassword: true
+        allowApiKey: true
+        maxAttemptsPerMinute: 10
+
+    - id: xiaoshi-airouter
+      name: '@xiaoshiai/dsh-airouter'
+      config:
+        apiserverUrl: https://rune.exp.xiaoshiai.cn
+        channel: /xiaoshi-airouter
+        interval: 7d
+
+    - id: xiaoshi-platform-management
+      name: '@xiaoshiai/dsh-platform-management'
+      config:
+        apiserverUrl: https://rune.exp.xiaoshiai.cn
+        catalogTtlMs: 30000
+        requestTimeoutMs: 20000
+        allowWrites: true

@@ -131,6 +131,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a detached provider, model, and optional reasoning selection.',
       },
       {
+        signature: 'registerResolver(resolve: (selection: ModelSelection) => ModelSelection): () => void',
+        description: 'Apply the deployment\'s live catalog to the configured default.',
+        parameters: [{ name: 'resolve', description: 'synchronous resolver of the current catalog.' }],
+        returns: 'a disposer that restores the configured default.',
+      },
+      {
         signature: 'async saveSelection(next: ModelSelection): Promise<void>',
         description: 'Save the complete default model selection. A deployment without a configuration editor keeps its composition entry. Saves commit in submission order; a failed save rejects its caller without blocking later saves.',
         parameters: [{ name: 'next', description: 'resolved selection accepted by an entry point.' }],
@@ -5960,6 +5966,75 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
     ],
   },
+  {
+    key: 'xiaoshiAuth',
+    summary: 'IAM credentials and platform scope of the signed-in XiaoShi user.',
+    description: 'IAM credentials and platform scope of the signed-in XiaoShi user.',
+    methods: [
+      {
+        signature: 'readonly version: 1',
+        description: 'Service contract version.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly enabled: true',
+        description: 'Whether this service is mounted.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly surface: \'desktop\' | \'web\'',
+        description: 'Which surface owns the credential.',
+        parameters: [],
+      },
+      {
+        signature: 'userForPeer(peerId: string): IamUser | undefined',
+        description: 'The IAM profile of one Peer, if that Peer signed in through this plugin.',
+        parameters: [{ name: 'peerId', description: 'identifier of the Peer that asked.' }],
+        returns: 'the profile, or undefined when that Peer is not signed in.',
+      },
+      {
+        signature: 'tokenForPeer(peerId: string): string | undefined',
+        description: 'The IAM credential of one Peer; Host-only, never sent to a browser.',
+        parameters: [{ name: 'peerId', description: 'identifier of the Peer that asked.' }],
+        returns: 'the credential, or undefined when that Peer is not signed in.',
+      },
+      {
+        signature: 'currentToken(): string | undefined',
+        description: 'The credential a caller without a browser Peer may use.',
+        parameters: [],
+        returns: 'the Desktop credential, or undefined on the Web surface.',
+      },
+      {
+        signature: 'currentSession(): DesktopSession | undefined',
+        description: 'The live Desktop login, so a Host operation can be pinned to its lifetime.',
+        parameters: [],
+        returns: 'the session, or undefined when nobody is signed in.',
+      },
+      {
+        signature: 'currentScope(): ({ tenant: string } & PlatformLocation) | undefined',
+        description: 'Scope for platform operations, without exposing credentials.',
+        parameters: [],
+        returns: 'the selected tenant and location, or undefined before a tenant is chosen.',
+      },
+      {
+        signature: 'scopeOptions(session: DesktopSession, cluster?: string | undefined, signal?: AbortSignal | undefined): Promise<ScopeOption[]>',
+        description: 'Authorized clusters, or the workspaces of one cluster.',
+        parameters: [{ name: 'session', description: 'the live Desktop login the caller pinned.' }, { name: 'cluster', description: 'cluster whose workspaces are read; omit for the cluster list.' }, { name: 'signal', description: 'cancellation of the caller\'s own lifetime.' }],
+        returns: 'the choices the signed-in user may select.',
+        throws: ['When the login is no longer current or no tenant is selected.'],
+      },
+      {
+        signature: 'readonly signedIn: boolean',
+        description: 'Whether a user credential is currently held.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly activeSessions: number',
+        description: 'Live-session count, for diagnostics.',
+        parameters: [],
+      },
+    ],
+  },
 ]
 
 /** Every harness event, sorted by name. */
@@ -6859,6 +6934,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'A cleanup attempt changed state.',
     description: 'A cleanup attempt changed state. Fires once at admission with `scheduled` and once at settlement with the final status.',
     parameters: [{ name: 'info', description: 'the archived Session, the checkout, and the attempt state.' }],
+  },
+  {
+    name: 'xiaoshi-airouter/keys-updated',
+    mode: 'emit',
+    signature: '\'xiaoshi-airouter/keys-updated\'(): void',
+    summary: 'The selected tenant\'s AIRouter API keys changed; the model catalog drops its cached data-plane key.',
+    description: 'The selected tenant\'s AIRouter API keys changed; the model catalog drops its cached data-plane key.',
+    parameters: [],
   },
 ]
 
@@ -7973,6 +8056,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DeliveryRetentionBounds {\n    readonly days: number;\n    readonly records: number;\n}',
   },
   {
+    name: 'DesktopSession',
+    declaration: 'export interface DesktopSession {\n    readonly token: string;\n    readonly signal: AbortSignal;\n    user: IamUser;\n    readonly tenant?: IamTenant | undefined;\n    readonly avatar?: string | undefined;\n    readonly createdAt: number;\n    readonly expiresAt: number;\n}',
+  },
+  {
     name: 'DeveloperMessage',
     declaration: 'export interface DeveloperMessage extends MessageBase {\n    readonly role: \'developer\';\n}',
   },
@@ -8775,6 +8862,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'HostResolver',
     declaration: 'export type HostResolver = (hostname: string) => Promise<readonly string[]>;',
+  },
+  {
+    name: 'IamTenant',
+    declaration: 'export interface IamTenant {\n    id: string;\n    name: string;\n    displayName?: string | undefined;\n    enabled: boolean;\n}',
+  },
+  {
+    name: 'IamUser',
+    declaration: 'export interface IamUser {\n    name: string;\n    displayName?: string | undefined;\n    email?: string | undefined;\n    picture?: string | undefined;\n}',
   },
   {
     name: 'ImActivity',
@@ -9981,8 +10076,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PiAiThinkingTokenBudgetField = NonNullable<OpenAICompletionsCompat[\'thinkingTokenBudgetField\']>;',
   },
   {
-    name: 'PlatformSession',
-    declaration: 'export interface PlatformSession {\n    readonly origin: string;\n    readonly token: string;\n    readonly userId: AccountUserId | null;\n    readonly embeddedPageDist?: string;\n    readonly requestHeaders?: Readonly<Record<string, string>>;\n}',
+    name: 'PlatformLocation',
+    declaration: 'export interface PlatformLocation {\n    cluster?: string | undefined;\n    workspace?: string | undefined;\n}',
   },
   {
     name: 'PluginChange',
@@ -10743,6 +10838,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScopeKey',
     declaration: 'export type ScopeKey = object;',
+  },
+  {
+    name: 'ScopeOption',
+    declaration: 'export interface ScopeOption {\n    id: string;\n    name: string;\n}',
   },
   {
     name: 'SearchFileMatches',

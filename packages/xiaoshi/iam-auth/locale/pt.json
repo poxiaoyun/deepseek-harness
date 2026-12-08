@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Entrada XiaoShi IAM",
+    "description": "Mantém a credencial XiaoShi IAM nas duas superfícies e publica o escopo de plataforma selecionado."
+  }
+}

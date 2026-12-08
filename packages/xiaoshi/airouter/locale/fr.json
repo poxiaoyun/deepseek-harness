@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Passerelle de modèles Rune",
+    "description": "Enregistre le catalogue de modèles du locataire comme fournisseur et sert les lectures d’usage, de solde et d’audit."
+  }
+}
