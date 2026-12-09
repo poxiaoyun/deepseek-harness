@@ -65,7 +65,6 @@
     "@deepseek-ai/dsh-package-manifest": "workspace:*",
     "@deepseek-ai/dsh-tools": "workspace:*",
     "@deepseek-ai/dsh-user-questions": "workspace:*",
-    "@deepseek-ai/dsh-util-crypto": "workspace:*",
     "@xiaoshiai/dsh-gateway": "workspace:~",
     "@xiaoshiai/dsh-iam-auth": "workspace:~",
     "react": "^19.3.1"

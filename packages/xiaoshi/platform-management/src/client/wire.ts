@@ -151,54 +151,6 @@ export interface AccountScope {
   readonly consoleOrigin?: string
 }
 
-/** One row of the recent-request audit list. */
-export interface AuditRow {
-  /** Row identity, when the gateway supplied one. */
-  readonly id?: string
-  /** Model that served the request. */
-  readonly model?: string
-  /** Upstream provider that served the request. */
-  readonly provider?: string
-  /** `success`, `failure`, `error`, or another wire value. */
-  readonly result?: string
-  /** Tokens the request consumed. */
-  readonly totalTokens?: number
-  /** Cost of the request. */
-  readonly costAmount?: number
-  /** Currency of {@link costAmount}. */
-  readonly costCurrency?: string
-  /** ISO timestamp of the request. */
-  readonly createdAt?: string
-}
-
-/** Aggregate usage of one interval. */
-export interface UsageSummary {
-  /** Number of requests. */
-  readonly requestCount?: number
-  /** Tokens consumed. */
-  readonly totalTokens?: number
-  /** Cost of the interval. */
-  readonly costAmount?: number
-  /** Currency of {@link costAmount}. */
-  readonly costCurrency?: string
-  /** Fraction of failed requests. */
-  readonly errorRate?: number
-  /** Mean latency in milliseconds. */
-  readonly averageLatencyMillis?: number
-}
-
-/** Answer of the `summary` endpoint. */
-export interface AirouterSummary {
-  /** Aggregate usage, when the gateway could read it. */
-  readonly usage?: UsageSummary
-  /** Recent requests, when the gateway could read them. */
-  readonly audit?: { readonly items?: readonly AuditRow[] }
-  /** Failure text, when part of the answer could not be read. */
-  readonly error?: string
-  /** Whether the gateway gave up on the usage read. */
-  readonly timedOut?: boolean
-}
-
 /** One model the tenant may call. */
 export interface ModelRow {
   /** Catalogue identity. */
@@ -295,7 +247,7 @@ export interface AccountOverview {
   readonly account?: BillingAccount | null
   /** Quota state of the active subscription. */
   readonly quota?: QuotaState | null
-  /** The member's subscription, or null when IAM has none in this tenant. */
+  /** The member's subscription, or null when AIRouter has none in this tenant. */
   readonly subscription?: Subscription | null
   /** Whether at least one upstream read failed. */
   readonly incomplete?: boolean
@@ -373,40 +325,6 @@ export interface BillingUsagePage {
   readonly total?: number
   /** Page size reported by AIRouter. */
   readonly size?: number
-}
-
-/** One model price row. */
-export interface PriceRow {
-  /** Row identity. */
-  readonly id: string
-  /** Model pattern the row prices. */
-  readonly modelPattern?: string
-  /** Channel scope of the row. */
-  readonly channelScope?: string
-  /** Channel identity of the row. */
-  readonly channelId?: string
-  /** Unix timestamp the row takes effect at. */
-  readonly effectiveFromTimestamp?: number
-  /** Unix timestamp the row stops being effective at. */
-  readonly effectiveToTimestamp?: number
-  /** Input token price. */
-  readonly inputPrice?: string
-  /** Output token price. */
-  readonly outputPrice?: string
-  /** Cache read price. */
-  readonly cacheReadPrice?: string
-  /** Cache write price. */
-  readonly cacheWritePrice?: string
-  /** Per-request price. */
-  readonly requestPrice?: string
-}
-
-/** Answer of the `account.prices` endpoint. */
-export interface PricePage {
-  /** Price rows. */
-  readonly items?: readonly PriceRow[]
-  /** Whether the account has associated pricing at all. */
-  readonly associated?: boolean
 }
 
 /** One inference API key. */

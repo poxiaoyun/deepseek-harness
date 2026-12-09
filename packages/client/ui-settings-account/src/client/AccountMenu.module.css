@@ -13,14 +13,14 @@
 /* Signed-out launcher: a 32px More row carrying the 14px ellipsis. */
 .trigger[data-signed-out='true']:not([data-collapsed='true']) { height: 32px; padding: 6px calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset)); line-height: 20px; }
 
-/* Signed-out menu card and rows; listClassName reaches the portaled card. */
-.signedOutMenu[role='menu'] {
+/* Compact account card and rows; listClassName reaches the portaled card. */
+.accountMenu[role='menu'] {
   min-width: 124px;
   max-width: 280px;
   padding: 4px;
 }
 
-.signedOutMenu [role='menuitem'] {
+.accountMenu [role='menuitem'] {
   min-height: 40px;
   gap: 8px;
   padding: 8px 10px;
@@ -28,3 +28,12 @@
   font-size: 14px;
   line-height: 22px;
 }
+
+.tenantSummary,
+.tenantChoiceInfo { display: grid; gap: 2px; min-width: 0; }
+.tenantSummary { line-height: 18px; }
+.tenantValue,
+.tenantId { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tenantSummary .tenantValue,
+.tenantId { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 16px; }
+.tenantChoice { display: grid; grid-template-columns: minmax(0, 1fr) 14px; align-items: center; gap: 8px; }

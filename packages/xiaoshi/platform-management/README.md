@@ -25,6 +25,10 @@ Mount the row beside `tools`, `xiaoshiAuth`, and `userQuestions`. The runtime en
 
 The Account page groups profile editing and session details separately from the current tenant, whose ID appears below the tenant selector.
 
+Plans and billing shows AIRouter subscription and balance cards above quota, consumption, and purchase history. An active Plus subscription opens `/console/chatapp/tenants/{tenantId}/subscribe/{productId}` on the configured Rune origin. The route uses the active tenant and the product backing the subscription.
+
+Platform Connection opens Desktop's APIServer settings form. The form groups the address, `DSH_HOME`, and the Rune logo and saves environment changes through **Save and restart**.
+
 The application workflow uses the tenant from Account settings and reuses the cluster and workspace from Platform Connection or the last confirmed operation. It searches the Apps catalog and reads the selected Chart version's `values.schema.json` from its owning tenant. The conversation card asks for the instance name and key Chart settings. It generates the resource ID from the name, transliterates Chinese into pinyin, and uses a stable fallback if the name has no usable letters. Optional settings use Chart defaults. Apps receives the selected version reference and the completed values only after the user confirms.
 
 ## Model Experience

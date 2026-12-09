@@ -17,6 +17,8 @@ The conversation picker and Settings → Models share one catalog for the signed
 
 Settings → API key marks the tenant key selected for conversation inference. The Host keeps the secret and sends Settings the selected key's ID and name. Enabling or disabling a key refreshes this selection. Create and delete keys in the Rune Console.
 
+Settings → Plans and billing reads the current member's subscription, quotas, model consumption, and purchase history through AIRouter. The tenant account balance is read separately from subscription credits. If one source in the overview fails, the available sections still render.
+
 | Field | Default | Meaning |
 |---|---|---|
 | `apiserverUrl` | `https://rune.exp.xiaoshiai.cn` | APIServer origin; the model data plane base URL is derived from it |
@@ -42,7 +44,7 @@ A caller without a browser Peer falls back to a deployment credential: an explic
 
 #### What the model sees
 
-Three tools — `airouter_usage`, `airouter_balance`, and `airouter_audit` — return bounded JSON text blocks rendered from the same projections the settings page reads. Each result carries the window it was read over, so a later turn can ask for a different interval.
+Three tools — `airouter_usage`, `airouter_balance`, and `airouter_audit` — return bounded JSON text blocks from AIRouter's usage, balance, and audit readers. Each result carries the window it was read over, so a later turn can ask for a different interval.
 
 #### Token effect
 

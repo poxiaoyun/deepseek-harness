@@ -41,11 +41,11 @@ async function settle(): Promise<void> {
 }
 
 describe('desktop welcome presentation', () => {
-  it.each(['zh-CN', 'en'])('opens only the localized %s startup settings', async (language) => {
+  it.each(['zh-CN', 'en'])('opens the localized %s APIServer settings form', async (language) => {
     const view = mount(language)
     await settle()
     expect(view.document.documentElement.lang).toBe(language)
-    expect(screen.getByRole('dialog')).toBeDefined()
+    expect(screen.getByRole('dialog', { name: language === 'zh-CN' ? 'APIServer 设置' : 'APIServer settings' })).toBeDefined()
     expect(view.document.querySelector('input[type="password"], #tenant-form')).toBeNull()
     expect(view.calls.runeLogo).toHaveBeenCalledOnce()
   })
@@ -58,7 +58,7 @@ describe('desktop welcome presentation', () => {
 })
 
 describe('desktop welcome startup settings', () => {
-  it('reads the launch environment and applies an override with a restart', async () => {
+  it('reads the launch environment and saves an APIServer change through Save and restart', async () => {
     const view = mount('en')
     await settle()
     expect(view.calls.startupEnvironment).toHaveBeenCalledOnce()
@@ -67,11 +67,11 @@ describe('desktop welcome startup settings', () => {
     const save = view.button('.startup-actions button.primary')
     expect(save.disabled).toBe(true)
 
-    fireEvent.change(view.field('startup-DSH_HOME'), { target: { value: '/elsewhere' } })
+    fireEvent.change(view.field('startup-XIAOSHI_APISERVER_URL'), { target: { value: 'https://next.rune.test' } })
     expect(save.disabled).toBe(false)
     fireEvent.submit(document.querySelector('.startup-environment form')!)
     await settle()
-    expect(view.calls.applyStartupEnvironment).toHaveBeenCalledExactlyOnceWith({ DSH_HOME: '/elsewhere' }, false)
+    expect(view.calls.applyStartupEnvironment).toHaveBeenCalledExactlyOnceWith({ XIAOSHI_APISERVER_URL: 'https://next.rune.test' }, false)
   })
 
   it('keeps the editor open and marks the refused field', async () => {
@@ -84,6 +84,20 @@ describe('desktop welcome startup settings', () => {
     expect(screen.getByRole('alert').textContent).toBe('Enter the HTTP or HTTPS server origin, without a path or credentials.')
     expect(view.field('startup-XIAOSHI_APISERVER_URL').getAttribute('aria-invalid')).toBe('true')
     expect(view.document.querySelector('.startup-environment')).not.toBeNull()
+  })
+
+  it('closes on Cancel without submitting an edited APIServer address', async () => {
+    const view = mount()
+    const close = vi.spyOn(window, 'close').mockImplementation(() => {})
+    try {
+      await settle()
+      fireEvent.change(view.field('startup-XIAOSHI_APISERVER_URL'), { target: { value: 'https://next.rune.test' } })
+      fireEvent.click(screen.getByRole('button', { name: '取消' }))
+      expect(close).toHaveBeenCalledOnce()
+      expect(view.calls.applyStartupEnvironment).not.toHaveBeenCalled()
+    } finally {
+      close.mockRestore()
+    }
   })
 
   it('publishes a chosen logo and restarts even when no override changed', async () => {
@@ -106,7 +120,7 @@ describe('desktop welcome startup settings', () => {
       .mockResolvedValue({ overrides: {}, inherited: {} })
     mount('en', { startupEnvironment })
     await settle()
-    expect(screen.getByRole('alert').textContent).toBe('Could not load startup settings.')
+    expect(screen.getByRole('alert').textContent).toBe('Could not load APIServer settings.')
     const retry = [...document.querySelectorAll('button')].find(item => item.textContent === 'Try again')!
     fireEvent.click(retry)
     await settle()

@@ -62,8 +62,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 6px 16px;
-  background: var(--welcome-tint);
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-family-brand);
   font-weight: 300;
@@ -490,8 +488,13 @@ body {
 }
 
 .startup-environment {
-  width: min(456px, calc(100% - 48px));
-  max-height: calc(100% - 96px);
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
   padding: 22px;
   overflow: auto;
   color: var(--dsw-alias-label-primary);
@@ -502,12 +505,14 @@ body {
 }
 
 .startup-environment::backdrop {
-  background: rgb(0 0 0 / 36%);
+  background: transparent;
 }
 
 .startup-environment form {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
+  min-height: 100%;
 }
 
 .startup-logo {
@@ -557,6 +562,7 @@ body {
   margin: 0;
   font-size: 18px;
   font-weight: 500;
+  app-region: drag;
 }
 
 .startup-hint {
@@ -593,7 +599,8 @@ body {
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: auto;
+  padding-top: 4px;
 }
 
 .startup-actions button {

@@ -54,10 +54,11 @@ const operations: WelcomeOperations = {
 }
 
 describe('desktop welcome window', () => {
-  it.each(['darwin', 'win32', 'linux'] as const)('keeps the %s preview fixed-size and sandboxed', (platform) => {
-    const options = welcomeWindowOptions(platform, resolveDesktopLocale('zh-CN'))
+  it('opens a compact sandboxed window without a native frame or opaque background', () => {
+    const options = welcomeWindowOptions(resolveDesktopLocale('zh-CN'))
     expect(options).toMatchObject({
-      width: 600, height: 700, useContentSize: true, center: true, show: false,
+      width: 456, height: 492, useContentSize: true, center: true, show: false,
+      frame: false, transparent: true, backgroundColor: '#00000000',
       resizable: false, maximizable: false, fullscreenable: false,
       webPreferences: {
         nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true,
@@ -65,18 +66,9 @@ describe('desktop welcome window', () => {
       },
     })
     expect(options.webPreferences?.preload).toMatch(/preload-welcome\.cjs$/u)
-    if (platform === 'darwin') {
-      expect(options.vibrancy).toBe('menu')
-      expect(options.visualEffectState).toBe('active')
-      expect(options.trafficLightPosition).toEqual({ x: 21, y: 21 })
-    } else if (platform === 'win32') {
-      expect(options.backgroundMaterial).toBe('acrylic')
-      expect(options.titleBarOverlay).toMatchObject({ height: 42 })
-    } else {
-      expect(options.backgroundColor).toBe('#FFFFFF')
-      expect(options.vibrancy).toBeUndefined()
-      expect(options.backgroundMaterial).toBeUndefined()
-    }
+    expect(options.vibrancy).toBeUndefined()
+    expect(options.backgroundMaterial).toBeUndefined()
+    expect(options.titleBarOverlay).toBeUndefined()
   })
 
   it('waits for its local document and blocks renderer navigation', async () => {

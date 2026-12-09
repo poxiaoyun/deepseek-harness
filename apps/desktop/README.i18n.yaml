@@ -15,14 +15,14 @@
   en: 127ea90553cb6af7
   zh: 7b1c5aec8558c684
 /deepseek-harness-desktop/application-overview:
-  en: bb024020723a1462
-  zh: 3c674d80accf1e59
+  en: c9637bb0f2e10b1e
+  zh: 5f7c9f181e0b2d5b
 /deepseek-harness-desktop/terminal-command:
   en: 988bf8bb84cf7c9a
   zh: 28cefc949c7f52ce
 /deepseek-harness-desktop/closing-the-window-and-quitting:
-  en: bb35a022c37955c9
-  zh: ab2ef22d398d83a0
+  en: f99bd74f8d3d5bba
+  zh: 75d497ab330a9522
 /deepseek-harness-desktop/key-technical-decisions:
   en: 19642526da04f108
   zh: 506ea427d46bb38f
@@ -44,12 +44,9 @@
 /deepseek-harness-desktop/develop:
   en: 3918667164e0f93e
   zh: 2e5c2f8de9e715ee
-/deepseek-harness-desktop/develop/startup-onboarding:
-  en: 67dc7ef3e293236a
-  zh: 1b224db684a2d1d7
-/deepseek-harness-desktop/develop/welcome-window-appearance:
-  en: 617a89aeb28131b9
-  zh: 4d84bd5d86501c86
+/deepseek-harness-desktop/develop/rune-sign-in-and-startup-settings:
+  en: 2222070f693a9fdb
+  zh: 83bcbbf5deba00b9
 /deepseek-harness-desktop/package:
   en: 7200a35dbed997c3
   zh: 511d6961530757f1
@@ -58,7 +55,7 @@
   zh: 45af1d593b7e1b64
 /deepseek-harness-desktop/updates:
   en: e786e4a253786978
-  zh: 127352984ada8236
+  zh: 7ad97b802265b85e
 /deepseek-harness-desktop/updates/local-desktop-settings:
   en: 6782695647f032fa
   zh: cc38ee72ffaef5ae
@@ -72,8 +69,8 @@
   en: 8264b135871e8978
   zh: 0939aafb1b2961fc
 /deepseek-harness-desktop/known-limitations:
-  en: b1eeadfefb338056
-  zh: 28683fbdf1e98685
+  en: 52200890270bcb5c
+  zh: fa55b3b341aec303
 /deepseek-harness-desktop/dev-note:
   en: 8e26b460ba31f21b
   zh: fbcd0307b3867125

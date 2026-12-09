@@ -2,22 +2,6 @@
 import { isAccountKey } from './locales.ts'
 
 /**
- * Format one monetary amount.
- * @param amount - amount in the major unit, or a non-finite value.
- * @param currency - ISO currency code; CNY when absent.
- * @returns the formatted amount, or an em dash when the amount is not finite.
- */
-export function formatMoney(amount: number | undefined, currency: string | undefined): string {
-  if (amount === undefined || !Number.isFinite(amount)) return '—'
-  const code = currency === undefined || currency === '' ? 'CNY' : currency
-  try {
-    return new Intl.NumberFormat('zh-CN', { style: 'currency', currency: code, maximumFractionDigits: 6 }).format(amount)
-  } catch (_unsupportedCurrency) {
-    return `${amount.toFixed(2)} ${code}`.trim()
-  }
-}
-
-/**
  * Format one integer count.
  * @param value - the count, or a non-finite value.
  * @returns the grouped count, or an em dash when the value is not finite.

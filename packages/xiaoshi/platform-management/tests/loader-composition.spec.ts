@@ -68,6 +68,14 @@ it('shows the key used for inference and submits Chart values only after confirm
     if (url.pathname === '/api/cloud/tenants/team/clustermetadatas') return reply({ items: [{ id: 'develop' }] })
     if (url.pathname === '/api/cloud/tenants/member/clustermetadatas') return reply({ items: [{ id: 'personal-cluster' }] })
     if (url.pathname === '/api/cloud/tenants/team/clusters/develop/workspaces') return reply({ items: [{ id: 'lab' }] })
+    const billingPath = '/api/airouter/v2/tenants/team/me/'
+    if (url.pathname === billingPath + 'account') return new Response(null, { status: 503 })
+    if (url.pathname === billingPath + 'subscription') return reply({ planName: 'Starter', status: 'active' })
+    if (url.pathname === billingPath + 'quota') return reply({ creditLimit: '4000', creditRemaining: '1800' })
+    if (url.pathname === billingPath + 'usages') {
+      expect(url.searchParams.toString()).toBe('page=2&size=20')
+      return reply({ total: 21, items: [{ id: '21', pricingStatus: 'calculated', costAmount: '0.0123', currency: 'CNY' }] })
+    }
     if (url.pathname === '/api/airouter/v2/tenants/team/me/models') return reply({ models: [
       { id: 'fixture-model', metadata: {
         visibility: 'internal', channel: 'fixture-channel', routingPreferred: true,
@@ -196,6 +204,20 @@ it('shows the key used for inference and submits Chart values only after confirm
   expect(await rpc('/xiaoshi-iam', 'browserLogin', { token: 'fixture', tenant: 'member' })).toMatchObject({
     result: { ok: true, value: { signedIn: true, tenant: { id: 'team' } } },
   })
+  expect(await rpc('/xiaoshi-airouter', 'account.scope')).toMatchObject({
+    result: { ok: true, value: { tenantId: 'team', consoleOrigin: 'https://rune.fixture.test' } },
+  })
+  expect(await rpc('/xiaoshi-airouter', 'account.overview', { tenantId: 'team' })).toMatchObject({ result: { ok: true, value: {
+    incomplete: true, subscription: { planName: 'Starter' }, quota: { creditLimit: '4000', creditRemaining: '1800' },
+  } } })
+  expect(await rpc('/xiaoshi-airouter', 'account.usage', { tenantId: 'team', page: 2 })).toMatchObject({
+    result: { ok: true, value: { total: 21, items: [{ costAmount: '0.0123', currency: 'CNY' }] } },
+  })
+  for (const method of ['account.purchase', 'account.upgrade', 'account.reset', 'account.cancel', 'account.autoRenew']) {
+    expect(await rpc('/xiaoshi-airouter', method, { tenantId: 'team' })).toMatchObject({
+      result: { ok: false, error: { code: 'xiaoshi-airouter/invalid-input', message: 'Unknown AIRouter account operation.' } },
+    })
+  }
   const picker = await ctx.llm.listModels('xiaoshi-airouter')
   expect(picker.map(model => model.name)).toEqual(['fixture-model', 'public-model', 'private-model'])
   expect(picker[0]).toMatchObject({

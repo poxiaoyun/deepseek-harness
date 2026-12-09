@@ -8,11 +8,18 @@ export interface XiaoshiIamUser {
   readonly email?: string
 }
 
+/** The identifier used in Rune routes and its display name. */
+export interface XiaoshiIamTenant {
+  readonly id: string
+  readonly name: string
+}
+
 /** Launcher-visible IAM session facts. */
 export interface XiaoshiIamState {
   readonly signedIn: boolean
   readonly user?: XiaoshiIamUser
   readonly avatar?: string
+  readonly tenant?: XiaoshiIamTenant
 }
 
 /** Observable IAM session backed by the Host's XiaoShi plugin RPC channel. */
@@ -21,6 +28,10 @@ export interface XiaoshiIam {
   subscribe(listener: () => void): () => void
   /** @returns the latest Host-owned session snapshot. */
   getSnapshot(): XiaoshiIamState
+  /** @param signal - lifetime of the account menu. @returns selectable business tenants for the signed-in account. */
+  loadTenants(signal: AbortSignal): Promise<readonly XiaoshiIamTenant[]>
+  /** @param tenantId - IAM tenant to activate. @returns after the Desktop shell publishes the updated identity. */
+  selectTenant(tenantId: string): Promise<void>
   /** @returns after opening the Rune authorization page. */
   signIn(): Promise<void>
   /** @returns after the Host forgets the IAM session and the snapshot refreshes. */
@@ -31,17 +42,24 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function readTenant(value: unknown): XiaoshiIamTenant | undefined {
+  if (!record(value) || typeof value.id !== 'string' || value.id === '' || value.enabled !== true) return undefined
+  const name = typeof value.displayName === 'string' && value.displayName !== '' ? value.displayName : value.name
+  return { id: value.id, name: typeof name === 'string' && name !== '' ? name : value.id }
+}
+
 /**
  * Poll the Host's `/xiaoshi-iam` channel only while the launcher is subscribed.
  * @param connection - Client connection carrying the RPC transport.
  * @returns observable IAM identity for the sidebar account launcher.
  */
-export function createXiaoshiIam(connection: ConnectionHandle): XiaoshiIam {
+export function createXiaoshiIam(connection: Pick<ConnectionHandle, 'rpc'>): XiaoshiIam {
   const desktop = (globalThis as { dshDesktop?: {
     xiaoshiIdentity?: () => XiaoshiIamState | undefined
     subscribeXiaoshiIdentity?: (listener: (identity: XiaoshiIamState | undefined) => void) => () => void
     xiaoshiSignOut?: () => Promise<void>
     xiaoshiSignIn?: () => Promise<void>
+    xiaoshiSelectTenant?: (tenantId: string) => Promise<void>
   } }).dshDesktop
   let snapshot: XiaoshiIamState = desktop?.xiaoshiIdentity?.() ?? { signedIn: false }
   const listeners = new Set<() => void>()
@@ -71,10 +89,12 @@ export function createXiaoshiIam(connection: ConnectionHandle): XiaoshiIam {
         ...(typeof value.user.email === 'string' ? { email: value.user.email } : {}),
       }
       : undefined
+    const tenant = readTenant(value.tenant)
     publish({
       signedIn: true,
       ...(user === undefined ? {} : { user }),
       ...(typeof value.avatar === 'string' && value.avatar !== '' ? { avatar: value.avatar } : {}),
+      ...(tenant === undefined ? {} : { tenant }),
     })
   }
 
@@ -128,6 +148,20 @@ export function createXiaoshiIam(connection: ConnectionHandle): XiaoshiIam {
       }
     },
     getSnapshot: () => snapshot,
+    async loadTenants(signal) {
+      const result = await connection.rpc.call('/xiaoshi-iam', 'tenants', {}, signal)
+      if (!result.ok || !record(result.value) || !Array.isArray(result.value.tenants)) throw new Error('Could not load Rune tenants')
+      const tenants: XiaoshiIamTenant[] = []
+      for (const entry of result.value.tenants) {
+        const tenant = readTenant(entry)
+        if (tenant !== undefined) tenants.push(tenant)
+      }
+      return tenants
+    },
+    async selectTenant(tenantId) {
+      if (desktop?.xiaoshiSelectTenant === undefined) throw new Error('Rune tenant selection is unavailable')
+      await desktop.xiaoshiSelectTenant(tenantId)
+    },
     async signIn() {
       if (desktop?.xiaoshiSignIn === undefined) throw new Error('Rune sign-in is unavailable')
       await desktop.xiaoshiSignIn()

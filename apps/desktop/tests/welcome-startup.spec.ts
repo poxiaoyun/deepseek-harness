@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { BrowserWindowConstructorOptions } from 'electron'
 import type { DesktopLocale } from '../src/locale.ts'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
-import type { WelcomeOperations } from '../src/welcome-api.ts'
+import type { WelcomeEnvironment, WelcomeOperations } from '../src/welcome-api.ts'
 import { DESKTOP_IPC } from '../src/ipc.ts'
 
 const state = vi.hoisted(() => ({
@@ -22,6 +22,10 @@ const state = vi.hoisted(() => ({
     status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' },
   }),
   quit: vi.fn(),
+  relaunch: vi.fn(),
+  messageBox: vi.fn(async () => ({ response: 0, checkboxChecked: false })),
+  startupEnvironment: vi.fn<() => Promise<WelcomeEnvironment>>(async () => ({})),
+  writeStartupEnvironment: vi.fn(async () => {}),
   startHost: vi.fn().mockResolvedValue({ url: 'http://127.0.0.1:3080/', injections: [], authenticationCookie: 'dsh-desktop-session=fixture' }),
   stopHost: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   loadWorkspace: vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined),
@@ -78,6 +82,7 @@ vi.mock('electron', () => ({
     getPreferredSystemLanguages: () => ['en-US'],
     on: (name: string, callback: (...args: unknown[]) => void) => { state.appListeners.set(name, callback) },
     quit: state.quit,
+    relaunch: state.relaunch,
     exit: vi.fn(),
   },
   powerMonitor: { on: vi.fn(), off: vi.fn() },
@@ -112,7 +117,7 @@ vi.mock('electron', () => ({
     handle: (name: string, callback: (...args: unknown[]) => unknown) => { state.handlers.set(name, callback) },
     on: (name: string, callback: (...args: unknown[]) => void) => { state.listeners.set(name, callback) },
   },
-  dialog: { showErrorBox: vi.fn(), showMessageBox: vi.fn() },
+  dialog: { showErrorBox: vi.fn(), showMessageBox: state.messageBox },
   Menu: { buildFromTemplate: state.menu, setApplicationMenu: vi.fn() },
   nativeImage: { createFromPath: (path: string) => ({ path }) },
 }))
@@ -133,6 +138,7 @@ vi.mock('../src/host-process.ts', () => ({
   DesktopHostProcess: class {
     start = state.startHost
     stop = state.stopHost
+    inspectQuit = async () => ({ activeTasks: false, scheduledTasks: false })
     fetch() {
       return Promise.resolve(Response.json({
         loggedIn: false, hasApiKey: state.hasApiKey, writable: true, localePreference: state.preference,
@@ -170,6 +176,12 @@ vi.mock('node:fs/promises', async importOriginal => ({
   ...await importOriginal<typeof import('node:fs/promises')>(),
   readFile: vi.fn(async () => '{}'),
 }))
+vi.mock('../src/startup-environment.ts', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/startup-environment.ts')>(),
+  readStartupEnvironment: state.startupEnvironment,
+  prepareStartupHome: vi.fn(async () => {}),
+  writeStartupEnvironment: state.writeStartupEnvironment,
+}))
 vi.mock('../src/update-dialog.ts', () => ({ DesktopUpdateDialog: class {
   constructor(_preload: string, locale: () => DesktopLocale) { state.dialogLocale = locale }
   dispose() {}
@@ -203,15 +215,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it.each([false, true])('opens the home while signed out and updates the existing window after browser login (Windows update=%s)', async (updated) => {
-  vi.resetModules()
-  vi.clearAllMocks()
-  state.preference = 'zh'
-  state.themePreference = updated ? 'dark' : 'light'
-  state.hasApiKey = false
-  state.operations = undefined
-  if (updated) vi.stubGlobal('process', { ...process, platform: 'win32', argv: ['desktop', '--updated'] })
-  vi.useFakeTimers()
+function configureDesktopDevelopment(): void {
   vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3')
   vi.stubEnv('DSH_DESKTOP_DEV_PROJECT_DIR', '/development-profile')
   vi.stubEnv('DSH_DESKTOP_NODE_BINARY', '/runtime/node')
@@ -222,6 +226,54 @@ it.each([false, true])('opens the home while signed out and updates the existing
   vi.stubEnv('DSH_DESKTOP_OPEN_DEVTOOLS', '0')
   vi.stubEnv('DSH_DESKTOP_MANDATORY_UPDATE_CONFIG', undefined)
   vi.stubEnv('DSH_DESKTOP_UPDATE_JOURNAL_DIR', undefined)
+}
+
+it('saves a changed APIServer from the settings form and restarts without another dialog', async () => {
+  vi.resetModules()
+  vi.clearAllMocks()
+  vi.useFakeTimers()
+  configureDesktopDevelopment()
+  state.preference = 'zh'
+  const saved = { DSH_HOME: '/saved-harness', XIAOSHI_APISERVER_URL: 'https://current.rune.test' }
+  state.startupEnvironment.mockResolvedValueOnce(saved)
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.showWorkspace).toHaveBeenCalledOnce() })
+  const contents = state.contents!
+  const event = { sender: contents, senderFrame: contents.mainFrame }
+  const open = state.handlers.get(DESKTOP_IPC.openStartupSettings)!
+
+  expect(() => open({ ...event, senderFrame: {} })).toThrow()
+  await open(event)
+  const operations = state.operations!
+  expect(await operations.startupEnvironment()).toMatchObject({ overrides: saved })
+  const unchanged = await operations.applyStartupEnvironment({ ...saved, XIAOSHI_APISERVER_URL: 'https://current.rune.test/' })
+  expect(unchanged).toEqual({ ok: true, restarting: false })
+  const invalid = await operations.applyStartupEnvironment({ ...saved, XIAOSHI_APISERVER_URL: 'https://next.rune.test/api' })
+  expect(invalid).toMatchObject({ ok: false, reason: 'invalid' })
+  expect(state.writeStartupEnvironment).not.toHaveBeenCalled()
+  expect(state.relaunch).not.toHaveBeenCalled()
+
+  const changed = await operations.applyStartupEnvironment({ ...saved, XIAOSHI_APISERVER_URL: 'https://next.rune.test/' })
+  expect(changed).toEqual({ ok: true, restarting: true })
+  expect(state.writeStartupEnvironment).toHaveBeenCalledExactlyOnceWith('/desktop-user-data', {
+    ...saved, XIAOSHI_APISERVER_URL: 'https://next.rune.test',
+  })
+  await vi.advanceTimersByTimeAsync(1)
+  expect(state.messageBox).not.toHaveBeenCalled()
+  expect(state.relaunch).toHaveBeenCalledOnce()
+  expect(state.quit).toHaveBeenCalledOnce()
+})
+
+it.each([false, true])('opens the home while signed out and updates the existing window after browser login (Windows update=%s)', async (updated) => {
+  vi.resetModules()
+  vi.clearAllMocks()
+  state.preference = 'zh'
+  state.themePreference = updated ? 'dark' : 'light'
+  state.hasApiKey = false
+  state.operations = undefined
+  if (updated) vi.stubGlobal('process', { ...process, platform: 'win32', argv: ['desktop', '--updated'] })
+  vi.useFakeTimers()
+  configureDesktopDevelopment()
   const reading = Promise.withResolvers<undefined>()
   state.beforeRead.mockReturnValueOnce(reading.promise)
   const activate = () => {

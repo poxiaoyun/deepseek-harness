@@ -12,7 +12,7 @@ export interface DesktopIdentityBridge {
   xiaoshiSignIn?: () => Promise<void>
   /** Select a verified tenant and publish the refreshed Desktop identity. */
   xiaoshiSelectTenant?: (tenantId: string) => Promise<void>
-  /** Open desktop startup settings. */
+  /** Open the Desktop APIServer settings form. */
   openStartupSettings?: () => Promise<void>
   /** Read the current identity snapshot. */
   xiaoshiIdentity?: () => DesktopIdentity | undefined

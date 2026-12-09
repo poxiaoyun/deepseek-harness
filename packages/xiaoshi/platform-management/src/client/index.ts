@@ -19,7 +19,7 @@ import { hasDesktop } from './desktop.ts'
 import { HeroBrandMarkEntry, SidebarBrandMarkEntry } from './brand.tsx'
 import { IamSection } from './iam.tsx'
 import {
-  AirouterModelsEntry, AirouterUsageEntry, BillingEntry, KeysEntry, RatesEntry, VoiceComposer, VoiceEntry,
+  AirouterModelsEntry, BillingEntry, KeysEntry, VoiceComposer, VoiceEntry,
 } from './account.tsx'
 import { PlatformSection, sectionIcon, type SectionIconKind } from './platform.tsx'
 
@@ -35,17 +35,15 @@ const SECTION_ICON_IDS: readonly (readonly [id: string, kind: SectionIconKind])[
   ['xiaoshi-platform', 'platform'],
   ['xiaoshi-iam', 'account'],
   ['models', 'models'],
-  ['xiaoshi-airouter', 'usage'],
   ['xiaoshi-airouter-plans', 'plans'],
   ['xiaoshi-airouter-keys', 'keys'],
-  ['xiaoshi-airouter-rates', 'rates'],
   ['xiaoshi-airouter-voice', 'voice'],
 ]
 
 /** Settings-section entry of one AIRouter account page. */
 type AccountSectionEntry = typeof BillingEntry
 
-/** The four account pages in rail order, each with its dictionary key and its entry component. */
+/** AIRouter account pages in rail order, each with its dictionary key and entry component. */
 const ACCOUNT_ENTRIES: readonly (readonly [
   id: string,
   key: string,
@@ -54,7 +52,6 @@ const ACCOUNT_ENTRIES: readonly (readonly [
 ])[] = [
   ['xiaoshi-airouter-plans', 'plans', 9, BillingEntry],
   ['xiaoshi-airouter-keys', 'keys', 10, KeysEntry],
-  ['xiaoshi-airouter-rates', 'rates', 11, RatesEntry],
   ['xiaoshi-airouter-voice', 'voice', 12, VoiceEntry],
 ]
 
@@ -124,15 +121,6 @@ export function apply(ctx: Context): void {
     locale: AIROUTER_NS,
     inject: () => ({ connection, resolveText: (text: LocalizedText) => ctx.locale.resolveText(text) }),
   }, AirouterModelsEntry))
-
-  ctx.slots.inject('settings.section', () => ctx.slots.register({
-    name: 'settings.section',
-    id: 'xiaoshi-airouter',
-    order: 8,
-    label: () => airouterT('title'),
-    locale: AIROUTER_NS,
-    inject: () => ({ connection }),
-  }, AirouterUsageEntry))
 
   ctx.slots.inject('conversation.input.activity', () => ctx.slots.register({
     name: 'conversation.input.activity',

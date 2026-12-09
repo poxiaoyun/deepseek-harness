@@ -7,34 +7,24 @@ import type { DesktopLocale } from './locale.ts'
 import { WELCOME_IPC, type RuneLogoChange, type WelcomeOperations } from './welcome-api.ts'
 
 /**
- * Resolve the fixed-size welcome window's native material and controls.
- * @param platform - operating system hosting Electron.
+ * Configure the frameless APIServer settings window.
  * @param locale - shell-owned localized copy.
- * @returns sandboxed window options with a locale-only preload.
+ * @returns sandboxed window options whose transparent surface lets the form draw its own corners.
  */
-export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopLocale): BrowserWindowConstructorOptions {
+export function welcomeWindowOptions(locale: DesktopLocale): BrowserWindowConstructorOptions {
   return {
-    width: 600,
-    height: 700,
+    width: 456,
+    height: 492,
     useContentSize: true,
     center: true,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
     resizable: false,
     maximizable: false,
     fullscreenable: false,
     show: false,
     title: 'Rune',
-    backgroundColor: platform === 'darwin' || platform === 'win32' ? '#00000000' : '#FFFFFF',
-    ...(platform === 'darwin' ? {
-      titleBarStyle: 'hidden',
-      trafficLightPosition: { x: 21, y: 21 },
-      vibrancy: 'menu',
-      visualEffectState: 'active',
-    } as const : {}),
-    ...(platform === 'win32' ? {
-      titleBarStyle: 'hidden',
-      titleBarOverlay: { color: '#00000000', symbolColor: '#0F1115', height: 42 },
-      backgroundMaterial: 'acrylic',
-    } as const : {}),
     webPreferences: {
       preload: fileURLToPath(new URL('./preload-welcome.cjs', import.meta.url)),
       additionalArguments: [`--dsh-welcome-locale=${locale.id}`],
@@ -56,7 +46,7 @@ let disposeActiveHandlers: (() => void) | undefined
  * @returns the visible window; a failed load destroys it before rejecting.
  */
 export async function openWelcomeWindow(locale: DesktopLocale, operations: WelcomeOperations): Promise<BrowserWindow> {
-  const options = welcomeWindowOptions(process.platform, locale)
+  const options = welcomeWindowOptions(locale)
   const window = new BrowserWindow(options)
   disposeActiveHandlers?.()
   let active = true

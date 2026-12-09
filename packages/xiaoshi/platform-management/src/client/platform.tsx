@@ -48,7 +48,7 @@ const PLATFORM_WORKFLOWS: Readonly<Record<string, string>> = {
 
 /** Glyph families the settings rail can show for a XiaoShi section. */
 export type SectionIconKind =
-  | 'platform' | 'account' | 'models' | 'usage' | 'plans' | 'keys' | 'rates' | 'voice'
+  | 'platform' | 'account' | 'models' | 'plans' | 'keys' | 'voice'
 
 /** 16px stroke glyphs for the settings rail, drawn here to stay dependency-free. */
 const SECTION_ICONS: Readonly<Record<SectionIconKind, () => JSX.Element[]>> = {
@@ -61,7 +61,6 @@ const SECTION_ICONS: Readonly<Record<SectionIconKind, () => JSX.Element[]>> = {
     <path key="b" d="M3 13.4c.9-2.3 2.8-3.5 5-3.5s4.1 1.2 5 3.5" />,
   ],
   models: () => [<path key="a" d="M8 2l5 3v6l-5 3-5-3V5zM3 5l5 3 5-3M8 8v6" />],
-  usage: () => [<path key="a" d="M3.5 13V8.5M8 13V3M12.5 13V6.5" />],
   plans: () => [
     <rect key="a" x={2.5} y={4} width={11} height={8} rx={1.5} />,
     <path key="b" d="M2.5 7h11" />,
@@ -70,7 +69,6 @@ const SECTION_ICONS: Readonly<Record<SectionIconKind, () => JSX.Element[]>> = {
     <circle key="a" cx={5.6} cy={8} r={2.4} />,
     <path key="b" d="M8 8h5.5M11.2 8v2M13.2 8v1.6" />,
   ],
-  rates: () => [<path key="a" d="M3 5h10M3 8h10M3 11h10M6 3v10M10 3v10" />],
   voice: () => [
     <rect key="a" x={6} y={2} width={4} height={7} rx={2} />,
     <path key="b" d="M4 8a4 4 0 0 0 8 0M8 12v2" />,
@@ -297,19 +295,34 @@ export interface GatewaySettingsProps {
 }
 
 /**
- * The APIServer address, where it comes from, and a live probe.
+ * Display the active APIServer, its connection probe, and the Desktop settings entry.
  * @param props - translate function, connection, overview state and reload.
  * @returns the group element.
  */
 export function GatewaySettings({ t, connection, overview, refresh }: GatewaySettingsProps): JSX.Element {
   const [probe, setProbe] = useState<GatewayProbe | null>(null)
   const [probing, setProbing] = useState(false)
+  const [opening, setOpening] = useState(false)
+  const [settingsFailed, setSettingsFailed] = useState(false)
   const url = overview.data?.apiserverUrl
+  const openSettings = desktopBridge()?.openStartupSettings
   const sourceKeys: Readonly<Record<string, string>> = {
     env: 'sourceEnv', config: 'sourceConfig', default: 'sourceDefault',
   }
   const sourceLabel = (source: string | undefined): string =>
     t(sourceKeys[source ?? ''] ?? 'sourceDefault')
+  const open = async (): Promise<void> => {
+    if (openSettings === undefined || opening) return
+    setOpening(true)
+    setSettingsFailed(false)
+    try {
+      await openSettings()
+    } catch {
+      setSettingsFailed(true)
+    } finally {
+      setOpening(false)
+    }
+  }
   const run = async (): Promise<void> => {
     setProbing(true)
     try {
@@ -329,18 +342,20 @@ export function GatewaySettings({ t, connection, overview, refresh }: GatewaySet
     : `HTTP ${String(probe.health.status)} · ${probe.health.body}`
   return <SettingsGroup title={t('gateway')} note={t('gatewayHint')}>
     <div className="xs-box xs-panel">
-      {typeof url === 'string' && url !== ''
-        ? <div className="xs-inline">
-          <span className="xs-panel-value">{url}</span>
-          <Tag>{sourceLabel(overview.data?.apiserverSource)}</Tag>
-        </div>
-        : <span className="xs-panel-value">{t('failed')}</span>}
+      {url ? <div className="xs-inline">
+        <span className="xs-panel-value">{url}</span>
+        <Tag>{sourceLabel(overview.data?.apiserverSource)}</Tag>
+      </div> : null}
       <div className="xs-inline">
+        {openSettings === undefined ? null : action(t('gatewaySettings'), () => { void open() }, {
+          primary: true, disabled: opening,
+        })}
         {action(probing ? t('checking') : t('check'), () => { void run() }, {
-          primary: true, disabled: probing || overview.data === undefined,
+          primary: openSettings === undefined, disabled: probing || overview.data === undefined,
         })}
         {action(t('refresh'), refresh, { disabled: overview.loading })}
       </div>
+      {settingsFailed ? <p role="alert" style={accountErrorStyle}>{t('gatewaySettingsFailed')}</p> : null}
       {probe === null ? null : <div className="xs-content" style={{ gap: 4 }}>
         <Detail label={t('health')}>
           <span className="xs-inline">
@@ -431,8 +446,6 @@ export function WriteSettings({ t, forms, overview, refresh }: WriteSettingsProp
  */
 export function PlatformSection({ t, connection, forms }: PlatformSectionProps): JSX.Element {
   const [revision, refresh] = useState(0)
-  const [startupSettingsFailed, setStartupSettingsFailed] = useState(false)
-  const openStartupSettings = desktopBridge()?.openStartupSettings
   const reload = useCallback(() => { refresh(value => value + 1) }, [])
   useEffect(() => desktopBridge()?.subscribeXiaoshiIdentity?.(reload), [reload])
   const overview = useChannel<PlatformOverview>(connection, PLATFORM_CHANNEL, 'overview', '', revision, t('failed'))
@@ -445,17 +458,11 @@ export function PlatformSection({ t, connection, forms }: PlatformSectionProps):
   const billing = coverageState.data?.billing
   return <SettingsPage
     title={t('title')}
-    controls={<>
-      {openStartupSettings === undefined ? null : action(t('startupSettings'), () => {
-        setStartupSettingsFailed(false)
-        void openStartupSettings().catch(() => { setStartupSettingsFailed(true) })
-      })}
-      {action(t('refresh'), reload, { disabled: overview.loading })}
-    </>}
+    controls={action(t('refresh'), reload, { disabled: overview.loading })}
   >
-    {startupSettingsFailed ? <p role="alert" style={accountErrorStyle}>{t('failed')}</p> : null}
     {loadStatus(t, overview, reload)}
-    {overview.data === undefined ? null : <GatewaySettings t={t} connection={connection} overview={overview} refresh={reload} />}
+    {overview.data === undefined && desktopBridge()?.openStartupSettings === undefined ? null
+      : <GatewaySettings t={t} connection={connection} overview={overview} refresh={reload} />}
     <SettingsGroup title={t('scope')} note={t('scopeHint')}>
       <ScopeSettings t={t} connection={connection} />
     </SettingsGroup>

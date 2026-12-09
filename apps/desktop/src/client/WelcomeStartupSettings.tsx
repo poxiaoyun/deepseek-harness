@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { WELCOME_ENV_KEYS, type RuneLogoState, type WelcomeApi, type WelcomeEnvironment, type WelcomeEnvironmentKey, type WelcomeEnvironmentState } from '../welcome-api.ts'
 
 const english = {
-  title: 'Startup settings',
+  title: 'APIServer settings',
   logo: 'Platform logo',
   logoHint: 'PNG or JPEG, up to 4 MB and 4096 pixels per edge. Changes apply immediately.',
   chooseLogo: 'Choose image',
@@ -12,20 +12,20 @@ const english = {
   logoResetError: 'Could not restore the default logo.',
   hint: 'Leave a field blank to use the launch environment or app default. Save to restart Desktop, then sign in.',
   save: 'Save and restart',
-  loading: 'Loading startup settings…',
+  loading: 'Loading APIServer settings…',
   restarting: 'Restarting Desktop…',
   retry: 'Try again',
-  readError: 'Could not load startup settings.',
-  saveError: 'Could not save startup settings. Try again.',
+  readError: 'Could not load APIServer settings.',
+  saveError: 'Could not save APIServer settings. Try again.',
   invalid: 'Check this environment variable.',
   home: 'Choose a writable directory for DSH_HOME.',
   homeFormat: 'Use an absolute path or a path starting with ~/ for DSH_HOME.',
   originFormat: 'Enter the HTTP or HTTPS server origin, without a path or credentials.',
-  unavailable: 'Startup settings are unavailable right now.',
+  unavailable: 'APIServer settings are unavailable right now.',
 } as const
 
 const chinese: { [Key in keyof typeof english]: string } = {
-  title: '启动设置',
+  title: 'APIServer 设置',
   logo: '平台 Logo',
   logoHint: '支持 PNG、JPEG，最大 4 MB，单边最长 4096 像素。更换后立即生效。',
   chooseLogo: '选择图片',
@@ -34,16 +34,16 @@ const chinese: { [Key in keyof typeof english]: string } = {
   logoResetError: '无法恢复默认 Logo。',
   hint: '留空时使用启动环境或应用默认值。保存后桌面端会重启，再使用新配置登录。',
   save: '保存并重启',
-  loading: '正在读取启动设置…',
+  loading: '正在读取 APIServer 设置…',
   restarting: '正在重启桌面端…',
   retry: '重试',
-  readError: '无法读取启动设置。',
-  saveError: '无法保存启动设置，请重试。',
+  readError: '无法读取 APIServer 设置。',
+  saveError: '无法保存 APIServer 设置，请重试。',
   invalid: '请检查此环境变量的值。',
   home: '请选择一个有写权限的 DSH_HOME 目录。',
   homeFormat: 'DSH_HOME 需要使用绝对路径，或以 ~/ 开头的路径。',
   originFormat: '请输入 HTTP 或 HTTPS 的服务器地址，地址中请勿包含路径或凭据。',
-  unavailable: '暂时无法修改启动设置。',
+  unavailable: '暂时无法修改 APIServer 设置。',
 }
 
 interface StartupSettingsProps {

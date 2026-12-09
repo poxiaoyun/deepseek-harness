@@ -1,14 +1,11 @@
-/** The AIRouter usage page and the tenant model catalogue page. */
+/** The AIRouter tenant model catalogue page. */
 import { useState } from 'react'
 import type { JSX } from 'react'
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
-import {
-  CellTitle, Failure, Metrics, Records, SearchField, SettingsGroup, SettingsPage, SettingsState, Tag, action,
-  loadStatus, type MetricRow,
-} from './primitives.tsx'
-import { activityNumber, formatMoney, formatNumber, formatTokens, modelVendor, timestamp } from './format.ts'
-import { AIROUTER_CHANNEL, useChannel, type AccountScope, type AirouterSummary, type ChannelConnection, type ModelRow } from './wire.ts'
+import { Metrics, SearchField, SettingsPage, SettingsState, Tag, action, loadStatus, type MetricRow } from './primitives.tsx'
+import { formatNumber, formatTokens, modelVendor } from './format.ts'
+import { AIROUTER_CHANNEL, useChannel, type AccountScope, type ChannelConnection, type ModelRow } from './wire.ts'
 
 /** Props every AIRouter page receives from the account scope wrapper. */
 export interface AirouterViewProps {
@@ -30,77 +27,6 @@ export interface AirouterModelsProps extends AirouterViewProps {
 const VISIBILITY_OPTIONS: readonly (readonly [string, string])[] = [
   ['all', 'allModels'], ['neutral', 'privateModels'], ['info', 'tenantModels'], ['success', 'publicModels'],
 ]
-
-/**
- * The AIRouter usage overview: aggregate metrics and recent requests.
- * @param props - translate function, tenant-scoped connection and scope.
- * @returns the page element.
- */
-export function AirouterSection({ t, connection, scope }: AirouterViewProps): JSX.Element {
-  const [revision, refresh] = useState(0)
-  const state = useChannel<AirouterSummary>(
-    connection, AIROUTER_CHANNEL, 'summary',
-    JSON.stringify({ interval: '24h', includeBalance: false }), revision, t('failed'),
-  )
-  const retry = (): void => { refresh(value => value + 1) }
-  const usage = state.data?.usage
-  const rows = state.data?.audit?.items ?? []
-  const metrics: MetricRow[] = usage === undefined ? [] : [
-    [t('requests'), activityNumber(usage.requestCount)],
-    [t('tokens'), activityNumber(usage.totalTokens)],
-    [t('cost'), formatMoney(usage.costAmount, usage.costCurrency)],
-    [t('errorRate'), usage.errorRate !== undefined && Number.isFinite(usage.errorRate)
-      ? `${(usage.errorRate * 100).toFixed(2)}%` : '—'],
-    [t('latency'), usage.averageLatencyMillis !== undefined && Number.isFinite(usage.averageLatencyMillis)
-      ? `${(usage.averageLatencyMillis / 1000).toFixed(2)} ${t('seconds')}` : '—'],
-  ]
-  return <SettingsPage
-    title={t('title')}
-    subtitle={[scope.tenantName === '' ? undefined : `${t('tenant')} · ${scope.tenantName}`, t('range24h')]
-      .filter(Boolean).join(' · ')}
-    controls={action(t('refresh'), retry, { disabled: state.loading })}
-  >
-    {loadStatus(t, state, retry)}
-    {state.data?.error === undefined
-      ? null
-      : <Failure
-        t={t}
-        retry={retry}
-        message={state.data.timedOut === true ? t('usageTimeout') : state.data.error}
-      />}
-    {metrics.length === 0 ? null : <SettingsGroup title={t('usage')}><Metrics items={metrics} /></SettingsGroup>}
-    <SettingsGroup title={t('audit')}>
-      {rows.length > 0
-        ? <Records
-          label={t('audit')}
-          columns={[
-            { label: t('model'), width: '30%' },
-            { label: t('result'), width: '15%' },
-            { label: t('tokens'), width: '14%', align: 'xs-number' },
-            { label: t('cost'), width: '18%', align: 'xs-number' },
-            { label: t('time'), width: '23%' },
-          ]}
-          rows={rows.map((row, index) => ({
-            key: row.id ?? `${String(row.createdAt)}:${String(row.model)}:${String(index)}`,
-            cells: [
-              <CellTitle key="model" title={row.model} detail={row.provider} />,
-              row.result === undefined || row.result === ''
-                ? '—'
-                : <Tag key="result" tone={row.result === 'success' ? 'positive' : 'negative'}>
-                  {row.result === 'success' ? t('success') : t('failure')}
-                </Tag>,
-              activityNumber(row.totalTokens),
-              formatMoney(row.costAmount, row.costCurrency),
-              timestamp(row.createdAt),
-            ],
-          }))}
-        />
-        : !state.loading && state.data?.audit !== undefined
-          ? <SettingsState>{t('auditEmpty')}</SettingsState>
-          : null}
-    </SettingsGroup>
-  </SettingsPage>
-}
 
 /**
  * The tenant model catalogue, grouped by vendor family.

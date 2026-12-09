@@ -1,25 +1,25 @@
-/** The AIRouter account pages: billing, keys, pricing, voice, and the scope wrapper. */
+/** The AIRouter account pages and the tenant scope wrapper. */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ComponentType, JSX, ReactNode } from 'react'
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import type { InjectFace, PropsLocale, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { AirouterModelsSection, AirouterSection } from './airouter.tsx'
+import { AirouterModelsSection } from './airouter.tsx'
 import { BillingSettings } from './billing.tsx'
 import { desktopBridge } from './desktop.ts'
 import {
-  CellTitle, Records, SearchField, SettingsPage, SettingsState, Tag, action,
+  CellTitle, Records, SettingsPage, SettingsState, Tag, action,
   loadStatus, pagination, section,
 } from './primitives.tsx'
-import { accountAmount, activityNumber, timestamp } from './format.ts'
+import { activityNumber, timestamp } from './format.ts'
 import {
   accountErrorStyle, accountRowStyle, accountStackStyle, accountValueStyle, buttonStyle, cardStyle, inputStyle,
   rangeButtonStyle, statLabelStyle,
 } from './styles.ts'
 import {
   AIROUTER_CHANNEL, callChannel, useChannel, type AccountScope, type ChannelConnection,
-  ChannelError, type KeyPage, type KeyRow, type PricePage, type PriceRow, type VoiceModel, type VoiceResult,
+  ChannelError, type KeyPage, type KeyRow, type VoiceModel, type VoiceResult,
 } from './wire.ts'
 
 /** Business face every account page receives from its settings-section entry. */
@@ -100,12 +100,6 @@ const LIMIT_FIELDS: readonly (readonly [string, string])[] = [
   ['rateLimitConcurrency', 'concurrency'], ['weeklyTokenQuota', 'weeklyQuota'], ['weeklyQuotaDays', 'quotaDays'],
 ]
 
-/** Price columns of the pricing table, as `[field, labelKey]` pairs. */
-const PRICE_COLUMNS: readonly (readonly [string, string])[] = [
-  ['inputPrice', 'inputPrice'], ['outputPrice', 'outputPrice'], ['cacheReadPrice', 'cacheRead'],
-  ['cacheWritePrice', 'cacheWrite'], ['requestPrice', 'requestPrice'],
-]
-
 /** Largest audio payload the voice endpoints accept. */
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024
 
@@ -159,17 +153,6 @@ function rowField(row: object, key: string): unknown {
 function keyLimit(row: KeyRow, key: string): number | undefined {
   const value = rowField(row, key)
   return typeof value === 'number' ? value : undefined
-}
-
-/**
- * Read one price field off a price row.
- * @param row - the price row.
- * @param key - price field name.
- * @returns the decimal price text, or undefined when the row carries none.
- */
-function priceField(row: PriceRow, key: string): string | undefined {
-  const value = rowField(row, key)
-  return typeof value === 'string' ? value : undefined
 }
 
 /**
@@ -342,61 +325,6 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
       disabled={false}
       body={<strong>{intent.key.name ?? intent.key.id}</strong>}
     />}
-  </SettingsPage>
-}
-
-/**
- * The model pricing page.
- * @param props - translate function, tenant-scoped connection and scope.
- * @returns the page element.
- */
-export function AirouterPrices({ t, connection, scope }: AccountViewProps): JSX.Element {
-  const [revision, refresh] = useState(0)
-  const [filter, setFilter] = useState('')
-  const prices = useChannel<PricePage>(connection, AIROUTER_CHANNEL, 'account.prices', '', revision, t('failed'))
-  const needle = filter.trim().toLocaleLowerCase()
-  const rows = (prices.data?.items ?? []).filter(row =>
-    `${row.modelPattern ?? ''} ${row.channelScope ?? ''} ${row.channelId ?? ''}`
-      .toLocaleLowerCase().includes(needle))
-  return <SettingsPage title={t('rates')} subtitle={`${t('tenant')} · ${scope.tenantName}`}>
-    {loadStatus(t, prices, () => { refresh(value => value + 1) })}
-    {prices.data?.associated === false ? <SettingsState>{t('noRates')}</SettingsState> : null}
-    {prices.data?.associated !== true ? null : <div className="xs-content">
-      <p className="xs-group-meta">{t('ratesUnit')}</p>
-      <div className="xs-toolbar">
-        <SearchField label={t('filterRates')} value={filter} change={setFilter} />
-        <span className="xs-subtext" aria-live="polite">
-          {`${t('resultCount')} ${activityNumber(rows.length)}`}
-        </span>
-      </div>
-      {rows.length === 0
-        ? <SettingsState>{t(filter.trim() === '' ? 'empty' : 'noMatches')}</SettingsState>
-        : <Records
-          label={t('rates')}
-          columns={[
-            { label: t('model'), width: '31%' },
-            ...PRICE_COLUMNS.map(([, label]) => ({ label: t(label), align: 'xs-number', width: '13.8%' })),
-          ]}
-          rows={rows.map(row => ({
-            key: row.id,
-            cells: [
-              <CellTitle
-                key="model"
-                title={row.modelPattern}
-                detail={[
-                  row.channelScope,
-                  row.channelId,
-                  row.effectiveFromTimestamp === undefined || row.effectiveFromTimestamp === 0
-                    ? undefined : timestamp(row.effectiveFromTimestamp),
-                  row.effectiveToTimestamp === undefined || row.effectiveToTimestamp === 0
-                    ? undefined : timestamp(row.effectiveToTimestamp),
-                ].filter(Boolean).join(' · ')}
-              />,
-              ...PRICE_COLUMNS.map(([key]) => accountAmount(priceField(row, key))),
-            ],
-          }))}
-        />}
-    </div>}
   </SettingsPage>
 }
 
@@ -749,18 +677,6 @@ export function AccountSection<E extends object>({
   </div>
 }
 
-/** Props of {@link AirouterUsageEntry}. */
-export type AirouterUsageEntryProps = AccountEntryProps<'xiaoshiAirouter'>
-
-/**
- * Settings entry rendering the AIRouter usage page.
- * @param props - the shell's runtime share, the locale seat and the connection.
- * @returns the page element.
- */
-export function AirouterUsageEntry({ t, connection }: AirouterUsageEntryProps): JSX.Element {
-  return <AccountSection t={t} connection={connection} view={AirouterSection} />
-}
-
 /** Props of {@link AirouterModelsEntry}. */
 export type AirouterModelsEntryProps = AccountEntryProps<'xiaoshiAirouter', AccountInjected & ResolveInjected>
 
@@ -792,15 +708,6 @@ export function BillingEntry({ t, connection }: BillingEntryProps): JSX.Element 
  */
 export function KeysEntry({ t, connection }: BillingEntryProps): JSX.Element {
   return <AccountSection t={t} connection={connection} view={KeySettings} />
-}
-
-/**
- * Settings entry rendering the model pricing page.
- * @param props - the shell's runtime share, the locale seat and the connection.
- * @returns the page element.
- */
-export function RatesEntry({ t, connection }: BillingEntryProps): JSX.Element {
-  return <AccountSection t={t} connection={connection} view={AirouterPrices} />
 }
 
 /**

@@ -387,31 +387,6 @@ export function pagination(
   </div>
 }
 
-/**
- * One labelled checkbox.
- * @param label - visible label text.
- * @param checked - whether the box is checked.
- * @param onChange - called with the next checked state.
- * @param disabled - whether the box refuses interaction.
- * @returns the labelled checkbox element.
- */
-export function checkOption(
-  label: string,
-  checked: boolean,
-  onChange: (checked: boolean) => void,
-  disabled: boolean,
-): JSX.Element {
-  return <label className="xs-inline">
-    <input
-      type="checkbox"
-      checked={checked}
-      disabled={disabled}
-      onChange={(event) => { onChange(event.target.checked) }}
-    />
-    {label}
-  </label>
-}
-
 /** Props of {@link ScopeSelect}. */
 export interface ScopeSelectProps {
   /** Visible label of the select. */

@@ -14,6 +14,7 @@ import type { AccountNoticesProps } from '../src/client/AccountNotices.tsx'
 import type { AccountNotificationsOwnerProps } from '../src/client/account-ui.ts'
 import type {} from '../src/client/index.ts'
 import { en, zh, type AccountKey } from '../src/client/locales.ts'
+import { createXiaoshiIam, type XiaoshiIamState } from '../src/client/xiaoshi-iam.ts'
 import css from '../src/client/AccountSection.module.css'
 import type { AccountAvatarSnapshot } from '../src/client/account-avatar.ts'
 import { createDocumentPortal } from '@deepseek-ai/dsh-client-ui-renderer/src/client/document-portal.tsx'
@@ -210,7 +211,10 @@ it('opens Rune browser sign-in from the signed-out account menu', async () => {
   const signIn = vi.fn(async () => {})
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
   render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
-    xiaoshiIam={{ subscribe: () => () => {}, getSnapshot: () => signedOutIam, signIn, signOut: async () => {} }}
+    xiaoshiIam={{
+      subscribe: () => () => {}, getSnapshot: () => signedOutIam, signIn, signOut: async () => {},
+      loadTenants: async () => [], selectTenant: async () => {},
+    }}
     useAccount={selector => selector(operations.hooks.account.getSnapshot())}
     useTheme={selector => selector(themeOf('light'))} wide openOnboarding={() => {}} openSettings={() => {}}
     t={key => en[key as AccountKey]} />)
@@ -220,6 +224,63 @@ it('opens Rune browser sign-in from the signed-out account menu', async () => {
   expect(signIn).toHaveBeenCalledOnce()
   expect(operations.start).not.toHaveBeenCalled()
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('shows the active Rune tenant and switches by ID through the Desktop bridge', async () => {
+  const demo = { id: 'demo', name: '演示租户', displayName: '演示团队', enabled: true }
+  const team = { id: 'team', name: '项目团队', enabled: true }
+  let identityChanged: ((identity: XiaoshiIamState) => void) | undefined
+  let current: typeof demo | typeof team = demo
+  const identity = () => ({ signedIn: true, user: { name: 'member' }, tenant: current })
+  const selectTenant = vi.fn(async (tenantId: string) => {
+    current = tenantId === 'team' ? team : demo
+    identityChanged?.(identity())
+  }).mockRejectedValueOnce(new Error('tenant request refused'))
+  vi.stubGlobal('dshDesktop', {
+    xiaoshiIdentity: () => ({ ...identity(), tenant: { id: demo.id, name: demo.displayName } }),
+    xiaoshiSelectTenant: selectTenant,
+    subscribeXiaoshiIdentity(listener: typeof identityChanged) {
+      identityChanged = listener
+      return () => { identityChanged = undefined }
+    },
+  })
+  let firstTenantRead = true
+  const call = vi.fn(async (_channel: string, endpoint: string) => {
+    if (endpoint === 'status') return { ok: true as const, value: identity() }
+    if (firstTenantRead) {
+      firstTenantRead = false
+      return { ok: false as const, error: { code: 'fixture/unavailable', message: 'Unavailable', details: {} } }
+    }
+    return { ok: true as const, value: {
+      signedIn: true, tenants: [demo, team, { id: 'disabled', name: '停用租户', enabled: false }],
+    } }
+  })
+  const xiaoshiIam = createXiaoshiIam({ rpc: { call } })
+  const operations = operationsOf({ status: 'signed-out', attempt: null })
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} xiaoshiIam={xiaoshiIam} settingsOpen={false}
+    useAccount={selector => selector(operations.hooks.account.getSnapshot())}
+    useTheme={selector => selector(themeOf('light'))} wide openOnboarding={() => {}} openSettings={() => {}}
+    t={key => zh[key as AccountKey]} />)
+
+  const trigger = screen.getByRole('button', { name: zh.menu })
+  fireEvent.click(trigger)
+  fireEvent.click(await screen.findByRole('menuitem', { name: /当前租户.*演示团队/u }))
+  expect(await screen.findByText(zh.tenantLoadFailed)).toBeTruthy()
+  fireEvent.click(screen.getByRole('menuitem', { name: zh.platformRetry }))
+  expect((await screen.findByRole<HTMLButtonElement>('menuitem', { name: /演示团队.*demo/u })).disabled).toBe(true)
+  expect(screen.queryByText('停用租户')).toBeNull()
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /项目团队.*team/u })) })
+  expect(await screen.findByText(zh.tenantSwitchFailed)).toBeTruthy()
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByRole('menuitem', { name: /当前租户.*演示团队/u }))
+  const target = await screen.findByRole('menuitem', { name: /项目团队.*team/u })
+  await act(async () => { fireEvent.click(target) })
+
+  expect(selectTenant.mock.calls).toEqual([['team'], ['team']])
+  expect(screen.queryByRole('menu')).toBeNull()
+  fireEvent.click(trigger)
+  expect(screen.getByRole('menuitem', { name: /当前租户.*项目团队/u })).toBeTruthy()
 })
 
 it.each([true, false])('keeps the account inset local through sign-in changes with wide=%s', async (wide) => {

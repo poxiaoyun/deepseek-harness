@@ -21977,9 +21977,6 @@ importers:
       '@deepseek-ai/dsh-user-questions':
         specifier: workspace:*
         version: link:../../interaction/user-questions
-      '@deepseek-ai/dsh-util-crypto':
-        specifier: workspace:*
-        version: link:../../util/crypto
       '@xiaoshiai/dsh-gateway':
         specifier: workspace:~
         version: link:../gateway

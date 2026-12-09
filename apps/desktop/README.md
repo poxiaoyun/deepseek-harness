@@ -223,7 +223,7 @@ The home screen opens as soon as the Desktop Host is ready. From the account men
 
 The browser encrypts the approved session credential for a five-minute loopback listener opened by Desktop. The listener verifies the Rune site origin and the one-use challenge, and the Host verifies the user's profile and tenant memberships. The desktop uses the browser's remembered tenant if it is enabled, then the user's personal tenant, then the first enabled tenant. The account menu updates in the existing window after sign-in and sign-out. The browser completion page can reopen the window with `dsh://open`.
 
-Open **Settings → Platform Connection → Startup settings** to edit `DSH_HOME`, `XIAOSHI_APISERVER_URL` or the Rune logo. Desktop applies startup settings after a restart. This isolated editor and the main application read the shared language preference.
+Open **APIServer settings** in **Settings → Platform Connection** to edit `XIAOSHI_APISERVER_URL`, `DSH_HOME`, or the Rune logo. **Save and restart** applies the environment overrides and restarts Desktop. **Cancel** discards edits to the environment fields. The isolated editor and the main application read the shared language preference.
 
 <a id="package"></a>
 
