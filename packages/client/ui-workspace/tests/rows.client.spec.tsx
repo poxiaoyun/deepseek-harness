@@ -329,10 +329,10 @@ describe('workspace browser rows', () => {
   })
 
   it.each([
-    ['approval', '等待审批'],
-    ['plan-review', '计划待审'],
-    ['question', '等待回答'],
-  ] as const)('shows %s ahead of running in search results', (pendingInteraction, label) => {
+    ['approval', '等待审批', true],
+    ['plan-review', '计划待审', true],
+    ['question', '等待回答', false],
+  ] as const)('shows %s ahead of running in search results', (pendingInteraction, label, needsApproval) => {
     const result: SearchResultNode = {
       id: sid(pendingInteraction), title: 'Needs input', workspace: 'Project',
       pendingInteraction, running: true, runningSubagentCount: 0, completed: false, failed: false, archived: false,
@@ -343,6 +343,7 @@ describe('workspace browser rows', () => {
     expect(row.querySelector('[data-state="warning"]')).toBeTruthy()
     expect(row.querySelector('[data-state="ongoing"]')).toBeNull()
     expect(screen.getByText(label)).toBeTruthy()
+    expect(screen.queryByText('待审批')?.getAttribute('data-tone') ?? null).toBe(needsApproval ? 'success' : null)
   })
 
   it('renders an active Workspace and keeps its create action separate from toggling', () => {
@@ -1087,7 +1088,7 @@ describe('workspace browser rows', () => {
 
   it.each([
     ['approval', '等待审批', '待审批'],
-    ['plan-review', '计划待审', '计划待审'],
+    ['plan-review', '计划待审', '待审批'],
     ['question', '等待回答', '待回答'],
   ] as const)('shows %s as warning and replaces the row time', (pendingInteraction, label, compactLabel) => {
     vi.useFakeTimers()
@@ -1104,9 +1105,10 @@ describe('workspace browser rows', () => {
       expect(row.querySelector('[data-state="ongoing"]')).toBeNull()
       expect(row.textContent).toContain(label)
       expect(title.nextElementSibling?.textContent).toBe(compactLabel)
-      expect(rowCss.timestamp).toBeTypeOf('string')
-      expect(title.nextElementSibling?.firstElementChild?.classList.contains(rowCss.timestamp!)).toBe(false)
-      expect(row.querySelector('[class*="time"]')?.getAttribute('aria-hidden')).toBe('true')
+      expect(row.querySelector(`.${rowCss.timestamp}`)).toBeNull()
+      const labelElement = screen.getByText(compactLabel)
+      expect(labelElement.closest('[aria-hidden="true"]')).toBeTruthy()
+      expect(labelElement.getAttribute('data-tone')).toBe(pendingInteraction === 'question' ? null : 'success')
       expect(row.textContent).not.toContain('刚刚')
 
       view.rerender(<SessionNodeItem node={{ ...node, running: false }} currentId={undefined} now={0}
@@ -1124,8 +1126,8 @@ describe('workspace browser rows', () => {
   })
 
   it.each([
-    ['approval', 'Approval'],
-    ['plan-review', 'Plan review'],
+    ['approval', 'Pending approval'],
+    ['plan-review', 'Pending approval'],
     ['question', 'Answer'],
   ] as const)('uses the compact English %s row label', (pendingInteraction, compactLabel) => {
     const node: SessionNode = {
@@ -1136,7 +1138,7 @@ describe('workspace browser rows', () => {
     render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={tEn} />)
     const row = screen.getByRole('treeitem')
     expect(screen.getByText('Needs input').parentElement?.nextElementSibling?.textContent).toBe(compactLabel)
-    expect(screen.getByText(compactLabel).getAttribute('aria-hidden')).toBe('true')
+    expect(screen.getByText(compactLabel).closest('[aria-hidden="true"]')).toBeTruthy()
     expect(row.textContent).not.toContain('now')
   })
 

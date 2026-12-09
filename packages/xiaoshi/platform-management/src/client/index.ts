@@ -1,6 +1,5 @@
 /**
- * XiaoShi Desktop client surfaces: the served brand marks, the composer scope
- * control, the settings roster, and the voice activity. The whole surface
+ * XiaoShi Desktop client surfaces: the served brand marks, the settings roster, and the voice activity. The whole surface
  * belongs to the Desktop application; a plain web composition mounts nothing.
  */
 import type { Context } from '@deepseek-ai/cordis'
@@ -13,7 +12,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  ACCOUNT_NS, AIROUTER_NS, BRAND_NS, IAM_NS, PLATFORM_NS, SCOPE_NS, registerDictionaries,
+  ACCOUNT_NS, AIROUTER_NS, BRAND_NS, IAM_NS, PLATFORM_NS, registerDictionaries,
 } from './locales.ts'
 import { installRuneLogoStyles, installSettingsStyles, installTitle } from './styles.ts'
 import { hasDesktop } from './desktop.ts'
@@ -22,7 +21,7 @@ import { IamSection } from './iam.tsx'
 import {
   AirouterModelsEntry, AirouterUsageEntry, BillingEntry, KeysEntry, RatesEntry, VoiceComposer, VoiceEntry,
 } from './account.tsx'
-import { PlatformScope, PlatformSection, sectionIcon, type SectionIconKind } from './platform.tsx'
+import { PlatformSection, sectionIcon, type SectionIconKind } from './platform.tsx'
 
 /** Services the XiaoShi surfaces read: the slot registry, the locale runtime, and the RPC carrier. */
 export const inject = ['slots', 'locale', 'connection']
@@ -98,14 +97,6 @@ export function apply(ctx: Context): void {
     priority: -10,
     locale: BRAND_NS,
   }, HeroBrandMarkEntry))
-
-  ctx.slots.inject('conversation.composer.scope', () => ctx.slots.register({
-    name: 'conversation.composer.scope',
-    id: 'xiaoshi-platform-scope',
-    order: -20,
-    locale: SCOPE_NS,
-    inject: () => ({ connection }),
-  }, PlatformScope))
 
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',

@@ -27,6 +27,7 @@ export const DESKTOP_IPC = {
   iamIdentity: 'dsh-desktop:iam-identity',
   iamSignIn: 'dsh-desktop:iam-sign-in',
   iamSignOut: 'dsh-desktop:iam-sign-out',
+  iamSelectTenant: 'dsh-desktop:iam-select-tenant',
   openStartupSettings: 'dsh-desktop:open-startup-settings',
   onboardingActive: 'dsh-desktop:onboarding-active',
   onboardingApiKey: 'dsh-desktop:onboarding-api-key',
@@ -108,6 +109,8 @@ export interface DshDesktopProductApi {
   xiaoshiSignIn(): Promise<void>
   /** Clear the Desktop IAM session. */
   xiaoshiSignOut(): Promise<void>
+  /** Select a tenant validated by the Host for the current account. */
+  xiaoshiSelectTenant(tenantId: string): Promise<void>
   /** @returns the IAM profile, if signed in. */
   xiaoshiIdentity(): WelcomeIdentity | undefined
   /** @param listener - callback for native IAM display changes. @returns the unsubscribe function. */

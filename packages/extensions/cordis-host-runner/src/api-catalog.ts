@@ -9376,6 +9376,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type LlmModelBadgeTone = \'neutral\' | \'info\' | \'success\' | \'warning\';',
   },
   {
+    name: 'LlmModelCatalogDetails',
+    declaration: 'export interface LlmModelCatalogDetails {\n    readonly vendor?: string;\n    readonly channel?: string;\n    readonly iconUrl?: string;\n    readonly contextWindow?: number;\n    readonly maxOutputTokens?: number;\n    readonly recommended?: boolean;\n    readonly thinking?: {\n        readonly supported: boolean;\n        readonly defaultEffort?: string;\n    };\n    readonly price?: LlmModelCatalogPrice;\n}',
+  },
+  {
+    name: 'LlmModelCatalogPrice',
+    declaration: 'export interface LlmModelCatalogPrice {\n    readonly currency: string;\n    readonly input?: string;\n    readonly output?: string;\n    readonly cacheRead?: string;\n    readonly cacheWrite?: string;\n    readonly request?: string;\n}',
+  },
+  {
     name: 'LlmModelContext',
     declaration: 'export interface LlmModelContext {\n    contextWindow: number;\n}',
   },
@@ -9385,7 +9393,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmModelInfo',
-    declaration: 'export interface LlmModelInfo {\n    provider: string;\n    id: string;\n    name: string;\n    description?: string;\n    inputModalities?: readonly ModelModality[];\n    badge?: LlmModelBadge;\n}',
+    declaration: 'export interface LlmModelInfo {\n    provider: string;\n    id: string;\n    name: string;\n    description?: string;\n    inputModalities?: readonly ModelModality[];\n    badge?: LlmModelBadge;\n    details?: LlmModelCatalogDetails;\n}',
   },
   {
     name: 'LlmModelReasoningInfo',
@@ -9765,7 +9773,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ModelCatalogModel',
-    declaration: 'export interface ModelCatalogModel {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n    readonly reasoning?: ModelReasoning;\n    readonly badge?: LlmModelBadge;\n}',
+    declaration: 'export interface ModelCatalogModel {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n    readonly reasoning?: ModelReasoning;\n    readonly badge?: LlmModelBadge;\n    readonly details?: LlmModelCatalogDetails;\n    readonly inputModalities?: NonNullable<LlmModelInfo[\'inputModalities\']>;\n}',
   },
   {
     name: 'ModelMessageSource',

@@ -1,26 +1,25 @@
 /** The AIRouter account pages: billing, keys, pricing, voice, and the scope wrapper. */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ComponentType, JSX, ReactNode } from 'react'
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
-import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { InjectFace, PropsLocale, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { AirouterModelsSection, AirouterSection } from './airouter.tsx'
+import { BillingSettings } from './billing.tsx'
+import { desktopBridge } from './desktop.ts'
 import {
-  CellTitle, Choices, Metrics, Records, SearchField, SettingsGroup, SettingsPage, SettingsState, Tag, action,
-  checkOption, field, loadStatus, pagination, section, type MetricRow,
+  CellTitle, Records, SearchField, SettingsPage, SettingsState, Tag, action,
+  loadStatus, pagination, section,
 } from './primitives.tsx'
-import { accountAmount, accountStatus, activityNumber, timestamp } from './format.ts'
+import { accountAmount, activityNumber, timestamp } from './format.ts'
 import {
   accountErrorStyle, accountRowStyle, accountStackStyle, accountValueStyle, buttonStyle, cardStyle, inputStyle,
   rangeButtonStyle, statLabelStyle,
 } from './styles.ts'
 import {
-  AIROUTER_CHANNEL, callChannel, useChannel, type AccountScope, type AccountOverview, type ChannelConnection,
-  ChannelError, type KeyPage, type KeyRow, type Order, type Plan, type PricePage, type PriceRow,
-  type PurchasePage,
-  type Subscription, type UpgradeQuote, type VoiceModel, type VoiceResult,
+  AIROUTER_CHANNEL, callChannel, useChannel, type AccountScope, type ChannelConnection,
+  ChannelError, type KeyPage, type KeyRow, type PricePage, type PriceRow, type VoiceModel, type VoiceResult,
 } from './wire.ts'
 
 /** Business face every account page receives from its settings-section entry. */
@@ -87,79 +86,14 @@ export interface AccountConfirmationProps {
   readonly confirm: () => void
   /** Dismiss action. */
   readonly close: () => void
-  /** Confirm button text; the namespace's `confirm` when absent. */
-  readonly confirmLabel?: string | undefined
   /** Extra controls between the body and the actions. */
   readonly children?: ReactNode | undefined
 }
 
-/** One pending billing operation awaiting confirmation. */
-export interface BillingIntent {
-  /** Operation kind, which also names the `account.<kind>` endpoint. */
-  readonly kind: string
-  /** Plan the operation acts on. */
-  readonly plan?: Plan | undefined
-  /** Subscription the operation acts on. */
-  readonly subscription?: Subscription | undefined
-  /** Boolean value a setting operation writes. */
-  readonly value?: boolean | undefined
-  /** Whether overage charging is currently allowed. */
-  readonly allowOverage?: boolean | undefined
-}
-
-/** Props of {@link BillingConfirmation}. */
-export interface BillingConfirmationProps {
-  /** Translate function of the account namespace. */
-  readonly t: Translate
-  /** Connection whose RPC carrier reaches the AIRouter channel. */
-  readonly connection: ChannelConnection
-  /** Tenant and identity the operation acts within. */
-  readonly scope: AccountScope
-  /** The pending operation. */
-  readonly intent: BillingIntent
-  /** Called with the settled order, or null for a setting-only operation. */
-  readonly complete: (order: Order | null) => void
-  /** Dismiss action. */
-  readonly close: () => void
-}
-
-/** Props of {@link PlanCards}. */
-export interface PlanCardsProps {
-  /** Translate function of the account namespace. */
-  readonly t: Translate
-  /** Plans the tenant may buy. */
-  readonly plans: readonly Plan[]
-  /** The tenant's current subscription. */
-  readonly subscription: Subscription | undefined
-  /** Called with the operation the reader picked. */
-  readonly select: (intent: BillingIntent) => void
-  /** Whether the cards refuse interaction. */
-  readonly disabled: boolean
-}
-
-/** Props of {@link PurchaseHistory}. */
-export interface PurchaseHistoryProps {
-  /** Translate function of the account namespace. */
-  readonly t: Translate
-  /** Connection whose RPC carrier reaches the AIRouter channel. */
-  readonly connection: ChannelConnection
-  /** Caller-owned refresh counter. */
-  readonly revision: number
-  /** The order the last confirmed operation settled into. */
-  readonly accepted: Order | null
-  /** Publishes a settled order the poll observed. */
-  readonly acceptedUpdate: (order: Order) => void
-}
-
-/** The invoice confirmation kind each setting operation maps onto. */
-const INTENT_TITLES: Readonly<Record<string, string>> = { autoRenew: 'renew', overage: 'overage', cancel: 'cancelPlan' }
-
 /** The key-confirmation heading each key operation maps onto. */
-const KEY_TITLES: Readonly<Record<string, string>> = {
-  create: 'createKey', enable: 'enableKey', disable: 'disableKey', delete: 'deleteKey',
-}
+const KEY_TITLES = { enable: 'enableKey', disable: 'disableKey' } as const
 
-/** Key limit fields offered in the create form, as `[field, label]` pairs. */
+/** Key limit fields displayed under each key's name. */
 const LIMIT_FIELDS: readonly (readonly [string, string])[] = [
   ['rateLimitRPM', 'RPM'], ['rateLimitTPM', 'TPM'], ['rateLimitQPS', 'QPS'],
   ['rateLimitRPH', 'RPH'], ['rateLimitRPD', 'RPD'],
@@ -239,50 +173,12 @@ function priceField(row: PriceRow, key: string): string | undefined {
 }
 
 /**
- * Read one stored order key, tolerating a browser that disabled storage.
- * @param identity - the storage key of this operation.
- * @returns the stored key, or null.
- */
-function readOrderKey(identity: string): string | null {
-  try {
-    return sessionStorage.getItem(identity)
-  } catch (_error) {
-    return null
-  }
-}
-
-/**
- * Persist one order key so a retried submit reuses the same order.
- * @param identity - the storage key of this operation.
- * @param key - the order key.
- */
-function writeOrderKey(identity: string, key: string): void {
-  try {
-    sessionStorage.setItem(identity, key)
-  } catch (_error) {
-    // The open form still supports retries through its in-memory key.
-  }
-}
-
-/**
- * Drop one settled order key.
- * @param identity - the storage key of this operation.
- */
-function clearOrderKey(identity: string): void {
-  try {
-    sessionStorage.removeItem(identity)
-  } catch (_error) {
-    // The order was acknowledged; a stale key only costs one duplicate guard.
-  }
-}
-
-/**
  * A modal confirmation dialog shared by every account operation.
  * @param props - heading, body, busy/error state and the two actions.
  * @returns the dialog element.
  */
 export function AccountConfirmation({
-  t, title, body, busy, error, disabled, confirm, close, confirmLabel, children,
+  t, title, body, busy, error, disabled, confirm, close, children,
 }: AccountConfirmationProps): JSX.Element {
   const heading = useId()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -323,7 +219,7 @@ export function AccountConfirmation({
           {t('back')}
         </button>
         <button type="submit" disabled={busy || disabled} style={buttonStyle(true)}>
-          {busy ? t('loading') : confirmLabel ?? t('confirm')}
+          {t(busy ? 'loading' : 'confirm')}
         </button>
       </div>
     </form>
@@ -331,509 +227,24 @@ export function AccountConfirmation({
 }
 
 /**
- * The confirmation of one billing operation, quoting an upgrade before it
- * charges and pinning one order key across retries.
- * @param props - translate function, connection, scope, intent and callbacks.
- * @returns the dialog element.
- */
-export function BillingConfirmation({
-  t, connection, scope, intent, complete, close,
-}: BillingConfirmationProps): JSX.Element {
-  const { kind, plan, subscription, value } = intent
-  const [autoRenew, setAutoRenew] = useState(plan?.autoRenew === true)
-  const [overage, setOverage] = useState(intent.allowOverage === true)
-  const [accepted, setAccepted] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<ChannelError | null>(null)
-  const [revision, retry] = useState(0)
-  const pending = useRef(false)
-  const orderKeys = useRef(new Map<string, string>())
-  const quoted = kind === 'upgrade'
-  const charged = kind === 'purchase' || kind === 'reset' || quoted
-  const quoteTarget = quoted && subscription !== undefined && plan !== undefined
-    ? { id: subscription.id, planId: plan.id }
-    : null
-  const quote = useChannel<UpgradeQuote>(
-    connection, AIROUTER_CHANNEL,
-    quoteTarget === null ? null : 'account.upgradeQuote',
-    quoteTarget === null ? '' : JSON.stringify(quoteTarget),
-    revision, t('failed'),
-  )
-  const charge = quoted ? quote.data?.amount : plan?.price
-  const currency = quoted ? quote.data?.currency : plan?.currency
-  const confirm = async (): Promise<void> => {
-    if (pending.current) return
-    pending.current = true
-    setBusy(true)
-    setError(null)
-    try {
-      const payload: Record<string, unknown> = {
-        tenantId: scope.tenantId,
-        id: subscription?.id,
-        planId: plan?.id,
-        value,
-        autoRenew,
-        allowOverageCharge: overage,
-      }
-      if (charged || kind === 'resetQuota') {
-        const identity = 'xiaoshi-order:' + JSON.stringify([
-          scope.username, scope.tenantId, kind, payload['id'], payload['planId'],
-          kind === 'purchase' ? [autoRenew, overage] : null,
-        ])
-        const orderKey = readOrderKey(identity) ?? orderKeys.current.get(identity) ?? randomUUID()
-        payload['orderKey'] = orderKey
-        orderKeys.current.set(identity, orderKey)
-        writeOrderKey(identity, orderKey)
-        const result = await callChannel<Order>(
-          connection, AIROUTER_CHANNEL, `account.${kind}`, payload, undefined, t('failed'),
-        )
-        clearOrderKey(identity)
-        complete(result)
-      } else {
-        await callChannel<null>(connection, AIROUTER_CHANNEL, `account.${kind}`, payload, undefined, t('failed'))
-        complete(null)
-      }
-    } catch (caught) {
-      setError(caught instanceof ChannelError ? caught : new ChannelError(t('failed'), undefined))
-    } finally {
-      pending.current = false
-      setBusy(false)
-    }
-  }
-  const messages: string[] = []
-  if (charged) messages.push('paymentNotice')
-  if (kind === 'reset') messages.push('resetNotice')
-  if (kind === 'resetQuota') messages.push('couponNotice')
-  if (kind === 'cancel') messages.push('cancelNotice')
-  if (kind === 'overage') messages.push('overageNotice')
-  const requiresAcceptance = kind === 'reset'
-  const titleKey = INTENT_TITLES[kind] ?? kind
-  return <AccountConfirmation
-    t={t}
-    title={t(titleKey)}
-    busy={busy}
-    error={error}
-    confirm={() => { void confirm() }}
-    close={close}
-    disabled={(charged && (typeof charge !== 'string' || (quoted && (quote.loading || quote.error !== null))))
-      || (requiresAcceptance && !accepted)}
-    body={<div className="xs-content">
-      <div className="xs-capability-main">
-        <strong className="xs-plan-name">
-          {[scope.tenantName, plan?.name ?? subscription?.planName].filter(Boolean).join(' · ')}
-        </strong>
-        {typeof value === 'boolean'
-          ? <span className="xs-subtext">{t(value ? 'enabled' : 'disabled')}</span> : null}
-      </div>
-      {quoted ? loadStatus(t, quote, () => { retry(previous => previous + 1) }) : null}
-      {charged && typeof charge === 'string'
-        ? <div className="xs-inline">
-          <span className="xs-plan-price">{accountAmount(charge, currency)}</span>
-          <span className="xs-subtext">{t('amount')}</span>
-        </div> : null}
-      {messages.filter(key => key !== 'resetNotice').map(key =>
-        <p key={key} className="xs-group-meta">{t(key)}</p>)}
-    </div>}
-  >
-    {kind === 'purchase' ? checkOption(t('renew'), autoRenew, setAutoRenew, busy) : null}
-    {kind === 'purchase' ? checkOption(t('overage'), overage, setOverage, busy) : null}
-    {requiresAcceptance ? checkOption(t('resetNotice'), accepted, setAccepted, busy) : null}
-  </AccountConfirmation>
-}
-
-/**
- * The operation one plan offers to the tenant's current subscription.
- * @param subscription - the tenant's subscription, when it has one.
- * @param plan - the plan being offered.
- * @returns the operation kind.
- */
-export function planAction(subscription: Subscription | undefined, plan: Plan): string {
-  if (subscription?.status !== 'active') return 'purchase'
-  if (subscription.planId === plan.id) return 'current'
-  const upgrade = subscription.productId !== undefined && subscription.productId === plan.productId
-    && (subscription.planLevel ?? 0) > 0 && (plan.level ?? 0) > (subscription.planLevel ?? 0)
-  return upgrade ? 'upgrade' : 'unavailable'
-}
-
-/**
- * The purchasable plans, grouped by product.
- * @param props - translate function, plans, subscription and selection callback.
- * @returns the plan cards.
- */
-export function PlanCards({ t, plans, subscription, select, disabled }: PlanCardsProps): JSX.Element {
-  const products = Map.groupBy(plans, plan => plan.productId ?? plan.id)
-  return <>{[...products].map(([productId, list]) => {
-    const head = list[0]
-    return <section key={productId} className="xs-group">
-      {head?.productName === undefined ? null : <h3>{head.productName}</h3>}
-      {head?.productDescription === undefined ? null : <p className="xs-group-meta">{head.productDescription}</p>}
-      <div className="xs-plan-list">
-        {[...list].sort((a, b) => (a.level ?? Infinity) - (b.level ?? Infinity)).map((plan) => {
-          const kind = planAction(subscription, plan)
-          const highlights = [
-            plan.credits === undefined || plan.credits === '' || plan.credits === 0
-              ? undefined
-              : `${activityNumber(plan.credits)} ${t('credits')}`,
-            plan.resetCycle === undefined || plan.resetCycle === ''
-              ? undefined
-              : `${t('creditReset')} · ${accountStatus(t, plan.resetCycle)}`,
-          ].filter(Boolean).join(' · ')
-          const details = [plan.description, ...(plan.features ?? [])].filter(Boolean)
-          return <article key={plan.id} className="xs-box xs-plan">
-            <header className="xs-toolbar">
-              <div className="xs-capability-main">
-                <h4 className="xs-plan-name">{plan.name}</h4>
-                {plan.tagline === undefined || plan.tagline === '' ? null : <span className="xs-subtext">{plan.tagline}</span>}
-              </div>
-              <div className="xs-inline">
-                {plan.recommended === true ? <Tag>{t('recommended')}</Tag> : null}
-                {plan.exclusive === true ? <Tag>{t('exclusive')}</Tag> : null}
-              </div>
-            </header>
-            {highlights === '' ? null : <p className="xs-group-meta">{highlights}</p>}
-            {details.length === 0 ? null : <details>
-              <summary className="xs-group-meta">{t('planDetails')}</summary>
-              <ul className="xs-plan-features">
-                {details.map((feature, index) => <li key={index} className="xs-group-meta">{feature}</li>)}
-              </ul>
-            </details>}
-            <div className="xs-toolbar">
-              <div className="xs-inline">
-                <span className="xs-plan-price">{accountAmount(plan.price, plan.currency)}</span>
-                <span className="xs-subtext">{accountStatus(t, plan.billingCycle)}</span>
-              </div>
-              {kind === 'current' || kind === 'unavailable'
-                ? <Tag tone={kind === 'current' ? 'positive' : undefined}>{t(kind)}</Tag>
-                : action(t(kind), () => { select({ kind, plan, subscription }) }, { disabled, primary: true })}
-            </div>
-          </article>
-        })}
-      </div>
-    </section>
-  })}</>
-}
-
-/**
- * The payment and activation state of one order.
- * @param props - translate function and the order.
- * @returns the state element.
- */
-export function PurchaseStatus({ t, order }: { readonly t: Translate; readonly order: Order }): JSX.Element {
-  const paymentTone = order.paymentState === 'failed' ? 'negative' : order.paymentState === 'paid' ? 'positive' : undefined
-  const fulfillmentTone = order.fulfillmentState === 'completed'
-    ? 'positive' : order.fulfillmentState === 'canceled' ? 'negative' : undefined
-  return <div className="xs-plan-state">
-    <div className="xs-inline">
-      <span className="xs-plan-price">{accountAmount(order.amount, 'CNY')}</span>
-      <Tag tone={paymentTone}>{`${t('payment')} · ${accountStatus(t, order.paymentState)}`}</Tag>
-      <Tag tone={fulfillmentTone}>{`${t('fulfillment')} · ${accountStatus(t, order.fulfillmentState)}`}</Tag>
-    </div>
-    <span className="xs-subtext">
-      {[
-        accountStatus(t, order.kind === 'renew' ? 'renewKind' : order.kind),
-        timestamp(order.creationTimestamp),
-        order.orderId,
-      ].filter(Boolean).join(' · ')}
-    </span>
-    {order.error === undefined || order.error === ''
-      ? null : <p role="alert" className="xs-subtext xs-failure">{order.error}</p>}
-  </div>
-}
-
-/**
- * Whether one order is still waiting for its activation.
- * @param order - the order, when one exists.
- * @returns true while activation is pending and payment has not failed.
- */
-export function purchasePending(order: Order | null | undefined): boolean {
-  return order?.fulfillmentState === 'pending' && order.paymentState !== 'failed'
-}
-
-/**
- * The purchase history, polling the detail of an order that is still being
- * activated.
- * @param props - translate function, connection, revision and the accepted order.
- * @returns the history element.
- */
-export function PurchaseHistory({
-  t, connection, revision, accepted, acceptedUpdate,
-}: PurchaseHistoryProps): JSX.Element {
-  const [page, setPage] = useState(1)
-  const [selected, select] = useState<string | false | null>(null)
-  const [refreshToken, refresh] = useState(0)
-  const open = selected === null ? accepted?.id : selected
-  const orders = useChannel<PurchasePage>(
-    connection, AIROUTER_CHANNEL, 'account.purchases', JSON.stringify({ page }), revision + refreshToken, t('failed'),
-  )
-  const detail = useChannel<Order>(
-    connection, AIROUTER_CHANNEL,
-    open === undefined || open === false ? null : 'account.purchaseDetail',
-    open === undefined || open === false ? '' : JSON.stringify({ id: open }),
-    revision + refreshToken, t('failed'),
-  )
-  const rows = orders.data?.items ?? []
-  const current: Order | null = typeof open !== 'string'
-    ? null
-    : detail.data?.id === open ? detail.data : (accepted?.id === open ? accepted : null)
-  useEffect(() => {
-    const settled = detail.data
-    if (open !== undefined && open !== false && open === accepted?.id && settled?.id === open
-      && purchasePending(accepted) && !purchasePending(settled)) {
-      acceptedUpdate(settled)
-    }
-  }, [open, accepted, detail.data, acceptedUpdate])
-  useEffect(() => {
-    if (open === undefined || open === false || open !== accepted?.id || !purchasePending(accepted) || detail.loading) return
-    const timer = globalThis.setTimeout(() => { refresh(value => value + 1) }, 5000)
-    return () => { globalThis.clearTimeout(timer) }
-  }, [open, accepted, detail.loading, detail.data, detail.error])
-  return <SettingsGroup title={t('orders')}>
-    {loadStatus(t, orders, () => { refresh(value => value + 1) })}
-    {current === null ? null : <div className="xs-box xs-plan" aria-live="polite">
-      <PurchaseStatus t={t} order={current} />
-      <div className="xs-toolbar">
-        {action(t('back'), () => { select(false) })}
-        {action(t('refresh'), () => { refresh(value => value + 1) }, { disabled: detail.loading })}
-      </div>
-    </div>}
-    {open === undefined || open === false ? null : loadStatus(t, detail, () => { refresh(value => value + 1) })}
-    {!orders.loading && orders.error === null && rows.length === 0 ? <SettingsState>{t('empty')}</SettingsState> : null}
-    {rows.length === 0 ? null : <Records
-      label={t('orders')}
-      columns={[
-        { label: t('order'), width: '30%' },
-        { label: t('amount'), align: 'xs-number', width: '20%' },
-        { label: t('payment'), width: '18%' },
-        { label: t('fulfillment'), width: '18%' },
-        { label: t('actions'), align: 'xs-actions', width: '14%' },
-      ]}
-      rows={rows.map(item => ({
-        key: item.id,
-        cells: [
-          <CellTitle
-            key="order"
-            title={accountStatus(t, item.kind === 'renew' ? 'renewKind' : item.kind)}
-            detail={timestamp(item.creationTimestamp)}
-          />,
-          accountAmount(item.amount, 'CNY'),
-          accountStatus(t, item.paymentState),
-          accountStatus(t, item.fulfillmentState),
-          <div key="actions">
-            {action(t('details'), () => { select(open === item.id ? false : item.id) })}
-          </div>,
-        ],
-      }))}
-    />}
-    {pagination(t, page, page * 20 < (orders.data?.total ?? 0), setPage, orders.loading)}
-  </SettingsGroup>
-}
-
-/**
- * The plans-and-billing page: overview, offers and purchase history.
- * @param props - translate function, tenant-scoped connection and scope.
- * @returns the page element.
- */
-export function BillingSettings({ t, connection, scope }: AccountViewProps): JSX.Element {
-  const [pane, setPane] = useState('overview')
-  const [revision, setRevision] = useState(0)
-  const [intent, select] = useState<BillingIntent | null>(null)
-  const [accepted, setAccepted] = useState<Order | null>(null)
-  const [saved, setSaved] = useState(false)
-  const overview = useChannel<AccountOverview>(connection, AIROUTER_CHANNEL, 'account.overview', '', revision, t('failed'))
-  const plans = useChannel<{ readonly items?: readonly Plan[] }>(
-    connection, AIROUTER_CHANNEL, 'account.plans', '', revision, t('failed'),
-  )
-  const refresh = (): void => { setRevision(value => value + 1) }
-  const acceptSettledOrder = useCallback((order: Order): void => {
-    setAccepted(order)
-    setRevision(value => value + 1)
-  }, [])
-  const waitingOrder = purchasePending(accepted)
-  const account = overview.data?.account
-  const quota = overview.data?.quota
-  const subscription = overview.data?.subscription
-  const offers = plans.data?.items ?? []
-  const active = subscription?.status === 'active'
-  const currentPlan = offers.find(plan => plan.id === subscription?.planId)
-  const allowOverage = quota?.allowOverageCharge ?? account?.allowOverageCharge
-  const change = (kind: string, properties: Partial<BillingIntent>): void => {
-    setSaved(false)
-    select({ kind, subscription, ...properties })
-  }
-  const subscriptionMetrics: MetricRow[] = [
-    [t('balance'), accountAmount(account?.availableBalance, account?.currency)],
-  ]
-  if (subscription !== undefined) {
-    subscriptionMetrics.push([t('subscription'), subscription.planName ?? subscription.planId ?? '—'])
-    subscriptionMetrics.push([t('expiry'), timestamp(subscription.endTimestamp)])
-  }
-  const quotaMetrics: MetricRow[] = (quota?.limits ?? []).map(limit => [
-    accountStatus(t, limit.metric),
-    `${activityNumber(limit.remaining)} / ${activityNumber(limit.limit)}`,
-    `${limit.planId ?? ''}:${limit.metric}`,
-  ])
-  if (quota?.creditLimit !== undefined) {
-    quotaMetrics.unshift([
-      t('credits'), `${activityNumber(quota.creditRemaining)} / ${activityNumber(quota.creditLimit)}`,
-    ])
-  }
-  if (active && subscription?.quotaResetCoupons !== undefined) {
-    quotaMetrics.push([t('coupons'), activityNumber(subscription.quotaResetCoupons)])
-  }
-  const canChange = !overview.loading && overview.error === null && intent === null
-  const manage = (kind: string, label: string, details: Partial<BillingIntent>, disabled = false): JSX.Element =>
-    action(t(label), () => { change(kind, details) }, { disabled: disabled || !canChange })
-  return <SettingsPage
-    title={t('plans')}
-    subtitle={`${t('tenant')} · ${scope.tenantName}`}
-    controls={action(t('refresh'), refresh, { disabled: overview.loading || plans.loading || intent !== null })}
-  >
-    <div className="xs-content">
-      <div className="xs-toolbar">
-        <Choices
-          label={t('plans')}
-          value={pane}
-          change={setPane}
-          options={[['overview', t('overview')], ['offers', t('offers')], ['orders', t('orders')]]}
-        />
-        {saved
-          ? <span role="status" className="xs-subtext">{t(waitingOrder ? 'waitingOrder' : 'saved')}</span> : null}
-      </div>
-      {account?.billingOpened === false ? <SettingsState>{t('noBillingAccount')}</SettingsState> : null}
-      {pane !== 'orders' ? loadStatus(t, overview, refresh) : null}
-      {pane === 'overview' && overview.data !== undefined
-        ? <div className="xs-content">
-          <SettingsGroup title={t('account')}>
-            <div className="xs-inline">
-              <Tag tone={active ? 'positive' : undefined}>{t(active ? 'active' : 'inactive')}</Tag>
-            </div>
-            <Metrics items={subscriptionMetrics} />
-            {active
-              ? null
-              : <div className="xs-toolbar">
-                {action(t('viewPlans'), () => { setPane('offers') }, { primary: true })}
-              </div>}
-          </SettingsGroup>
-          {quotaMetrics.length === 0 ? null : <SettingsGroup title={t('quota')} note={t('quotaHint')}>
-            <Metrics items={quotaMetrics} />
-            {active && Number(subscription?.quotaResetCoupons ?? 0) > 0
-              ? <div className="xs-toolbar">{manage('resetQuota', 'resetQuota', {})}</div> : null}
-          </SettingsGroup>}
-          {active && subscription !== undefined
-            ? <SettingsGroup title={t('manageSubscription')}>
-              <Records
-                label={t('manageSubscription')}
-                columns={[
-                  { label: t('setting'), width: '42%' },
-                  { label: t('status'), width: '18%' },
-                  { label: t('actions'), width: '40%', align: 'xs-actions' },
-                ]}
-                rows={[
-                  {
-                    key: 'renew',
-                    cells: [
-                      t('renew'),
-                      <Tag key="state">{t(subscription.autoRenew === true ? 'enabled' : 'disabled')}</Tag>,
-                      <div key="actions">
-                        {manage('autoRenew', subscription.autoRenew === true ? 'turnOff' : 'turnOn', {
-                          value: subscription.autoRenew !== true,
-                        })}
-                      </div>,
-                    ],
-                  },
-                  ...(typeof allowOverage === 'boolean'
-                    ? [{
-                      key: 'overage',
-                      cells: [
-                        t('overage'),
-                        <Tag key="state">{t(allowOverage ? 'enabled' : 'disabled')}</Tag>,
-                        <div key="actions">
-                          {manage('overage', allowOverage ? 'turnOff' : 'turnOn', { value: !allowOverage })}
-                        </div>,
-                      ],
-                    }]
-                    : []),
-                ]}
-              />
-              <div className="xs-toolbar">
-                {action(t('viewPlans'), () => { setPane('offers') })}
-                {currentPlan !== undefined && account?.billingOpened !== false
-                  ? manage('reset', 'reset', { plan: currentPlan }, waitingOrder) : null}
-                {manage('cancel', 'cancelPlan', {})}
-              </div>
-            </SettingsGroup>
-            : null}
-        </div>
-        : null}
-      {pane === 'offers'
-        ? <div className="xs-content">
-          {loadStatus(t, plans, refresh)}
-          {!plans.loading && plans.error === null && offers.length === 0
-            ? <SettingsState>{t('noPlans')}</SettingsState> : null}
-          <PlanCards
-            t={t}
-            plans={offers}
-            subscription={subscription}
-            disabled={!canChange || plans.loading || plans.error !== null
-              || account?.billingOpened === false || waitingOrder}
-            select={(next) => { change(next.kind, { ...next, allowOverage }) }}
-          />
-        </div>
-        : null}
-      {pane === 'orders' || accepted !== null
-        ? <div hidden={pane !== 'orders'}>
-          <PurchaseHistory
-            key={accepted?.id ?? 'history'}
-            t={t}
-            connection={connection}
-            revision={revision}
-            accepted={accepted}
-            acceptedUpdate={acceptSettledOrder}
-          />
-        </div>
-        : null}
-    </div>
-    {intent === null ? null : <BillingConfirmation
-      t={t}
-      connection={connection}
-      scope={scope}
-      intent={intent}
-      close={() => { select(null) }}
-      complete={(order) => {
-        if (order?.id !== undefined) {
-          setAccepted(order)
-          setPane('orders')
-        }
-        setSaved(true)
-        select(null)
-        refresh()
-      }}
-    />}
-  </SettingsPage>
-}
-
-/**
- * The inference API key page: list, create, enable, disable and delete.
+ * The inference API key page, including the key selected for model requests.
  * @param props - translate function, tenant-scoped connection and scope.
  * @returns the page element.
  */
 export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Element {
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
-  const [intent, setIntent] = useState<{ readonly kind: string; readonly key?: KeyRow } | null>(null)
+  const [intent, setIntent] = useState<{ readonly kind: keyof typeof KEY_TITLES; readonly key: KeyRow } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ChannelError | null>(null)
-  const [name, setName] = useState('')
-  const [expires, setExpires] = useState('')
-  const [ipAllowlist, setIpAllowlist] = useState('')
-  const [limits, setLimits] = useState<Record<string, string>>({})
   const pending = useRef(false)
   const keys = useChannel<KeyPage>(
-    connection, AIROUTER_CHANNEL, 'keys.list', JSON.stringify({ page }), revision, t('failed'),
+    connection, AIROUTER_CHANNEL, 'keys.list', JSON.stringify({ page, tenantId: scope.tenantId }), revision, t('failed'),
   )
   const reload = (): void => { setRevision(value => value + 1) }
   const rows = keys.data?.items ?? []
-  const start = (next: { readonly kind: string; readonly key?: KeyRow } | null): void => {
+  const currentKey = keys.loading || keys.error !== null ? undefined : keys.data?.currentKey
+  const start = (next: typeof intent): void => {
     setError(null)
     setIntent(next)
   }
@@ -843,26 +254,11 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
     setBusy(true)
     setError(null)
     try {
-      const payload: Record<string, unknown> = { tenantId: scope.tenantId, id: intent.key?.id }
-      if (intent.kind === 'create') {
-        payload['name'] = name
-        if (expires !== '') payload['expiresAt'] = Math.floor(new Date(expires).getTime() / 1000)
-        if (ipAllowlist.trim() !== '') payload['allowedIPs'] = ipAllowlist.trim().split(/[\s,，]+/u)
-        for (const [key] of LIMIT_FIELDS) {
-          const raw = limits[key]
-          if (raw !== undefined && raw !== '') payload[key] = Number(raw)
-        }
-      }
+      const payload = { tenantId: scope.tenantId, id: intent.key.id }
       await callChannel<null>(
         connection, AIROUTER_CHANNEL, `keys.${intent.kind}`, payload, undefined, t('failed'),
       )
-      if (intent.kind === 'create') setPage(1)
-      if (intent.kind === 'delete' && rows.length === 1 && page > 1) setPage(page - 1)
       setIntent(null)
-      setName('')
-      setExpires('')
-      setIpAllowlist('')
-      setLimits({})
       reload()
     } catch (caught) {
       setError(caught instanceof ChannelError ? caught : new ChannelError(t('failed'), undefined))
@@ -878,11 +274,16 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
   return <SettingsPage
     title={t('keys')}
     subtitle={`${t('tenant')} · ${scope.tenantName}`}
-    controls={action(t('createKey'), () => { start({ kind: 'create' }) }, { primary: true, disabled: intent !== null })}
   >
     <div className="xs-content">
       {loadStatus(t, keys, reload)}
       {!keys.loading && keys.error === null && rows.length === 0 ? <SettingsState>{t('keysHint')}</SettingsState> : null}
+      {!keys.loading && keys.error === null && keys.data !== undefined && rows.length > 0 && currentKey?.id === undefined
+        ? <SettingsState>{t(currentKey === null ? 'noCurrentKey' : 'currentKeyUnavailable')}</SettingsState>
+        : null}
+      {currentKey !== undefined && currentKey !== null && !rows.some(row => String(row.id) === currentKey.id)
+        ? <SettingsState>{t('keyInUse')} · {currentKey.name ?? currentKey.id}</SettingsState>
+        : null}
       {rows.length === 0 ? null : <Records
         label={t('keys')}
         columns={[
@@ -899,13 +300,13 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
           })
           if (row.allowedIPs !== undefined && row.allowedIPs.length > 0) restrictions.push(row.allowedIPs.join(', '))
           return {
-            key: row.id,
+            key: String(row.id),
             cells: [
               <div key="name">
-                <CellTitle
-                  title={row.name}
-                  detail={row.disabledBy === 'admin' ? t('adminDisabled') : null}
-                />
+                <div className="xs-inline">
+                  <CellTitle title={row.name} detail={row.disabledBy === 'admin' ? t('adminDisabled') : null} />
+                  {String(row.id) === currentKey?.id ? <Tag tone="positive">{t('keyInUse')}</Tag> : null}
+                </div>
                 {restrictions.length === 0 ? null : <details>
                   <summary className="xs-group-meta">{t('optional')}</summary>
                   <span className="xs-subtext">{restrictions.join(' · ')}</span>
@@ -924,14 +325,6 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
                     accessibleName: `${t(row.enabled === true ? 'disableKey' : 'enableKey')} · ${row.name ?? ''}`,
                   },
                 )}
-                {action(
-                  t('deleteShort'),
-                  () => { start({ kind: 'delete', key: row }) },
-                  {
-                    disabled: keys.loading || intent !== null,
-                    accessibleName: `${t('deleteKey')} · ${row.name ?? ''}`,
-                  },
-                )}
               </div>,
             ],
           }
@@ -941,40 +334,14 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
     </div>
     {intent === null ? null : <AccountConfirmation
       t={t}
-      title={t(KEY_TITLES[intent.kind] ?? intent.kind)}
+      title={t(KEY_TITLES[intent.kind])}
       busy={busy}
       error={error}
       confirm={() => { void apply() }}
       close={() => { start(null) }}
-      confirmLabel={intent.kind === 'create' ? t('createShort') : undefined}
-      disabled={intent.kind === 'create' && name.trim() === ''}
-      body={intent.key === undefined ? null : <div>
-        <strong>{intent.key.name}</strong>
-        {intent.kind === 'delete' ? <p style={statLabelStyle}>{t('deleteNotice')}</p> : null}
-      </div>}
-    >
-      {intent.kind === 'create'
-        ? <div className="xs-content">
-          {field(t('keyName'), name, setName, busy, { maxLength: 100, required: true })}
-          <details>
-            <summary className="xs-group-meta">{t('advanced')}</summary>
-            <div className="xs-content" style={{ marginTop: 8 }}>
-              {field(t('expiresAt'), expires, setExpires, busy, { type: 'datetime-local' })}
-              {field(t('ipAllowlist'), ipAllowlist, setIpAllowlist, busy, { maxLength: 2048 })}
-              <div className="xs-fields">
-                {LIMIT_FIELDS.map(([key]) => <div key={key}>
-                  {field(
-                    limitLabel(key), limits[key] ?? '',
-                    (value) => { setLimits(previous => ({ ...previous, [key]: value })) },
-                    busy, { type: 'number', min: 0, step: 1 },
-                  )}
-                </div>)}
-              </div>
-            </div>
-          </details>
-        </div>
-        : null}
-    </AccountConfirmation>}
+      disabled={false}
+      body={<strong>{intent.key.name ?? intent.key.id}</strong>}
+    />}
   </SettingsPage>
 }
 
@@ -1331,8 +698,10 @@ export function AccountSection<E extends object>({
   t, connection, view: View, extra,
 }: AccountSectionProps<E>): JSX.Element {
   const [revision, refresh] = useState(0)
+  const [openingBrowser, setOpeningBrowser] = useState(false)
+  const [browserFailed, setBrowserFailed] = useState(false)
   const state = useChannel<AccountScope>(connection, AIROUTER_CHANNEL, 'account.scope', '', revision, t('failed'))
-  const scope = state.data
+  const scope = state.loading || state.error !== null ? undefined : state.data
   const tenantId = scope?.tenantId
   const scoped = useMemo<ChannelConnection>(() => ({
     rpc: {
@@ -1340,6 +709,31 @@ export function AccountSection<E extends object>({
         connection.rpc.call(channel, endpoint, { ...(payload as object), tenantId }, signal),
     },
   }), [connection, tenantId])
+  useEffect(() => desktopBridge()?.subscribeXiaoshiIdentity?.(() => {
+    setBrowserFailed(false)
+    refresh(value => value + 1)
+  }), [])
+  const openSignIn = desktopBridge()?.xiaoshiSignIn
+  const signIn = async (): Promise<void> => {
+    if (openSignIn === undefined || openingBrowser) return
+    setBrowserFailed(false)
+    setOpeningBrowser(true)
+    try {
+      await openSignIn()
+    } catch {
+      setBrowserFailed(true)
+    } finally {
+      setOpeningBrowser(false)
+    }
+  }
+  if (state.error?.code === 'xiaoshi-airouter/no-credential') {
+    return <div className="xs-box xs-state xs-toolbar">
+      <span role="status">{t('signInRequired')}</span>
+      {openSignIn !== undefined ? action(t('signIn'), () => { void signIn() }, { disabled: openingBrowser }) : null}
+      {browserFailed ? <span role="alert" className="xs-failure">{t('openSignInFailed')}</span> : null}
+    </div>
+  }
+  if (state.error?.code === 'xiaoshi-airouter/no-tenant') return <SettingsState>{t('tenantRequired')}</SettingsState>
   // The extras reach the page through the spread; the component's own
   // signature is checked at the call site, where the extras are declared.
   const Page = View as ComponentType<AccountViewProps>

@@ -9,8 +9,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Brand mark accessible names. */
     xiaoshiBrand: string
-    /** Composer scope control copy. */
-    xiaoshiScope: string
     /** IAM sign-in page copy. */
     xiaoshiIam: string
     /** AIRouter usage and model page copy. */
@@ -24,8 +22,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 /** Namespace of the brand marks' accessible names. */
 export const BRAND_NS = 'xiaoshiBrand'
-/** Namespace of the composer scope control. */
-export const SCOPE_NS = 'xiaoshiScope'
 /** Namespace of the IAM sign-in page. */
 export const IAM_NS = 'xiaoshiIam'
 /** Namespace of the AIRouter usage and model pages. */
@@ -43,42 +39,11 @@ const BRAND: Record<'en' | 'zh', Dict> = {
   zh: { logoAlt: 'Rune' },
 }
 
-const SCOPE: Record<'en' | 'zh', Dict> = {
-  en: {
-    pickCluster: 'Select cluster', pickWorkspace: 'Select workspace', pickScope: 'Select scope',
-    noClusters: 'No clusters available', noWorkspaces: 'No workspaces available',
-    pickClusterFirst: 'Select a cluster first', clear: 'Clear selection', retry: 'Retry',
-    cloudAuthentication: 'Cloud requires a new sign-in (HTTP 401)',
-    cloudPermission: 'Cloud denied access to this list (HTTP 403)',
-    cloudUnreachable: 'Could not connect to the Cloud service',
-    cloudResponse: 'Cloud returned an invalid list',
-    cloudHttp: 'Cloud request failed (HTTP {status})',
-    hostHttp: 'Harness Host request failed (HTTP {status})',
-    hostUnreachable: 'Could not connect to the Harness Host',
-    updateHost: 'Restart Desktop to load the updated scope service',
-    unavailable: 'Could not load this list',
-  },
-  zh: {
-    pickCluster: '选择集群', pickWorkspace: '选择工作空间', pickScope: '选择作用域',
-    noClusters: '没有可用集群', noWorkspaces: '没有可用工作空间',
-    pickClusterFirst: '请先选择集群', clear: '清除选择', retry: '重试',
-    cloudAuthentication: 'Cloud 要求重新登录（HTTP 401）',
-    cloudPermission: '当前账号没有此列表的访问权限（HTTP 403）',
-    cloudUnreachable: '无法连接 Cloud 服务',
-    cloudResponse: 'Cloud 返回的列表格式无效',
-    cloudHttp: 'Cloud 请求失败（HTTP {status}）',
-    hostHttp: 'Harness Host 请求失败（HTTP {status}）',
-    hostUnreachable: '无法连接 Harness Host',
-    updateHost: '请重启桌面端以加载更新后的范围服务',
-    unavailable: '无法加载此列表',
-  },
-}
-
 const IAM: Record<'en' | 'zh', Dict> = {
   en: {
     title: 'Account',
-    hint: 'Sign in with your XiaoShi account to let model services and platform tools act as you.',
-    statusSignedIn: 'Signed in', editProfile: 'Edit display name', displayName: 'Display name',
+    hint: 'Sign in with your Rune account to use models and platform tools.',
+    profile: 'Profile', statusSignedIn: 'Signed in', editProfile: 'Edit display name', displayName: 'Display name',
     saveProfile: 'Save', cancelEdit: 'Cancel',
     username: 'Username',
     password: 'Password',
@@ -89,12 +54,14 @@ const IAM: Record<'en' | 'zh', Dict> = {
     apiKeyMode: 'API Key',
     loading: 'Loading…',
     failed: 'Sign-in failed.',
-    expires: 'Expires',
+    expires: 'Session expires',
+    tenant: 'Current tenant', tenantId: 'Tenant ID', selectTenant: 'Select a tenant', noTenants: 'No available tenants',
+    tenantLoadFailed: 'Could not load your tenants.', tenantSwitchFailed: 'Could not switch tenants. Try again.', retry: 'Retry',
   },
   zh: {
     title: '账号',
-    hint: '使用晓石账号登录后，模型服务与平台工具会以你的身份调用接口。',
-    statusSignedIn: '已登录', editProfile: '修改显示名称', displayName: '显示名称',
+    hint: '登录 Rune 后即可使用模型和平台工具。',
+    profile: '个人资料', statusSignedIn: '已登录', editProfile: '修改显示名称', displayName: '显示名称',
     saveProfile: '保存', cancelEdit: '取消',
     username: '用户名',
     password: '密码',
@@ -105,12 +72,30 @@ const IAM: Record<'en' | 'zh', Dict> = {
     apiKeyMode: 'API Key',
     loading: '加载中…',
     failed: '登录失败。',
-    expires: '过期时间',
+    expires: '会话到期',
+    tenant: '当前租户', tenantId: '租户 ID', selectTenant: '请选择租户', noTenants: '没有可用租户',
+    tenantLoadFailed: '无法加载租户列表。', tenantSwitchFailed: '切换租户失败，请重试。', retry: '重试',
+  },
+}
+
+const AIROUTER_ACCESS: Record<'en' | 'zh', Dict> = {
+  en: {
+    signInRequired: 'Sign in to your Rune account to continue.',
+    signIn: 'Sign in',
+    openSignInFailed: 'Could not open the Rune sign-in page.',
+    tenantRequired: 'Select a Rune tenant to continue.',
+  },
+  zh: {
+    signInRequired: '请先登录 Rune 账号。',
+    signIn: '登录',
+    openSignInFailed: '无法打开 Rune 登录页面。',
+    tenantRequired: '请先选择 Rune 租户。',
   },
 }
 
 const AIROUTER: Record<'en' | 'zh', Dict> = {
   en: {
+    ...AIROUTER_ACCESS.en,
     title: 'Usage overview',
     models: 'Models',
     modelsEmpty: 'No models are available in the selected tenant.',
@@ -138,6 +123,7 @@ const AIROUTER: Record<'en' | 'zh', Dict> = {
     contextWindow: 'Context', maxOutput: 'Max output', channel: 'Route', vendorOther: 'Other',
   },
   zh: {
+    ...AIROUTER_ACCESS.zh,
     title: '用量概览',
     models: '模型',
     modelsEmpty: '当前租户没有可用模型。',
@@ -167,14 +153,15 @@ const AIROUTER: Record<'en' | 'zh', Dict> = {
 }
 
 const ACCOUNT_EN: Dict = {
+  ...AIROUTER_ACCESS.en,
   plans: 'Plans and billing', keys: 'API keys (inference)', rates: 'Model pricing',
   overview: 'Overview', offers: 'Available plans', viewPlans: 'Browse plans', planDetails: 'Plan details',
   account: 'Account', inactive: 'No active subscription',
   quotaHint: 'Remaining / limit', manageSubscription: 'Manage subscription', setting: 'Setting',
   order: 'Order', actions: 'Actions',
   turnOn: 'Turn on', turnOff: 'Turn off', filterRates: 'Search model or channel', resultCount: 'Results',
-  noMatches: 'No matching rates.', keyActive: 'Active', keyInactive: 'Disabled', advanced: 'Advanced settings',
-  createShort: 'Create', disableShort: 'Disable', enableShort: 'Enable', deleteShort: 'Delete',
+  noMatches: 'No matching rates.', keyActive: 'Active', keyInactive: 'Disabled',
+  disableShort: 'Disable', enableShort: 'Enable',
   tenant: 'Tenant', refresh: 'Refresh', retry: 'Retry', loading: 'Loading…',
   failed: 'Could not load AIRouter data.',
   empty: 'No records yet.', noPlan: 'No active subscription.', noPlans: 'No plans available in this tenant.',
@@ -202,12 +189,12 @@ const ACCOUNT_EN: Dict = {
   cancelNotice: 'This ends the current subscription. Review the selected subscription before confirming.',
   overageNotice: 'When enabled, usage above the subscription quota may be charged to the tenant balance.',
   insufficient: 'AIRouter could not charge this tenant. Check the billing balance and account status.',
-  saved: 'Saved', createKey: 'Create API key', keyName: 'Name', expiresAt: 'Expiration', noExpiry: 'No expiration',
-  ipAllowlist: 'Allowed IPs and CIDR ranges', optional: 'Optional limits', enableKey: 'Enable key',
-  disableKey: 'Disable key',
-  deleteKey: 'Delete key', adminDisabled: 'Disabled by an administrator',
-  deleteNotice: 'Clients using this key will lose access.',
-  keysHint: 'No API keys yet. Create a key to use the models in this tenant.',
+  saved: 'Saved', keyName: 'Name', expiresAt: 'Expiration', noExpiry: 'No expiration',
+  optional: 'Optional limits', enableKey: 'Enable key', disableKey: 'Disable key',
+  adminDisabled: 'Disabled by an administrator',
+  keysHint: 'This tenant has no API keys. Manage keys in the Rune Console.',
+  keyInUse: 'Current inference key', noCurrentKey: 'No usable inference key in this tenant.',
+  currentKeyUnavailable: 'Could not determine the current inference key.',
   concurrency: 'Concurrency', weeklyQuota: 'Weekly token quota', quotaDays: 'Quota period in days',
   inputPrice: 'Input', outputPrice: 'Output', cacheRead: 'Cache read', cacheWrite: 'Cache write',
   requestPrice: 'Per request',
@@ -225,13 +212,14 @@ const ACCOUNT_EN: Dict = {
 }
 
 const ACCOUNT_ZH: Dict = {
+  ...AIROUTER_ACCESS.zh,
   plans: '套餐与账单', keys: 'API Key（模型推理）', rates: '模型费率',
   overview: '概览', offers: '可购套餐', viewPlans: '查看套餐', planDetails: '套餐详情',
   account: '账户', inactive: '无生效订阅',
   quotaHint: '剩余 / 上限', manageSubscription: '管理订阅', setting: '设置项', order: '订单', actions: '操作',
   turnOn: '开启', turnOff: '关闭', filterRates: '搜索模型或渠道', resultCount: '结果',
-  noMatches: '没有匹配的费率。', keyActive: '已启用', keyInactive: '已停用', advanced: '高级设置',
-  createShort: '创建', disableShort: '停用', enableShort: '启用', deleteShort: '删除',
+  noMatches: '没有匹配的费率。', keyActive: '已启用', keyInactive: '已停用',
+  disableShort: '停用', enableShort: '启用',
   tenant: '租户', refresh: '刷新', retry: '重试', loading: '加载中…', failed: '无法读取 AIRouter 数据。',
   empty: '暂无记录。', noPlan: '当前没有生效的订阅。', noPlans: '当前租户没有可购套餐。',
   noBillingAccount: '此租户尚未开通 Billing 账户。', balance: '可用余额', subscription: '当前订阅',
@@ -254,10 +242,11 @@ const ACCOUNT_ZH: Dict = {
   cancelNotice: '此操作结束当前订阅，确认前请核对套餐。',
   overageNotice: '开启后，超出订阅额度的用量可能从租户账单余额扣费。',
   insufficient: 'AIRouter 无法从此租户扣款，请检查账单余额和账户状态。',
-  saved: '已保存', createKey: '创建 API Key', keyName: '名称', expiresAt: '有效期', noExpiry: '永不过期',
-  ipAllowlist: '允许的 IP 和 CIDR', optional: '可选限额', enableKey: '启用 Key', disableKey: '停用 Key',
-  deleteKey: '删除 Key', adminDisabled: '由管理员停用', deleteNotice: '使用此 Key 的客户端将失去访问权限。',
-  keysHint: '当前租户没有 API Key。创建后即可调用此租户的模型。',
+  saved: '已保存', keyName: '名称', expiresAt: '有效期', noExpiry: '永不过期',
+  optional: '可选限额', enableKey: '启用 Key', disableKey: '停用 Key', adminDisabled: '由管理员停用',
+  keysHint: '当前租户没有 API Key。可在 Rune Console 管理。',
+  keyInUse: '当前推理使用', noCurrentKey: '当前租户没有可用的推理 API Key。',
+  currentKeyUnavailable: '暂时无法确认当前使用的推理 API Key。',
   concurrency: '并发数', weeklyQuota: '每周 Token 额度', quotaDays: '额度周期天数',
   inputPrice: '输入', outputPrice: '输出', cacheRead: '缓存读取', cacheWrite: '缓存写入', requestPrice: '按次',
   ratesUnit: 'Token 费率为人民币元 / 百万 Token。按次费率为人民币元 / 成功请求。',
@@ -283,12 +272,12 @@ const PLATFORM: Record<'en' | 'zh', Dict> = {
     latency: 'Latency', version: 'APIServer version', health: 'Health',
     timeout: 'The gateway did not answer in time.',
     notGateway: 'This address answered with a web page, not an APIServer.',
-    scope: 'Current scope',
-    scopeHint: 'Platform tools use this tenant, cluster and workspace unless a request names another one.',
-    tenant: 'Tenant', cluster: 'Cluster', workspace: 'Workspace', pickClusterFirst: 'Select a cluster first',
-    noTenants: 'No tenants available', noClusters: 'No clusters available',
-    noWorkspaces: 'No workspaces available',
-    clear: 'Clear selection', signedOut: 'Sign in to select a tenant, cluster and workspace.',
+    scope: 'Cluster and workspace',
+    scopeHint: 'Platform tools can use these selections within the current tenant.',
+    cluster: 'Cluster', workspace: 'Workspace', pickClusterFirst: 'Select a cluster first',
+    noClusters: 'No clusters available', noWorkspaces: 'No workspaces available',
+    signedOut: 'Sign in to select a cluster and workspace.',
+    selectTenantInAccount: 'Select a tenant in Account settings first.',
     operations: 'Platform operations',
     writes: 'Allow platform writes (create / update / delete / start and stop)',
     writesHint: 'When off, platform tools only read catalogues, resources and workflow status. Every request that changes platform state — create, update, delete, start, stop, sync, cancel — is refused, and confirmed plans are never submitted.',
@@ -343,11 +332,12 @@ const PLATFORM: Record<'en' | 'zh', Dict> = {
     check: '检查连接', checking: '检查中…', reachable: '可达', unreachable: '不可达',
     latency: '延迟', version: 'APIServer 版本', health: '健康检查', timeout: '网关未在超时时间内响应。',
     notGateway: '该地址返回的是网页，不是 APIServer 接口响应。',
-    scope: '当前作用域',
-    scopeHint: '未显式指定时，平台工具使用此租户、集群和工作空间。',
-    tenant: '租户', cluster: '集群', workspace: '工作空间', pickClusterFirst: '请先选择集群',
-    noTenants: '没有可用租户', noClusters: '没有可用集群', noWorkspaces: '没有可用工作空间',
-    clear: '清除选择', signedOut: '登录后才能选择租户、集群和工作空间。',
+    scope: '集群与工作空间',
+    scopeHint: '平台工具可在当前租户内使用这里选择的集群和工作空间。',
+    cluster: '集群', workspace: '工作空间', pickClusterFirst: '请先选择集群',
+    noClusters: '没有可用集群', noWorkspaces: '没有可用工作空间',
+    signedOut: '登录后可选择集群和工作空间。',
+    selectTenantInAccount: '请先在账号设置中选择租户。',
     operations: '平台操作',
     writes: '允许平台写操作（创建 / 修改 / 删除 / 启停）',
     writesHint: '关闭后平台工具只能查询目录、资源与流程状态；创建、修改、删除、启停、同步、取消等会改变平台状态的请求一律拒绝，已确认的操作计划也不会提交。',
@@ -394,7 +384,6 @@ const PLATFORM: Record<'en' | 'zh', Dict> = {
 /** Every namespace with its two shipped dictionaries, in registration order. */
 const NAMESPACES: readonly (readonly [string, Record<'en' | 'zh', Dict>])[] = [
   [BRAND_NS, BRAND],
-  [SCOPE_NS, SCOPE],
   [IAM_NS, IAM],
   [AIROUTER_NS, AIROUTER],
   [ACCOUNT_NS, { en: ACCOUNT_EN, zh: ACCOUNT_ZH }],

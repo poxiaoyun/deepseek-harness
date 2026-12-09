@@ -7,13 +7,15 @@ kind: "package-reference"
 
 ## Summary
 
-Mount the Rune model gateway. The plugin registers the tenant's AIRouter model catalog as the `xiaoshi-airouter` LLM provider, resolves the data-plane key only for inference, and answers a `/xiaoshi-airouter` RPC channel with usage, balance, audit, model, and voice operations for the settings page. Three tools expose the same readers to the model. The model routes re-register when the signed-in tenant changes, and an agent created under a retired route is moved to the current default.
+Mount the Rune model gateway. The plugin registers the tenant's AIRouter model catalog as the `xiaoshi-airouter` LLM provider and answers a `/xiaoshi-airouter` RPC channel with usage, balance, audit, model, and voice operations for the settings page. Three tools expose the same readers to the model. The model routes re-register when the signed-in tenant changes, and an agent created under a retired route is moved to the current default.
 
 ## Use this package
 
 Mount the row beside `connection`. The runtime entry exports `name`, `inject`, `Config`, and `apply`; the HTTP reader, usage projections, account operations, model routes, and voice operations live in sibling modules.
 
-The conversation picker and Settings → Models share one catalog for the signed-in tenant. The settings response includes the route's visibility, wire model ID, channel, recommendation, and any published token capacities.
+The conversation picker and Settings → Models share one catalog for the signed-in tenant. The settings response includes the route's visibility, wire model ID, channel, recommendation, and any published token capacities. The conversation picker previews the selected route's published description, model capabilities, and effective tenant prices. Token rates are per million tokens and fixed request rates are per request.
+
+Settings → API key marks the tenant key selected for conversation inference. The Host keeps the secret and sends Settings the selected key's ID and name. Enabling or disabling a key refreshes this selection. Create and delete keys in the Rune Console.
 
 | Field | Default | Meaning |
 |---|---|---|

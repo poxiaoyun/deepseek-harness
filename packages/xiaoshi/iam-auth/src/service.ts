@@ -37,7 +37,7 @@ export interface PlatformLocation {
   workspace?: string | undefined
 }
 
-/** One scope choice offered by the toolbar. */
+/** One cluster or workspace choice for the active tenant. */
 export interface ScopeOption {
   /** Cluster or workspace identifier. */
   id: string

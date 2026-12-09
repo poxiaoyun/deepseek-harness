@@ -51,16 +51,16 @@ async function choose(collect: Collect, { id, question, choices, preferred }: Ch
 
 /** One scope answer the user already confirmed for this identity. */
 interface ConfirmedScope {
-  toolbar: { cluster?: string | undefined; workspace?: string | undefined }
+  configured: { cluster?: string | undefined; workspace?: string | undefined }
   cluster: string | undefined
   workspace: string | undefined
 }
 
 /** Options of one scope resolution. */
 export interface ScopeInputOptions {
-  /** Keep a reference value the toolbar no longer shows instead of asking again. */
+  /** Keep a reference value the configured scope no longer contains instead of asking again. */
   readonly preserveReference?: boolean | undefined
-  /** Guided deployment uses the toolbar or last human-confirmed target before considering hints. */
+  /** Guided deployment uses the configured scope or last human-confirmed target before considering hints. */
   readonly preferActiveScope?: boolean | undefined
 }
 
@@ -146,21 +146,22 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
       return { ...input, pathParams: Object.fromEntries(params) }
     }
 
-    const toolbar: { cluster?: string | undefined; workspace?: string | undefined } = auth.currentScope() ?? {}
+    const configured: { cluster?: string | undefined; workspace?: string | undefined } = auth.currentScope() ?? {}
     const saved = confirmed.get(identity)
-    const prior = saved !== undefined && saved.toolbar.cluster === toolbar.cluster && saved.toolbar.workspace === toolbar.workspace
+    const prior = saved !== undefined
+      && saved.configured.cluster === configured.cluster && saved.configured.workspace === configured.workspace
       ? saved
       : undefined
-    const clusterDefault = toolbar.cluster ?? prior?.cluster
+    const clusterDefault = configured.cluster ?? prior?.cluster
     const submittedCluster = names.cluster === undefined ? undefined : params.get(names.cluster)
     let cluster: unknown = (preferActiveScope ? clusterDefault : undefined) ?? submittedCluster ?? clusterDefault
     const remember = (workspace?: string): void => {
       if (agent === undefined || preserveReference) return
       session.signal.throwIfAborted()
-      confirmed.set(identity, { toolbar, cluster: typeof cluster === 'string' ? cluster : undefined, workspace })
+      confirmed.set(identity, { configured, cluster: typeof cluster === 'string' ? cluster : undefined, workspace })
     }
     const needsCluster = names.cluster !== undefined && (cluster === undefined
-      || (!preserveReference && agent !== undefined && toolbar.cluster === undefined && cluster !== prior?.cluster))
+      || (!preserveReference && agent !== undefined && configured.cluster === undefined && cluster !== prior?.cluster))
     if (needsCluster) {
       cluster = await askOnce(session, 'cluster', async () => {
         const choices = await listOptions(session, agent)
@@ -171,13 +172,13 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
           ...(typeof cluster === 'string' ? { preferred: cluster } : {}),
         })
       })
-      if (prior?.workspace === undefined && toolbar.workspace === undefined) remember()
+      if (prior?.workspace === undefined && configured.workspace === undefined) remember()
     }
     if (names.cluster !== undefined) params.set(names.cluster, cluster)
 
-    const toolbarWorkspace = toolbar.cluster === cluster ? toolbar.workspace : undefined
+    const configuredWorkspace = configured.cluster === cluster ? configured.workspace : undefined
     const priorWorkspace = prior?.cluster === cluster ? prior?.workspace : undefined
-    const defaultWorkspace = toolbarWorkspace ?? priorWorkspace
+    const defaultWorkspace = configuredWorkspace ?? priorWorkspace
     const submittedWorkspace = names.workspace === undefined ? undefined : params.get(names.workspace)
     // A workspace hint only applies to the cluster it came with.
     const workspaceHint = submittedCluster === undefined || submittedCluster === cluster ? submittedWorkspace : undefined
@@ -185,7 +186,7 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
     if (workspace !== undefined && !isBusinessTenant(workspace)) throw new Error('该操作超出当前租户的 Rune 业务权限范围')
     if (names.workspace !== undefined) {
       const needsWorkspace = workspace === undefined
-        || (!preserveReference && agent !== undefined && toolbarWorkspace === undefined && workspace !== priorWorkspace)
+        || (!preserveReference && agent !== undefined && configuredWorkspace === undefined && workspace !== priorWorkspace)
       if (needsWorkspace) {
         workspace = await askOnce(session, `workspace:${String(cluster)}`, async () => {
           const choices = await listOptions(session, agent, typeof cluster === 'string' ? cluster : undefined)

@@ -1587,6 +1587,26 @@ async function main(): Promise<void> {
     return openingRuneSignIn
   })
   let signingOut: Promise<void> | undefined
+  let switchingTenant = false
+  ipcMain.handle(DESKTOP_IPC.iamSelectTenant, async (event, tenantId: unknown) => {
+    assertProductSender(event)
+    const welcome = welcomeBackend
+    if (welcome === undefined || isQuitting() || recovery.active || isMandatory() || signingOut !== undefined || switchingTenant
+      || typeof tenantId !== 'string' || tenantId.trim() === '') {
+      throw new Error('Rune tenant selection is unavailable')
+    }
+    const previous = iamIdentity
+    switchingTenant = true
+    try {
+      const selected = await welcome.iamSelectTenant(tenantId)
+      if (welcomeBackend !== welcome || iamIdentity !== previous || isQuitting() || signingOut !== undefined) {
+        throw new Error('The Rune account changed')
+      }
+      publishIamIdentity(selected)
+    } finally {
+      switchingTenant = false
+    }
+  })
   ipcMain.handle(DESKTOP_IPC.iamSignOut, (event) => {
     assertProductSender(event)
     if (welcomeBackend === undefined || isQuitting() || recovery.active || !enteredWorkspace) {

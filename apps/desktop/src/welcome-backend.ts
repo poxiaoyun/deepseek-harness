@@ -30,6 +30,8 @@ export interface DesktopWelcomeBackend {
   iamBrowserOrigin(): Promise<string>
   /** Complete the native callback and return the display-only identity. */
   iamBrowserLogin(token: string, tenant: string | undefined, signal: AbortSignal): Promise<WelcomeIdentity>
+  /** Select a tenant and return the updated display-only identity. */
+  iamSelectTenant(tenantId: string): Promise<WelcomeIdentity>
   /** Clear the Host-owned IAM session before the main process leaves the workspace. */
   iamLogout(): Promise<void>
   /** @returns The saved UI language without account or provider requests. */
@@ -47,7 +49,11 @@ function record(value: unknown): value is Record<string, unknown> {
 
 function tenantOf(item: unknown): WelcomeTenant | undefined {
   if (record(item) && typeof item.id === 'string' && typeof item.name === 'string' && typeof item.enabled === 'boolean') {
-    return { id: item.id, name: item.name, enabled: item.enabled }
+    return {
+      id: item.id,
+      name: typeof item.displayName === 'string' && item.displayName !== '' ? item.displayName : item.name,
+      enabled: item.enabled,
+    }
   }
   return undefined
 }
@@ -188,6 +194,12 @@ export function connectDesktopWelcome(
       const result = await iamRpc('browserLogin', { token, tenant }, signal)
       const identity = result.ok === true ? identityOf(result.value) : undefined
       if (identity === undefined) throw new Error('Rune authorization failed')
+      return identity
+    },
+    async iamSelectTenant(tenantId) {
+      const result = await iamRpc('selectTenant', { tenantId })
+      const identity = result.ok === true ? identityOf(result.value) : undefined
+      if (identity?.tenant?.id !== tenantId) throw new Error('Could not select the Rune tenant')
       return identity
     },
     async iamStatus() {

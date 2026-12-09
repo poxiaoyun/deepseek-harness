@@ -40,6 +40,9 @@ const state = vi.hoisted(() => ({
   })),
   acceptBrowserSignIn: undefined as ((token: string, tenant: string | undefined, signal: AbortSignal) => Promise<void>) | undefined,
   cancelBrowserSignIn: vi.fn(),
+  iamSelectTenant: vi.fn(async (tenantId: string) => ({
+    signedIn: true as const, user: { name: 'member' }, tenant: { id: tenantId, name: 'Other tenant', enabled: true },
+  })),
   iamLogout: vi.fn(async () => {}),
   preference: 'zh',
   themePreference: 'system',
@@ -159,6 +162,7 @@ vi.mock('../src/welcome-backend.ts', () => ({
     iamStatus: state.iamStatus,
     iamBrowserOrigin: state.iamBrowserOrigin,
     iamBrowserLogin: state.iamBrowserLogin,
+    iamSelectTenant: state.iamSelectTenant,
     iamLogout: state.iamLogout,
   }),
 }))
@@ -255,6 +259,13 @@ it.each([false, true])('opens the home while signed out and updates the existing
   expect(state.iamBrowserLogin).toHaveBeenCalledExactlyOnceWith('credential', 'team', signal)
   expect(contents.send).toHaveBeenLastCalledWith(DESKTOP_IPC.iamIdentity, {
     signedIn: true, user: { name: 'member' }, tenant: { id: 'team', name: 'Team', enabled: true },
+  })
+  const selectTenant = state.handlers.get(DESKTOP_IPC.iamSelectTenant)!
+  await expect(selectTenant({ ...event, senderFrame: {} }, 'other')).rejects.toThrow()
+  await selectTenant(event, 'other')
+  expect(state.iamSelectTenant).toHaveBeenCalledExactlyOnceWith('other')
+  expect(contents.send).toHaveBeenLastCalledWith(DESKTOP_IPC.iamIdentity, {
+    signedIn: true, user: { name: 'member' }, tenant: { id: 'other', name: 'Other tenant', enabled: true },
   })
   expect(state.showWorkspace).toHaveBeenCalledTimes(2)
   activate()

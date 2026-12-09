@@ -26,6 +26,7 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@deepseek-ai/dsh-atomic-write": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
     "@xiaoshiai/dsh-gateway": "workspace:*"
   },

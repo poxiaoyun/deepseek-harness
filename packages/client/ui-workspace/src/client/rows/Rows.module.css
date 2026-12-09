@@ -224,6 +224,20 @@
   margin-inline-end: -1px;
 }
 
+.approvalBadge {
+  display: inline-flex;
+  flex: none;
+}
+
+.approvalBadge > [data-tone='success'] {
+  background: var(--dsw-alias-state-success-tertiary);
+  color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 55%, var(--dsw-alias-label-primary));
+}
+
+.searchResultHeading .approvalBadge {
+  margin-inline-start: auto;
+}
+
 .pinIndicator {
   display: inline-flex;
   flex: none;
@@ -261,6 +275,11 @@
 /* Keep 14px between the Session title and the first glyph, including its slot inset. */
 .sessionRow .rowActions {
   margin-left: 1px;
+}
+
+.approvalBadge + .rowResting:not(:empty),
+.approvalBadge ~ .rowActions {
+  margin-inline-start: 6px;
 }
 
 @media (hover: hover) {

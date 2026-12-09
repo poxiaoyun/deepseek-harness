@@ -159,6 +159,46 @@ describe('ModelSelect label slot', () => {
   })
 })
 
+it('opens the AIRouter list directly and previews the highlighted route before selecting it', async () => {
+  const directory = createSnapshotStore(state({
+    current: { provider: 'xiaoshi-airouter', model: 'route:primary' },
+    groups: [{
+      id: 'xiaoshi-airouter', name: 'AIRouter',
+      models: [
+        {
+          id: 'route:primary', name: 'Primary model', description: 'Model with images',
+          inputModalities: ['text', 'image'],
+          badge: { text: '公开', tone: 'success' },
+          details: {
+            channel: 'Public route', recommended: true, contextWindow: 131072,
+            price: { currency: 'CNY', input: '0.65', output: '1.8' },
+          },
+        },
+        { id: 'route:backup', name: 'Backup model' },
+      ],
+    }],
+  }))
+  const select = vi.fn(async () => ({ ok: true, value: undefined }) as const)
+  render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available directory={directory}
+    load={vi.fn()} resolveText={resolveText} select={select} t={t} />)
+
+  fireEvent.click(screen.getByRole('button', { name: '选择模型，当前 Primary model' }))
+  const primary = screen.getByRole('menuitemradio', { name: /Primary model/ })
+  const details = within(screen.getByRole('region', { name: '模型详情' }))
+  expect(primary.getAttribute('aria-checked')).toBe('true')
+  expect(within(primary).getByText('CNY 0.65 / 百万 Token')).toBeDefined()
+  expect(details.getByText('Model with images')).toBeDefined()
+  expect(details.getByText('文本和图片')).toBeDefined()
+  expect(details.getByText('CNY 1.8 / 百万 Token')).toBeDefined()
+
+  fireEvent.keyDown(primary, { key: 'ArrowDown' })
+  expect(details.getByText('Backup model')).toBeDefined()
+  expect(details.queryByText('Model with images')).toBeNull()
+  expect(select).not.toHaveBeenCalled()
+  await act(async () => { fireEvent.click(screen.getByRole('menuitemradio', { name: 'Backup model' })) })
+  expect(select).toHaveBeenCalledWith({ provider: 'xiaoshi-airouter', model: 'route:backup' })
+})
+
 describe('ModelSelect catalog badges', () => {
   const BADGE = { text: { en: 'New', zh: '新' }, tone: 'info' } as const
   const badged = () => state({

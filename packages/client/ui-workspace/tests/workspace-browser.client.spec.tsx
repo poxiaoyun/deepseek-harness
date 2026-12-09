@@ -887,8 +887,11 @@ describe('WorkspaceBrowser', () => {
       pendingInteraction: { key: 'question:1', kind: 'plan-review', sessionId: sid('session-7') } as SessionPendingInteraction,
     }) })
     expectVisible(7)
+    const pendingRow = screen.getByText('session-7').closest('[role="treeitem"]') as HTMLElement
+    expect(within(pendingRow).getByText('待审批')).toBeTruthy()
     rerender(b, { useSessionStatus: status('session-8', { completionUnread: true, completionFailed: false }) })
     expectVisible(8)
+    expect(screen.queryByText('待审批')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '展开其余 4 个会话' }))
     expectVisible(12)
     fireEvent.click(screen.getByRole('button', { name: '收起' }))

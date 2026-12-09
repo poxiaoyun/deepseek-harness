@@ -1,12 +1,12 @@
-/** The IAM settings page: sign in, sign out, and edit the display name. */
-import { useCallback, useEffect, useState } from 'react'
+/** IAM account settings and the active tenant for platform operations. */
+import { useCallback, useEffect, useId, useState } from 'react'
 import type { CSSProperties, FormEvent, JSX } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import { Detail, SettingsPage, Skeleton, action } from './primitives.tsx'
-import { buttonStyle, inputStyle, statLabelStyle } from './styles.ts'
+import { SettingsPage, Skeleton, action } from './primitives.tsx'
+import { buttonStyle, inputStyle } from './styles.ts'
 import { desktopBridge } from './desktop.ts'
-import { IAM_CHANNEL, type ChannelConnection, type IamStatus } from './wire.ts'
+import { IAM_CHANNEL, useChannel, type ChannelConnection, type IamStatus, type TenantPage } from './wire.ts'
 
 /** Business face the settings shell injects into {@link IamSection}. */
 export interface IamSectionInjected {
@@ -30,6 +30,8 @@ interface IamView {
   readonly avatar?: string
   /** Millisecond timestamp the session expires at. */
   readonly expiresAt?: number
+  /** Tenant the Host currently uses for model and platform requests. */
+  readonly tenant?: IamStatus['tenant']
 }
 
 /** The state a signed-out page starts from and falls back to. */
@@ -40,8 +42,8 @@ const PENDING: IamView = { loading: true, signedIn: false }
 
 /** Avatar box geometry, shared by the image and its initial fallback. */
 const avatarStyle: CSSProperties = {
-  width: 44,
-  height: 44,
+  width: 40,
+  height: 40,
   flex: 'none',
   borderRadius: '50%',
   objectFit: 'cover',
@@ -66,6 +68,7 @@ function readStatus(value: IamStatus): IamView {
     ...(value.user === undefined ? {} : { user: value.user }),
     ...(value.avatar === undefined ? {} : { avatar: value.avatar }),
     ...(value.expiresAt === undefined ? {} : { expiresAt: value.expiresAt }),
+    ...(value.tenant === undefined ? {} : { tenant: value.tenant }),
   }
 }
 
@@ -90,8 +93,8 @@ export function IamAvatar({ avatar, name }: IamAvatarProps): JSX.Element {
     return <img
       src={avatar}
       alt=""
-      width={44}
-      height={44}
+      width={40}
+      height={40}
       style={avatarStyle}
       onError={() => { setFailed(true) }}
     />
@@ -105,10 +108,22 @@ export function IamAvatar({ avatar, name }: IamAvatarProps): JSX.Element {
  * @returns the page element.
  */
 export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
+  const profileHeading = useId()
+  const tenantHeading = useId()
   const [state, setState] = useState<IamView>(PENDING)
   const [displayName, setDisplayName] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [tenantRevision, reloadTenants] = useState(0)
+  const tenantList = useChannel<TenantPage>(
+    connection, IAM_CHANNEL, state.signedIn ? 'tenants' : null, '', tenantRevision, t('tenantLoadFailed'),
+  )
+  const tenants = (tenantList.data?.tenants ?? []).filter(tenant => tenant.enabled === true)
+    .map(tenant => ({ id: tenant.id, name: tenant.displayName ?? tenant.name ?? tenant.id }))
+  const currentTenant = state.tenant
+  const tenantOptions = currentTenant === undefined || tenants.some(tenant => tenant.id === currentTenant.id)
+    ? tenants
+    : [{ id: currentTenant.id, name: currentTenant.displayName ?? currentTenant.name ?? currentTenant.id }, ...tenants]
 
   const call = useCallback(
     (endpoint: string, payload: unknown, signal?: AbortSignal) =>
@@ -185,42 +200,58 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
     }
   }
 
-  const expires = state.expiresAt === undefined
-    ? null
-    : new Date(state.expiresAt).toLocaleString('zh-CN', { hour12: false })
+  const selectTenant = async (tenantId: string): Promise<void> => {
+    if (busy || tenantId === '' || tenantId === state.tenant?.id) return
+    setBusy(true)
+    setError(null)
+    try {
+      const select = desktopBridge()?.xiaoshiSelectTenant
+      if (select !== undefined) {
+        await select(tenantId)
+      } else {
+        const result = await call('selectTenant', { tenantId })
+        if (!result.ok) throw new Error('Could not select a Rune tenant')
+        setState(readStatus(result.value as IamStatus))
+      }
+    } catch {
+      setError(t('tenantSwitchFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const expires = state.expiresAt === undefined ? null : new Date(state.expiresAt)
 
   if (state.loading) {
-    return <SettingsPage title={t('title')} subtitle={t('hint')}>
+    return <SettingsPage title={t('title')}>
       <Skeleton label={t('loading')} />
     </SettingsPage>
   }
 
   if (state.signedIn) {
     const user = state.user ?? {}
-    return <SettingsPage
-      title={t('title')}
-      subtitle={t('hint')}
-      controls={action(busy ? t('loading') : t('signOut'), () => { void signOut() }, { disabled: busy })}
-    >
-      <div className="xs-box xs-panel">
-        <div className="xs-inline" style={{ gap: 12 }}>
-          <IamAvatar avatar={state.avatar} name={user.displayName ?? user.name} />
-          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span className="xs-cell-title">{user.displayName ?? user.name ?? ''}</span>
-            <span className="xs-subtext">{user.email ?? t('statusSignedIn')}</span>
-          </div>
-        </div>
-        {expires === null ? null : <Detail label={t('expires')}>{expires}</Detail>}
-        {displayName === null
-          ? <div className="xs-inline">
-            {action(t('editProfile'), () => {
+    const name = user.displayName || user.name
+    const account = user.email || (user.name !== name ? user.name : undefined)
+    return <SettingsPage title={t('title')}>
+      <div className="xs-iam">
+        <section className="xs-box xs-iam-card" aria-labelledby={profileHeading}>
+          <h3 id={profileHeading} className="xs-iam-title">{t('profile')}</h3>
+          <div className="xs-iam-row">
+            <div className="xs-iam-identity">
+              <IamAvatar avatar={state.avatar} name={name} />
+              <div>
+                <div className="xs-iam-name">{name ?? t('statusSignedIn')}</div>
+                {account === undefined ? null : <div className="xs-subtext">{account}</div>}
+              </div>
+            </div>
+            {displayName === null ? action(t('editProfile'), () => {
               setError(null)
-              setDisplayName(user.displayName || user.name || '')
-            }, { disabled: busy })}
+              setDisplayName(name ?? '')
+            }, { disabled: busy }) : null}
           </div>
-          : <form onSubmit={(event) => { void saveProfile(event) }} className="xs-content">
-            <label className="xs-content" style={{ gap: 4 }}>
-              <span style={statLabelStyle}>{t('displayName')}</span>
+          {displayName === null ? null : <form onSubmit={(event) => { void saveProfile(event) }} className="xs-iam-field">
+            <label className="xs-iam-field">
+              <span className="xs-subtext">{t('displayName')}</span>
               <input
                 style={inputStyle}
                 value={displayName}
@@ -238,15 +269,53 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
               {action(t('cancelEdit'), () => { setDisplayName(null); setError(null) }, { disabled: busy })}
             </div>
           </form>}
-        {error === null ? null : <p role="alert" className="xs-failure" style={{ margin: 0, fontSize: 12.5 }}>{error}</p>}
+          <div className="xs-iam-row xs-iam-session">
+            {expires === null ? null : <dl className="xs-iam-meta">
+              <dt>{t('expires')}</dt>
+              <dd><time dateTime={expires.toISOString()}>{expires.toLocaleString('zh-CN', { hour12: false })}</time></dd>
+            </dl>}
+            {action(t('signOut'), () => { void signOut() }, { disabled: busy })}
+          </div>
+        </section>
+
+        <section className="xs-box xs-iam-card" aria-labelledby={tenantHeading}>
+          <label className="xs-iam-field">
+            <span id={tenantHeading} className="xs-iam-title">{t('tenant')}</span>
+            <select
+              style={inputStyle}
+              value={currentTenant?.id ?? ''}
+              disabled={busy || tenantList.loading || tenants.length === 0}
+              onChange={(event) => { void selectTenant(event.target.value) }}
+            >
+              <option value="" disabled={true}>
+                {tenantList.loading ? t('loading') : tenants.length === 0 ? t('noTenants') : t('selectTenant')}
+              </option>
+              {tenantOptions.map(tenant => <option key={tenant.id} value={tenant.id}>{tenant.name}</option>)}
+            </select>
+          </label>
+          {currentTenant === undefined ? null : <dl className="xs-iam-meta">
+            <dt>{t('tenantId')}</dt>
+            <dd><code>{currentTenant.id}</code></dd>
+          </dl>}
+          {tenantList.error === null ? null : <div className="xs-inline">
+            <span role="alert" className="xs-iam-error xs-failure">{t('tenantLoadFailed')}</span>
+            {action(t('retry'), () => { reloadTenants(value => value + 1) }, { disabled: busy })}
+          </div>}
+        </section>
+        {error === null ? null : <p role="alert" className="xs-iam-error xs-failure">{error}</p>}
       </div>
     </SettingsPage>
   }
 
-  return <SettingsPage title={t('title')} subtitle={t('hint')}>
-    <div className="xs-box xs-panel">
-      {action(t('signIn'), () => { void signIn() }, { disabled: busy, primary: true })}
-      {error === null ? null : <p role="alert" className="xs-failure">{error}</p>}
+  return <SettingsPage title={t('title')}>
+    <div className="xs-iam">
+      <div className="xs-box xs-iam-card">
+        <div className="xs-iam-row">
+          <p className="xs-iam-signin">{t('hint')}</p>
+          {action(t('signIn'), () => { void signIn() }, { disabled: busy, primary: true })}
+        </div>
+        {error === null ? null : <p role="alert" className="xs-iam-error xs-failure">{error}</p>}
+      </div>
     </div>
   </SettingsPage>
 }

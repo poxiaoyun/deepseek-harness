@@ -392,3 +392,130 @@
   height: 12px;
   color: var(--dsw-alias-label-tertiary);
 }
+
+.airouterMenu {
+  width: min(760px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: min(520px, calc(100dvh - 96px));
+  padding: 8px;
+}
+
+.catalogLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+  gap: 8px;
+  min-height: 0;
+}
+
+.catalogList {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.airouterMenu .modelOption {
+  gap: 8px;
+  min-height: 40px;
+}
+
+.catalogIcon {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.rowPrice {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.modelDetails {
+  box-sizing: border-box;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-radius: var(--dsw-radius-md);
+}
+
+.detailsTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px 9px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.detailDescription {
+  margin: 8px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.detailFields {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  font-size: 12px;
+}
+
+.detailFields > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.detailFields dt {
+  flex: 0 0 auto;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.detailFields dd {
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.catalogFooter:not(:empty) {
+  flex: none;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  padding-top: 4px;
+  margin-top: 4px;
+}
+
+@media (max-width: 650px) {
+  .catalogLayout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .modelDetails {
+    grid-row: 2;
+    max-height: min(180px, 34dvh);
+  }
+}
+
+.triggerModel {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+
+.triggerModel > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

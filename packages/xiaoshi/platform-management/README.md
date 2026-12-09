@@ -23,7 +23,9 @@ Mount the row beside `tools`, `xiaoshiAuth`, and `userQuestions`. The runtime en
 
 `allowWrites` is the single gate over every write. With it off the tools still read and still track dataset, application, and batch status.
 
-The application workflow reuses the toolbar or the last scope confirmed during the current login. It searches the Apps catalog and reads the selected Chart version's `values.schema.json` from its owning tenant. The conversation card asks for the instance name and key Chart settings. It generates the resource ID from the name, transliterates Chinese into pinyin, and uses a stable fallback if the name has no usable letters. Optional settings use Chart defaults. Apps receives the selected version reference and the completed values only after the user confirms.
+The Account page groups profile editing and session details separately from the current tenant, whose ID appears below the tenant selector.
+
+The application workflow uses the tenant from Account settings and reuses the cluster and workspace from Platform Connection or the last confirmed operation. It searches the Apps catalog and reads the selected Chart version's `values.schema.json` from its owning tenant. The conversation card asks for the instance name and key Chart settings. It generates the resource ID from the name, transliterates Chinese into pinyin, and uses a stable fallback if the name has no usable letters. Optional settings use Chart defaults. Apps receives the selected version reference and the completed values only after the user confirms.
 
 ## Model Experience
 

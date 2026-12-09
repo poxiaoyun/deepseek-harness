@@ -10,6 +10,8 @@ export interface DesktopIdentity {
 export interface DesktopIdentityBridge {
   /** Start the external browser sign-in. */
   xiaoshiSignIn?: () => Promise<void>
+  /** Select a verified tenant and publish the refreshed Desktop identity. */
+  xiaoshiSelectTenant?: (tenantId: string) => Promise<void>
   /** Open desktop startup settings. */
   openStartupSettings?: () => Promise<void>
   /** Read the current identity snapshot. */

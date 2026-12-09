@@ -428,6 +428,7 @@ export async function fetchDesktopTenants(
     result.push({
       id: entry.id,
       name: typeof entry.name === 'string' && entry.name !== '' ? entry.name : entry.id,
+      ...(typeof entry.displayName === 'string' && entry.displayName.trim() !== '' ? { displayName: entry.displayName } : {}),
       enabled: entry.enabled === true,
     })
   }

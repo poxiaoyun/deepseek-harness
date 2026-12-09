@@ -1,4 +1,7 @@
-/** Exercise the Desktop Settings RPC and a confirmed deployment with a fixture APIServer. */
+/** Exercise Desktop Settings, model inference, and a confirmed deployment with a fixture APIServer. */
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
@@ -19,17 +22,28 @@ import * as IAM from '@xiaoshiai/dsh-iam-auth'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import * as Platform from '../src/index.ts'
 
-it('serves the tenant model catalog and submits Chart values only after confirmation', async () => {
+it('shows the key used for inference and submits Chart values only after confirmation', async () => {
   const ctx = new Context()
+  const profileDir = await mkdtemp(join(tmpdir(), 'rune-tenant-profile-'))
+  ctx.provide('profileContext', {
+    name: 'desktop', dir: profileDir, home: profileDir, cwd: profileDir,
+    patchPath: join(profileDir, 'cordis.patch.yml'), installAnchor: join(profileDir, 'package.json'),
+    startedBundles: [], overlayPaths: [], telemetryDisabledEnv: undefined,
+  })
   onTestFinished(async () => {
     await ctx.fiber.dispose()
+    await rm(profileDir, { recursive: true, force: true })
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
   })
   vi.stubEnv('XIAOSHI_APISERVER_URL', undefined)
   const fetchHttp = globalThis.fetch
   const writes: unknown[] = []
+  const inferenceKeys: (string | null)[] = []
+  let primaryEnabled = true
+  let backupEnabled = true
   const instancePath = '/api/apps/tenants/{tenant}/clusters/{cluster}/workspaces/{workspace}/instances'
+  const clusterPath = '/api/cloud/tenants/{tenant}/clustermetadatas'
   const flavorPath = '/api/cloud/tenants/{tenant}/clusters/{cluster}/workspaces/{workspace}/flavors'
   const schema = Buffer.from(JSON.stringify({
     type: 'object',
@@ -52,17 +66,56 @@ it('serves the tenant model catalog and submits Chart values only after confirma
     ])
     if (url.pathname === '/api/iam/avatars/user/member') return new Response(null, { status: 404 })
     if (url.pathname === '/api/cloud/tenants/team/clustermetadatas') return reply({ items: [{ id: 'develop' }] })
+    if (url.pathname === '/api/cloud/tenants/member/clustermetadatas') return reply({ items: [{ id: 'personal-cluster' }] })
     if (url.pathname === '/api/cloud/tenants/team/clusters/develop/workspaces') return reply({ items: [{ id: 'lab' }] })
     if (url.pathname === '/api/airouter/v2/tenants/team/me/models') return reply({ models: [
-      { id: 'fixture-model', metadata: { visibility: 'internal', channel: 'fixture-channel', routingPreferred: true } },
-      { id: 'public-model', metadata: { visibility: 'public' } },
+      { id: 'fixture-model', metadata: {
+        visibility: 'internal', channel: 'fixture-channel', routingPreferred: true,
+        description: 'Fixture model description', vendor: 'fixture-vendor', contextTokens: 131072, maxOutputTokens: 4096, vision: true,
+        thinking: { supported: true, defaultEffort: 'high' },
+        effectivePrice: { pricingSource: 'rate_plan', currency: 'CNY', inputPrice: '0.650000', completionPrice: '1.8', cacheReadPrice: '0.00' },
+      } },
+      { id: 'public-model', metadata: {
+        visibility: 'public', effectivePrice: { pricingSource: 'price-missing', currency: 'CNY', inputPrice: '0' },
+      } },
       { id: 'private-model', metadata: { visibility: 'private' } },
     ] })
+    const keysPath = '/api/airouter/v2/tenants/team/me/tokens'
+    if (url.pathname.startsWith(keysPath)) {
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer fixture')
+      if (url.pathname === keysPath) return reply({ tokens: [
+        { id: 'expired', enabled: true, expiresAt: 1 },
+        { id: 'masked', enabled: true },
+        { id: 7, name: 'Primary', enabled: primaryEnabled, apiKey: 'test-provider-primary' },
+        { id: 'backup', name: 'Backup', enabled: backupEnabled, apiKey: 'test-provider-backup' },
+      ], totalPages: 1 })
+      if (url.pathname === keysPath + '/masked/secret') return reply({ apiKey: '****' })
+      if (url.pathname === keysPath + '/7/secret') return reply({ apiKey: 'test-provider-primary' })
+      if (url.pathname === keysPath + '/backup/secret') return reply({ apiKey: 'test-provider-backup' })
+      if (url.pathname === keysPath + '/7/disable' && init?.method === 'PATCH') {
+        primaryEnabled = false
+        return reply(null)
+      }
+      if (url.pathname === keysPath + '/backup/disable' && init?.method === 'PATCH') {
+        backupEnabled = false
+        return reply(null)
+      }
+    }
+    if (url.pathname === '/api/airouter-data/v1/chat/completions') {
+      const headers = new Headers(input instanceof Request ? input.headers : init?.headers)
+      inferenceKeys.push(headers.get('authorization'))
+      return new Response([
+        'data: {"choices":[{"delta":{"role":"assistant","content":"hello"},"index":0,"finish_reason":null}]}',
+        'data: {"choices":[{"delta":{},"index":0,"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1}}',
+        'data: [DONE]',
+      ].join('\n\n') + '\n\n', { headers: { 'content-type': 'text/event-stream' } })
+    }
     if (url.pathname === '/openapi/openapi.json') return reply({ openapi: '3.1.0', paths: {
       [instancePath]: { post: { requestBody: { required: true, content: {
         'application/json': { schema: { type: 'object', required: ['id', 'application', 'values'] } },
       } } } },
       [instancePath + '/{instance}']: { get: {} },
+      [clusterPath]: { get: {} },
       [flavorPath]: { get: {
         parameters: ['page', 'size'].map(name => ({ in: 'query', name, schema: { type: 'string' } })),
       } },
@@ -119,22 +172,70 @@ it('serves the tenant model catalog and submits Chart values only after confirma
     return response.json()
   }
 
+  await expect(ctx.llm.prepareCall({ provider: 'xiaoshi-airouter', model: 'fixture-model' })).rejects.toMatchObject({
+    code: 'XIAOSHI_SIGN_IN_REQUIRED',
+  })
+
   expect(await rpc('/xiaoshi-iam', 'browserLoginOrigin')).toMatchObject({
     result: { ok: true, value: 'https://rune.fixture.test' },
   })
   expect(await rpc('/xiaoshi-iam', 'browserLogin', { token: 'fixture', tenant: 'disabled' })).toMatchObject({
     result: { ok: true, value: { signedIn: true, tenant: { id: 'member' } } },
   })
-  expect(await rpc('/xiaoshi-iam', 'browserLogin', { token: 'fixture', tenant: 'team' })).toMatchObject({
+  expect(await rpc('/xiaoshi-iam', 'selectTenant', { tenantId: 'disabled' })).toMatchObject({
+    result: { ok: false, error: { code: 'xiaoshi-iam/tenant-unavailable' } },
+  })
+  expect(await rpc('/xiaoshi-iam', 'selectTenant', { tenantId: 'team' })).toMatchObject({
+    result: { ok: true, value: { signedIn: true, tenant: { id: 'team' } } },
+  })
+  const preferences = join(profileDir, 'rune-tenants')
+  const files = await readdir(preferences)
+  expect(files).toHaveLength(1)
+  expect(await readFile(join(preferences, files[0]!), 'utf8')).toBe('team\n')
+  expect(await rpc('/xiaoshi-iam', 'logout')).toMatchObject({ result: { ok: true, value: { signedIn: false } } })
+  expect(await rpc('/xiaoshi-iam', 'browserLogin', { token: 'fixture', tenant: 'member' })).toMatchObject({
     result: { ok: true, value: { signedIn: true, tenant: { id: 'team' } } },
   })
   const picker = await ctx.llm.listModels('xiaoshi-airouter')
   expect(picker.map(model => model.name)).toEqual(['fixture-model', 'public-model', 'private-model'])
+  expect(picker[0]).toMatchObject({
+    description: 'Fixture model description', inputModalities: ['text', 'image'],
+    details: {
+      vendor: 'fixture-vendor', channel: 'fixture-channel', recommended: true, contextWindow: 131072, maxOutputTokens: 4096,
+      thinking: { supported: true, defaultEffort: 'high' }, price: { currency: 'CNY', input: '0.65', output: '1.8', cacheRead: '0' },
+    },
+  })
+  expect(picker[1]?.details).not.toHaveProperty('price')
   expect(await rpc('/xiaoshi-airouter', 'models')).toMatchObject({ result: { ok: true, value: [
     { id: picker[0]?.id, wireId: 'fixture-model', preferred: true, channel: 'fixture-channel', badge: { tone: 'info' } },
     { id: picker[1]?.id, wireId: 'public-model', badge: { tone: 'success' } },
     { id: picker[2]?.id, wireId: 'private-model', badge: { tone: 'neutral' } },
   ] } })
+
+  const listKeys = () => rpc('/xiaoshi-airouter', 'keys.list', { tenantId: 'team' })
+  const infer = async () => {
+    let finishReason: string | undefined
+    for await (const chunk of ctx.llm.stream({ provider: 'xiaoshi-airouter', model: picker[0]!.id, messages: [] })) {
+      if (chunk.type === 'finish') finishReason = chunk.reason.kind
+    }
+    expect(finishReason).toBe('stop')
+  }
+  const firstKeys = await listKeys()
+  expect(firstKeys).toMatchObject({ result: { ok: true, value: { currentKey: { id: '7', name: 'Primary' } } } })
+  expect(JSON.stringify(firstKeys)).not.toContain('test-provider-')
+  await infer()
+  expect(inferenceKeys).toEqual(['Bearer test-provider-primary'])
+  for (const method of ['keys.create', 'keys.delete']) {
+    expect(await rpc('/xiaoshi-airouter', method, { tenantId: 'team', id: 7 })).toMatchObject({
+      result: { ok: false, error: { message: 'Unknown AIRouter account operation.' } },
+    })
+  }
+  expect(await rpc('/xiaoshi-airouter', 'keys.disable', { tenantId: 'team', id: 7 })).toMatchObject({ result: { ok: true } })
+  expect(await listKeys()).toMatchObject({ result: { ok: true, value: { currentKey: { id: 'backup', name: 'Backup' } } } })
+  await infer()
+  expect(inferenceKeys).toEqual(['Bearer test-provider-primary', 'Bearer test-provider-backup'])
+  expect(await rpc('/xiaoshi-airouter', 'keys.disable', { tenantId: 'team', id: 'backup' })).toMatchObject({ result: { ok: true } })
+  expect(await listKeys()).toMatchObject({ result: { ok: true, value: { currentKey: null } } })
 
   const id = brandString<SessionId>('fixture-deploy')
   const agent = { ctx, id, session: Session.create(id, undefined, {
@@ -187,5 +288,21 @@ it('serves the tenant model catalog and submits Chart values only after confirma
   })
   expect(await workflow('missing', { action: 'status', reference: { ...reference, instanceId: 'missing' } }))
     .toMatchObject({ status: { phase: 'not_found' } })
+  expect(prompts).toEqual([])
+
+  const readClusters = async (id: string) => {
+    const batch = await ctx.tools.execute({ calls: [{
+      type: 'tool-call', id: brandString<ToolCallId>(id), name: 'xiaoshi_call',
+      arguments: JSON.stringify({ method: 'GET', path: clusterPath }),
+    }], signal: new AbortController().signal, agent })
+    const result = batch.results[0]?.result
+    expect(result?.isError, JSON.stringify(result?.content)).toBe(false)
+    return result?.value
+  }
+  expect(await readClusters('team-clusters')).toMatchObject({ data: { items: [{ id: 'develop' }] } })
+  expect(await rpc('/xiaoshi-iam', 'selectTenant', { tenantId: 'member' })).toMatchObject({
+    result: { ok: true, value: { tenant: { id: 'member' } } },
+  })
+  expect(await readClusters('personal-clusters')).toMatchObject({ data: { items: [{ id: 'personal-cluster' }] } })
   expect(prompts).toEqual([])
 })

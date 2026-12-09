@@ -16,7 +16,7 @@ import {
   HoverCard, IconArchiveOutlineRegular, MarqueeText,
   IconFolderCloseRegular, IconFolderOpenRegular,
   IconNewChatOutlineRegular, IconPinFillRegular,
-  IconTriangleRightFillRegular, IconUnarchiveOutlineRegular, relativeTime, StateDot, Tooltip, useHoverMarquee, useRowDragPreview,
+  IconTriangleRightFillRegular, IconUnarchiveOutlineRegular, relativeTime, StateDot, Tag, Tooltip, useHoverMarquee, useRowDragPreview,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -293,8 +293,10 @@ function assertNever(value: never): never {
 interface SessionStatus {
   state: StateDotState
   label: string
-  /** Compact text that replaces the Session row's update time. */
+  /** Compact text for an unanswered question. */
   trailingLabel?: string
+  /** Visible badge for a request that requires an approval decision. */
+  approvalLabel?: string
 }
 
 /**
@@ -319,17 +321,11 @@ function sessionStatuses(
   let pending: SessionStatus | undefined
   switch (node.pendingInteraction) {
     case 'approval':
-      pending = {
-        state: 'warning',
-        label: t('status.waitingApproval'),
-        trailingLabel: t('status.compact.approval'),
-      }
-      break
     case 'plan-review':
       pending = {
         state: 'warning',
-        label: t('status.planReview'),
-        trailingLabel: t('status.compact.planReview'),
+        label: t(node.pendingInteraction === 'approval' ? 'status.waitingApproval' : 'status.planReview'),
+        approvalLabel: t('status.compact.approval'),
       }
       break
     case 'question':
@@ -367,6 +363,11 @@ function SessionStatusDots({ statuses }: { statuses: readonly [SessionStatus, ..
       ))}
     </>
   )
+}
+
+/** The status dot provides the accessible label for this badge. */
+function ApprovalBadge({ label }: { label: string }) {
+  return <span className={css.approvalBadge} aria-hidden="true"><Tag tone="success">{label}</Tag></span>
 }
 
 /** Non-interactive pinned-row marker; the enclosing row remains the only action. */
@@ -464,6 +465,7 @@ export function SearchResultItem({
           )}
         </span>
         <span className={css.searchResultTitle}>{result.title || t('session.untitled')}</span>
+        {!result.archived && primaryStatus.approvalLabel !== undefined && <ApprovalBadge label={primaryStatus.approvalLabel} />}
         {result.archived && canUnarchive && (
           <span className={css.rowActions}>
             <Tooltip label={t('actions.unarchive')} side="bottom" align="end" delayMs={500} portal>
@@ -548,6 +550,7 @@ export function SessionNodeItem({
   const selected = node.id === currentId
   const statuses = sessionStatuses(node, t)
   const primaryStatus = statuses[0]
+  const approvalLabel = row.archived ? undefined : primaryStatus.approvalLabel
   const showStatus = primaryStatus.state !== 'idle'
   // Archived rows hold their in-place grayed slot, so manual reorder cannot
   // move them. Pinned rows drag within the pinned block: the browser gates
@@ -658,14 +661,15 @@ export function SessionNodeItem({
       </MarqueeText>
       {/* Blank rows have no first prompt, so neither trailing details nor
           actions for existing content are available. */}
+      {!row.blank && approvalLabel !== undefined && <ApprovalBadge label={approvalLabel} />}
       {!row.blank && (
         <span className={css.rowResting}>
-          <span
+          {approvalLabel === undefined && <span
             className={clsx(css.time, primaryStatus.trailingLabel === undefined && css.timestamp)}
             aria-hidden={primaryStatus.trailingLabel === undefined ? undefined : true}
           >
             {primaryStatus.trailingLabel ?? timeLabel(row.updatedAt, now, t)}
-          </span>
+          </span>}
           {renderSlot('sidebar.session.row.trailing', { sessionId: node.id })}
           {row.pinned && !row.archived && <PinnedIndicator t={t} />}
         </span>

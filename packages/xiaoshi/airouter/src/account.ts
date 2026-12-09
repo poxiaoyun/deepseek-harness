@@ -16,6 +16,12 @@ export class AccountInputError extends Error {}
 /** A Desktop login whose tenant has already been selected. */
 export type TenantSession = DesktopSession & { readonly tenant: IamTenant }
 
+/** The selected key's public fields, safe to return to Settings. */
+export interface InferenceKeyIdentity {
+  readonly id: string
+  readonly name: string | undefined
+}
+
 /** Options of one tenant-scoped personal request. */
 export interface AccountRequestOptions {
   /** HTTP method; omitted for a read. */
@@ -49,30 +55,6 @@ function identifier(value: unknown): string {
 }
 
 /**
- * Validate one boolean setting.
- * @param value - caller-supplied value.
- * @returns the boolean.
- * @throws AccountInputError when the value is not a boolean.
- */
-function flag(value: unknown): boolean {
-  if (typeof value !== 'boolean') throw new AccountInputError('A boolean setting is required.')
-  return value
-}
-
-/**
- * Validate one order idempotency key.
- * @param value - caller-supplied key.
- * @returns the key.
- * @throws AccountInputError when the key is not a UUID.
- */
-function orderKey(value: unknown): string {
-  if (typeof value !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)) {
-    throw new AccountInputError('An order idempotency key is required.')
-  }
-  return value
-}
-
-/**
  * Build one bounded page query.
  * @param input - caller-supplied arguments.
  * @param sizeField - name of the upstream page-size parameter.
@@ -97,42 +79,6 @@ function publicKey(data: unknown): Record<string, unknown> {
 }
 
 /**
- * Validate the options of one new API key.
- * @param input - caller-supplied arguments.
- * @returns the upstream request body.
- * @throws AccountInputError when any option is out of range.
- */
-function keyOptions(input: Record<string, unknown>): Record<string, unknown> {
-  const name = typeof input.name === 'string' ? input.name.trim() : ''
-  if (!name || name.length > 100) throw new AccountInputError('Key names must be 1–100 characters.')
-  const options: Record<string, unknown> = { name }
-  for (const field of keyFields.filter(entry => entry.startsWith('rateLimit') || entry.startsWith('weekly'))) {
-    const value = input[field]
-    if (value === undefined) continue
-    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-      throw new AccountInputError('Invalid key limit.')
-    }
-    options[field] = value
-  }
-  if (input.expiresAt !== undefined) {
-    const expiresAt = input.expiresAt
-    if (typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now() / 1000) {
-      throw new AccountInputError('The key expiration must be in the future.')
-    }
-    options.expiresAt = expiresAt
-  }
-  if (input.allowedIPs !== undefined) {
-    const allowed = input.allowedIPs
-    if (!Array.isArray(allowed) || allowed.length > 32
-      || allowed.some(value => typeof value !== 'string' || !/^[a-f0-9.:/]{1,64}$/i.test(value))) {
-      throw new AccountInputError('Invalid IP allowlist.')
-    }
-    options.allowedIPs = allowed
-  }
-  return options
-}
-
-/**
  * Read the HTTP status of a rejected upstream value.
  * @param error - rejected value.
  * @returns the status, or undefined when the value carries none.
@@ -144,36 +90,35 @@ function statusOf(error: unknown): number | undefined {
 /**
  * Execute a fixed, tenant-scoped personal operation and omit key secrets from every response.
  * @param session - the live Desktop login the operation is pinned to.
+ * @param apiserverUrl - Rune gateway URL used to resolve Console links.
  * @param endpoint - RPC endpoint name.
  * @param input - caller-supplied arguments.
  * @param request - the tenant-scoped requester.
+ * @param currentKey - public key selection for inference, or undefined when selection could not be checked.
  * @returns the operation result, with every key secret omitted.
  * @throws AccountInputError for an unknown endpoint or an invalid argument.
  */
 export async function runAccountOperation(
   session: TenantSession,
+  apiserverUrl: string,
   endpoint: string,
   input: Record<string, unknown> | undefined,
   request: AccountRequest,
+  currentKey: () => Promise<InferenceKeyIdentity | null | undefined>,
 ): Promise<unknown> {
   const params = input ?? {}
   const tenantId = session.tenant.id
   const tenant = `${root}${encodeURIComponent(tenantId)}`
   const me = `${tenant}/me/`
   const read = (suffix: string): Promise<unknown> => request(me + suffix)
-  const subscription = (suffix: string): string => `subscriptions/${identifier(params.id)}${suffix}`
-  const key = (suffix: string): string => `tokens/${identifier(params.id)}${suffix}`
-  const write = (suffix: string, method: string, body?: unknown): Promise<unknown> => {
-    if (params.tenantId !== tenantId) throw new AccountInputError('The selected tenant changed. Reload before continuing.')
-    session.signal.throwIfAborted()
-    return request(me + suffix, { method, body })
-  }
-
   switch (endpoint) {
     case 'account.scope':
-      return { tenantId, tenantName: session.tenant.displayName || session.tenant.name || tenantId, username: session.user?.name }
+      return {
+        tenantId, tenantName: session.tenant.displayName || session.tenant.name || tenantId,
+        username: session.user.name, consoleOrigin: new URL(apiserverUrl).origin,
+      }
     case 'account.overview': {
-      const [account, current, quota] = await Promise.all([
+      const [account, subscription, quota] = await Promise.allSettled([
         read('account'),
         read('subscription').catch((error) => {
           if (statusOf(error) === 404) return null
@@ -181,7 +126,16 @@ export async function runAccountOperation(
         }),
         read('quota'),
       ])
-      return { account, subscription: current, quota }
+      session.signal.throwIfAborted()
+      if (account.status === 'rejected' && subscription.status === 'rejected' && quota.status === 'rejected') {
+        throw account.reason
+      }
+      return {
+        ...(account.status === 'fulfilled' ? { account: account.value } : {}),
+        ...(subscription.status === 'fulfilled' ? { subscription: subscription.value } : {}),
+        ...(quota.status === 'fulfilled' ? { quota: quota.value } : {}),
+        incomplete: [account, subscription, quota].some(result => result.status === 'rejected'),
+      }
     }
     case 'account.plans':
       return request(`${tenant}/plans`)
@@ -193,44 +147,20 @@ export async function runAccountOperation(
       return read(`purchases/${identifier(params.id)}`)
     case 'account.usage':
       return read(`usages?${paginate(params, 'size')}`)
-    case 'account.upgradeQuote':
-      return read(`${subscription('/upgrade')}?${new URLSearchParams({ planId: identifier(params.planId) })}`)
-    case 'account.purchase':
-      return write('subscriptions:purchase', 'POST', {
-        planId: identifier(params.planId), idempotencyKey: orderKey(params.orderKey),
-        autoRenew: flag(params.autoRenew), allowOverageCharge: flag(params.allowOverageCharge),
-      })
-    case 'account.upgrade':
-      return write(subscription('/upgrade'), 'POST', { planId: identifier(params.planId), externalId: orderKey(params.orderKey) })
-    case 'account.reset':
-      return write(subscription(':reset'), 'POST', { idempotencyKey: orderKey(params.orderKey) })
-    case 'account.resetQuota':
-      await write(subscription(':reset-quota'), 'POST', { idempotencyKey: orderKey(params.orderKey) })
-      return null
-    case 'account.cancel':
-      await write(subscription(':cancel'), 'POST')
-      return null
-    case 'account.autoRenew':
-      await write(subscription(''), 'PATCH', { autoRenew: flag(params.value) })
-      return null
-    case 'account.overage':
-      await write('account', 'PATCH', { allowOverageCharge: flag(params.value) })
-      return null
     case 'keys.list': {
-      const result = await read(`tokens?${paginate(params, 'limit')}`)
+      const [result, selected] = await Promise.all([read(`tokens?${paginate(params, 'limit')}`), currentKey()])
       const tokens = isObject(result) ? result.tokens : undefined
       if (!Array.isArray(tokens)) throw new Error('AIRouter returned an invalid API key list.')
-      return { items: tokens.map(publicKey), totalPages: isObject(result) ? result.totalPages : undefined }
+      return { items: tokens.map(publicKey), totalPages: isObject(result) ? result.totalPages : undefined, currentKey: selected }
     }
-    case 'keys.create':
-      return publicKey(await write('tokens', 'POST', keyOptions(params)))
     case 'keys.enable':
-    case 'keys.disable':
-      await write(key(endpoint === 'keys.enable' ? '/enable' : '/disable'), 'PATCH')
+    case 'keys.disable': {
+      if (params.tenantId !== tenantId) throw new AccountInputError('The selected tenant changed. Reload before continuing.')
+      session.signal.throwIfAborted()
+      const action = endpoint === 'keys.enable' ? 'enable' : 'disable'
+      await request(`${me}tokens/${identifier(params.id)}/${action}`, { method: 'PATCH' })
       return null
-    case 'keys.delete':
-      await write(key(''), 'DELETE')
-      return null
+    }
     default:
       throw new AccountInputError('Unknown AIRouter account operation.')
   }

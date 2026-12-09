@@ -1,7 +1,7 @@
 /** Presentational building blocks shared by every XiaoShi settings page. */
 import type { JSX, ReactNode } from 'react'
-import { buttonStyle, cardStyle, inputStyle, sectionTitleStyle, statLabelStyle } from './styles.ts'
-import type { ChannelState } from './wire.ts'
+import { accountStackStyle, buttonStyle, cardStyle, inputStyle, sectionTitleStyle, statLabelStyle } from './styles.ts'
+import type { ChannelState, ScopeOption } from './wire.ts'
 
 /** One metric cell of a {@link Metrics} grid. */
 export type MetricRow = readonly [label: string, value: ReactNode, key?: string]
@@ -412,39 +412,39 @@ export function checkOption(
   </label>
 }
 
-/** Extra input attributes one labelled field forwards. */
-interface FieldAttributes {
-  readonly type?: string | undefined
-  readonly maxLength?: number | undefined
-  readonly min?: number | undefined
-  readonly step?: number | undefined
-  readonly required?: boolean | undefined
+/** Props of {@link ScopeSelect}. */
+export interface ScopeSelectProps {
+  /** Visible label of the select. */
+  readonly label: string
+  /** Selected option id, when one is selected. */
+  readonly value: string | undefined
+  /** Options the reader may pick. */
+  readonly options: readonly ScopeOption[]
+  /** Text of the explicit empty choice. */
+  readonly emptyLabel: string
+  /** Whether the select refuses interaction. */
+  readonly disabled: boolean
+  /** Called with the picked id, or an empty string to clear it. */
+  readonly onChange: (id: string) => void
 }
 
 /**
- * A labelled single-line field with the shared input chrome.
- * @param label - visible label text.
- * @param value - current text.
- * @param update - called with the next text.
- * @param disabled - whether the field refuses interaction.
- * @param attributes - extra input attributes.
- * @returns the labelled field element.
+ * One select bound to a `{ id, name }` option list, with an explicit empty
+ * choice.
+ * @param props - label, options, current value and change callback.
+ * @returns the labelled select element.
  */
-export function field(
-  label: string,
-  value: string,
-  update: (value: string) => void,
-  disabled: boolean,
-  attributes: FieldAttributes = {},
-): JSX.Element {
-  return <label style={{ display: 'grid', gap: 4 }}>
+export function ScopeSelect({ label, value, options, emptyLabel, disabled, onChange }: ScopeSelectProps): JSX.Element {
+  return <label style={accountStackStyle}>
     <span style={statLabelStyle}>{label}</span>
-    <input
+    <select
       style={inputStyle}
-      value={value}
+      value={value ?? ''}
       disabled={disabled}
-      onChange={(event) => { update(event.target.value) }}
-      {...attributes}
-    />
+      onChange={(event) => { onChange(event.target.value) }}
+    >
+      <option key="__none" value="">{emptyLabel}</option>
+      {options.map(option => <option key={option.id} value={option.id}>{option.name ?? option.id}</option>)}
+    </select>
   </label>
 }

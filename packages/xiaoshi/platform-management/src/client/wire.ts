@@ -24,15 +24,19 @@ export interface ChannelConnection {
 export class ChannelError extends Error {
   /** Upstream status the gateway attached to the failure, when it reported one. */
   readonly status: number | undefined
+  /** Stable code reported by the Host. */
+  readonly code: string | undefined
 
   /**
    * @param message - failure text shown to the reader.
    * @param status - upstream HTTP status, when known.
+   * @param code - stable Host error code, when available.
    */
-  constructor(message: string, status: number | undefined) {
+  constructor(message: string, status: number | undefined, code?: string) {
     super(message)
     this.name = 'ChannelError'
     this.status = status
+    this.code = code
   }
 }
 
@@ -55,7 +59,8 @@ function detailStatus(details: object): number | undefined {
  */
 export function unwrap<T>(result: ConnectionRpcResult<unknown>, fallback: string): T {
   if (result.ok) return result.value as T
-  throw new ChannelError(result.error.message === '' ? fallback : result.error.message, detailStatus(result.error.details))
+  const { message, details, code } = result.error
+  throw new ChannelError(message === '' ? fallback : message, detailStatus(details), code)
 }
 
 /**
@@ -142,6 +147,8 @@ export interface AccountScope {
   readonly username: string
   /** Display name of the tenant. */
   readonly tenantName: string
+  /** Origin of the Rune Console served by the configured gateway. */
+  readonly consoleOrigin?: string
 }
 
 /** One row of the recent-request audit list. */
@@ -214,7 +221,7 @@ export interface ModelRow {
   readonly channel?: string
 }
 
-/** One quota limit of the active subscription. */
+/** One quota limit assigned to the member. */
 export interface QuotaLimit {
   /** Metric the limit applies to. */
   readonly metric: string
@@ -230,6 +237,10 @@ export interface QuotaLimit {
 export interface BillingAccount {
   /** Balance available for charges. */
   readonly availableBalance?: string
+  /** Reserved amount in the same currency as the available balance. */
+  readonly frozenAmount?: string
+  /** Outstanding amount in the same currency as the available balance. */
+  readonly outstanding?: string
   /** Currency of the balance. */
   readonly currency?: string
   /** Whether Billing has been opened for the tenant. */
@@ -258,6 +269,8 @@ export interface Subscription {
   readonly planId?: string
   /** Plan display name. */
   readonly planName?: string
+  /** Product display name. */
+  readonly productName?: string
   /** Product the plan belongs to. */
   readonly productId?: string
   /** Level used to order plans of one product. */
@@ -266,8 +279,12 @@ export interface Subscription {
   readonly status?: string
   /** Whether the subscription renews automatically. */
   readonly autoRenew?: boolean
-  /** Unix timestamp the subscription ends at. */
-  readonly endTimestamp?: number
+  /** ISO timestamp the subscription ends at, or Unix seconds. */
+  readonly endTimestamp?: string | number
+  /** Credits available at the start of the current period. */
+  readonly totalCredits?: string
+  /** Credits still available in the current period. */
+  readonly remainingCredits?: string
   /** Reset coupons still available. */
   readonly quotaResetCoupons?: number | string
 }
@@ -275,11 +292,13 @@ export interface Subscription {
 /** Answer of the `account.overview` endpoint. */
 export interface AccountOverview {
   /** Billing account, when Billing is open. */
-  readonly account?: BillingAccount
+  readonly account?: BillingAccount | null
   /** Quota state of the active subscription. */
-  readonly quota?: QuotaState
-  /** The tenant's subscription. */
-  readonly subscription?: Subscription
+  readonly quota?: QuotaState | null
+  /** The member's subscription, or null when IAM has none in this tenant. */
+  readonly subscription?: Subscription | null
+  /** Whether at least one upstream read failed. */
+  readonly incomplete?: boolean
 }
 
 /** One purchasable plan. */
@@ -292,32 +311,8 @@ export interface Plan {
   readonly productId?: string
   /** Product display name. */
   readonly productName?: string
-  /** Product description. */
-  readonly productDescription?: string
   /** Level used to order plans of one product. */
   readonly level?: number
-  /** Price of one period. */
-  readonly price?: string
-  /** Currency of {@link price}. */
-  readonly currency?: string
-  /** Billing cycle of the plan. */
-  readonly billingCycle?: string
-  /** Credits the plan grants. */
-  readonly credits?: number | string
-  /** Reset cycle of the granted credits. */
-  readonly resetCycle?: string
-  /** Whether the plan renews automatically by default. */
-  readonly autoRenew?: boolean
-  /** Short tagline. */
-  readonly tagline?: string
-  /** Long description. */
-  readonly description?: string
-  /** Feature bullets. */
-  readonly features?: readonly string[]
-  /** Whether the catalogue recommends this plan. */
-  readonly recommended?: boolean
-  /** Whether the plan is offered to this tenant only. */
-  readonly exclusive?: boolean
 }
 
 /** One purchase order. */
@@ -332,8 +327,8 @@ export interface Order {
   readonly paymentState?: string
   /** Activation state. */
   readonly fulfillmentState?: string
-  /** Unix timestamp the order was created at. */
-  readonly creationTimestamp?: number
+  /** ISO order creation time, or Unix seconds. */
+  readonly creationTimestamp?: string | number
   /** Gateway-supplied order number. */
   readonly orderId?: string
   /** Failure text, when the order failed. */
@@ -346,14 +341,38 @@ export interface PurchasePage {
   readonly items?: readonly Order[]
   /** Total number of orders. */
   readonly total?: number
+  /** Page size reported by AIRouter. */
+  readonly size?: number
 }
 
-/** Answer of the `account.upgradeQuote` endpoint. */
-export interface UpgradeQuote {
-  /** Amount the upgrade charges. */
-  readonly amount?: string
-  /** Currency of {@link amount}. */
+/** One locally priced inference request from the member's billing ledger. */
+export interface BillingUsage {
+  /** AIRouter record identity. */
+  readonly id: string
+  /** Usage identifier shown in the Console. */
+  readonly usageId?: string
+  /** Model that served the request. */
+  readonly model?: string
+  /** The number of tokens recorded by AIRouter. */
+  readonly totalTokens?: string | number
+  /** Whether a payable cost has been calculated. */
+  readonly pricingStatus?: string
+  /** Payable amount in currency units when priced. */
+  readonly costAmount?: string
+  /** Currency of the payable amount. */
   readonly currency?: string
+  /** ISO request timestamp, or Unix seconds. */
+  readonly creationTimestamp?: string | number
+}
+
+/** Page returned by `account.usage`. */
+export interface BillingUsagePage {
+  /** Inference records in the current page. */
+  readonly items?: readonly BillingUsage[]
+  /** Total number of matching usage records. */
+  readonly total?: number
+  /** Page size reported by AIRouter. */
+  readonly size?: number
 }
 
 /** One model price row. */
@@ -393,7 +412,7 @@ export interface PricePage {
 /** One inference API key. */
 export interface KeyRow {
   /** Key identity. */
-  readonly id: string
+  readonly id: string | number
   /** Display name. */
   readonly name?: string
   /** Whether the key is enabled. */
@@ -428,6 +447,8 @@ export interface KeyPage {
   readonly items?: readonly KeyRow[]
   /** Total number of pages. */
   readonly totalPages?: number
+  /** The key chosen for inference, null if none, or absent if the selection could not be checked. */
+  readonly currentKey?: { readonly id: string; readonly name?: string } | null
 }
 
 /** One voice-capable model. */
@@ -460,6 +481,8 @@ export interface TenantOption {
   readonly id: string
   /** Display name. */
   readonly name?: string
+  /** Console display name, when distinct from the resource name. */
+  readonly displayName?: string
   /** Whether the tenant is selectable. */
   readonly enabled?: boolean
 }
@@ -517,7 +540,7 @@ export interface IamStatus {
   /** Millisecond timestamp the session expires at. */
   readonly expiresAt?: number
   /** Tenant the session acts in. */
-  readonly tenant?: { readonly id?: string; readonly name?: string }
+  readonly tenant?: TenantOption
 }
 
 /** One declared capability of the gateway catalogue. */

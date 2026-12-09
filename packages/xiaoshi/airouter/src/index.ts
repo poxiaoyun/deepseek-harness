@@ -31,7 +31,7 @@ import type {} from '@xiaoshiai/dsh-iam-auth'
 import { AccountInputError, isAccountEndpoint, runAccountOperation, type TenantSession } from './account.ts'
 import { resolveConfig, type AirouterConfig } from './config.ts'
 import { createServiceCredential, getJson, type ServiceToken } from './http.ts'
-import { mountAirouterModels, type ListTenantModels } from './models.ts'
+import { mountAirouterModels, type TenantModelAccess } from './models.ts'
 import { errorOf, pickAudit, pickUsage, readBalance, readSummary, renderJson, windowQuery } from './usage.ts'
 import { runVoiceOperation } from './voice.ts'
 
@@ -211,8 +211,8 @@ function statusOf(error: unknown): number | undefined {
 export interface RpcHandlerOptions {
   /** Fetch implementation, for tests. */
   readonly fetchImpl?: typeof fetch | undefined
-  /** Read detailed settings rows from the mounted AIRouter catalog. */
-  readonly listModels: ListTenantModels
+  /** Read the mounted AIRouter models and current key for Settings. */
+  readonly modelAccess: () => TenantModelAccess | undefined
 }
 
 /** The browser RPC channel handler. */
@@ -233,7 +233,7 @@ export type AirouterRpcHandler = (
 function createRpcHandler(
   ctx: Context,
   cfg: AirouterConfig,
-  { fetchImpl, listModels }: RpcHandlerOptions,
+  { fetchImpl, modelAccess }: RpcHandlerOptions,
 ): AirouterRpcHandler {
   return async function handleRpc(endpoint, payload, signal, peer): Promise<ConnectionRpcHandlerResult> {
     if (peer === undefined || peer.principal?.kind !== 'owner') {
@@ -261,10 +261,11 @@ function createRpcHandler(
         const value = voice
           ? await runVoiceOperation(cfg, tenantSession, endpoint, params, signal,
             (config, path, options) => getJson(config, path, { ...options, fetchImpl }), fetchImpl)
-          : await runAccountOperation(tenantSession, endpoint, params, (path, options) =>
-            getJson(cfg, path, { ...options, token: tenantSession.token, signal, fetchImpl }))
+          : await runAccountOperation(tenantSession, cfg.apiserverUrl, endpoint, params,
+            (path, options) => getJson(cfg, path, { ...options, token: tenantSession.token, signal, fetchImpl }),
+            async () => modelAccess()?.currentKey(tenantSession).catch(() => undefined))
         signal?.throwIfAborted()
-        if (['keys.create', 'keys.enable', 'keys.disable', 'keys.delete'].includes(endpoint)) {
+        if (endpoint === 'keys.enable' || endpoint === 'keys.disable') {
           ctx.emit('xiaoshi-airouter/keys-updated')
         }
         return { ok: true, value }
@@ -308,7 +309,9 @@ function createRpcHandler(
           if (session === undefined || tenantId === undefined) {
             return deny('xiaoshi-airouter/no-tenant', 'Select a tenant to list AIRouter models.')
           }
-          const models = await listModels(session as TenantSession, signal)
+          const access = modelAccess()
+          if (access === undefined) throw new Error('The AIRouter model catalog is unavailable.')
+          const models = await access.listModels(session as TenantSession, signal)
           return {
             ok: true,
             value: models.map(
@@ -343,13 +346,8 @@ function createRpcHandler(
 export function apply(ctx: Context, config: Config): void {
   const cfg = resolveConfig(config)
   const serviceToken = createServiceCredential(cfg)
-  let listModels: ListTenantModels | undefined
-  const rpc = createRpcHandler(ctx, cfg, {
-    async listModels(session, signal) {
-      if (listModels === undefined) throw new Error('The AIRouter model catalog is unavailable.')
-      return listModels(session, signal)
-    },
-  })
+  let modelAccess: TenantModelAccess | undefined
+  const rpc = createRpcHandler(ctx, cfg, { modelAccess: () => modelAccess })
 
   // The RPC carrier registers its route on the WebServer, so the channel is
   // opened in a scope that injects it; a profile without a WebServer keeps the
@@ -365,8 +363,8 @@ export function apply(ctx: Context, config: Config): void {
 
   ctx.inject(['llm', 'agentDefaultModel', 'xiaoshiAuth'], (scope) => {
     if (scope.xiaoshiAuth.surface !== 'desktop') return
-    listModels = mountAirouterModels(scope, cfg, { getJson })
-    return () => { listModels = undefined }
+    modelAccess = mountAirouterModels(scope, cfg, { getJson })
+    return () => { modelAccess = undefined }
   })
 
   ctx.inject(['tools'], (toolsCtx) => {

@@ -30,6 +30,8 @@ Mount the row beside `connection`, `connection.authentication`, and `webServer`.
 
 `XiaoShiAuth` exposes `currentToken`, `currentSession`, `currentScope`, `scopeOptions`, `signedIn`, `activeSessions`, and the per-peer accessors the other Rune packages call. `declare module '@deepseek-ai/cordis'` adds `ctx.xiaoshiAuth`.
 
+Desktop Account settings shows the active tenant and accepts switches to enabled business tenants. The profile remembers the tenant ID for the IAM origin and account. On a later browser login, IAM verifies membership before restoring that selection. The Host exposes the active tenant to both the model catalog and platform tools.
+
 ## Model Experience
 
 ### Platform scope system prompt

@@ -365,6 +365,28 @@ export interface LlmModelBadge {
   tone: LlmModelBadgeTone
 }
 
+/** Effective route prices, with token rates per million tokens and request rates per request. */
+export interface LlmModelCatalogPrice {
+  readonly currency: string
+  readonly input?: string
+  readonly output?: string
+  readonly cacheRead?: string
+  readonly cacheWrite?: string
+  readonly request?: string
+}
+
+/** Optional provider-published details for a model picker. */
+export interface LlmModelCatalogDetails {
+  readonly vendor?: string
+  readonly channel?: string
+  readonly iconUrl?: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
+  readonly recommended?: boolean
+  readonly thinking?: { readonly supported: boolean; readonly defaultEffort?: string }
+  readonly price?: LlmModelCatalogPrice
+}
+
 /** One adapter-discovered model; catalog membership is advisory, not request validation. */
 export interface LlmModelInfo {
   /** Provider route that owns this model entry. */
@@ -382,6 +404,8 @@ export interface LlmModelInfo {
    * omits it, and no model request or Session event carries it.
    */
   badge?: LlmModelBadge
+  /** Extra discovery metadata for selectors, independent of request controls. */
+  details?: LlmModelCatalogDetails
 }
 
 /** Provider-owned context capacity for one exact provider/model route. */

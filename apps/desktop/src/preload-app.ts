@@ -29,6 +29,7 @@ function createProductApi(): DshDesktopProductApi {
     protocolVersion: 1,
     xiaoshiSignIn: () => ipcRenderer.invoke(DESKTOP_IPC.iamSignIn) as Promise<void>,
     xiaoshiSignOut: () => ipcRenderer.invoke(DESKTOP_IPC.iamSignOut) as Promise<void>,
+    xiaoshiSelectTenant: tenantId => ipcRenderer.invoke(DESKTOP_IPC.iamSelectTenant, tenantId) as Promise<void>,
     openStartupSettings: () => ipcRenderer.invoke(DESKTOP_IPC.openStartupSettings) as Promise<void>,
     xiaoshiIdentity: () => iamIdentity,
     subscribeXiaoshiIdentity(listener) {

@@ -2781,6 +2781,12 @@ describe('ChatView', () => {
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
   })
 
+  it('shows Rune sign-in guidance without the provider error or code', () => {
+    const h = makeHarness({ nodes: [user(1, 'try'), turnError(3, 'XIAOSHI_SIGN_IN_REQUIRED')] })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByRole('status').textContent).toBe('请先登录 Rune 账号，再发送消息。')
+  })
+
   it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {
     const h = makeHarness({ nodes: [user(1, 'try'), assistant(2, 'truncated'), turnMaxTokens(3)] })
     const view = render(<h.ChatView {...h.props} />)

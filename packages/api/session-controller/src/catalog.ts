@@ -44,6 +44,10 @@ export async function buildModelCatalog(
           ...(model.description === undefined ? {} : { description: model.description }),
           ...(reasoning === undefined ? {} : { reasoning }),
           ...(model.badge === undefined ? {} : { badge: model.badge }),
+          ...(model.details === undefined ? {} : {
+            details: model.details,
+            ...(model.inputModalities === undefined ? {} : { inputModalities: model.inputModalities }),
+          }),
         }
       }))
       return {

@@ -22,6 +22,7 @@ import {
 import { loginErrorMessage } from './login-page.ts'
 import type { IamTenant, IamUser, ScopeOption } from './service.ts'
 import type { DesktopSessionStore } from './session.ts'
+import { createTenantPreference } from './tenant-preference.ts'
 
 /** What the welcome and settings pages read about the current login. */
 export interface DesktopStatus {
@@ -61,6 +62,8 @@ export function mountDesktop(
   desktopSession: DesktopSessionStore,
   limiter: AttemptLimiter,
 ): void {
+  const profile = ctx.get('profileContext') as { dir?: string } | undefined
+  const preference = createTenantPreference(profile?.dir, cfg.apiserverUrl)
   const status = (): DesktopStatus => {
     const session = desktopSession.get()
     if (session === undefined) return { signedIn: false }
@@ -100,14 +103,17 @@ export function mountDesktop(
             fetchDesktopTenants(cfg, { token, signal: browserSignal }),
           ])
           if (user.name === '') throw new LoginError('upstream_error')
+          const [avatar, lastTenant] = await Promise.all([fetchAvatarDataUrl(cfg, token, user.name), preference.read(user.name)])
           const enabled = tenants.filter(tenant => tenant.enabled)
-          const tenant = enabled.find(item => item.id === input?.tenant)
+          const tenant = enabled.find(item => item.id === lastTenant)
+            ?? enabled.find(item => item.id === input?.tenant)
             ?? enabled.find(item => item.id === user.name) ?? enabled[0]
-          const avatar = await fetchAvatarDataUrl(cfg, token, user.name)
           browserSignal.throwIfAborted()
           if (desktopSession.get() !== previous) return deny('xiaoshi-iam/session-changed', loginErrorMessage('invalid_credentials'))
-          desktopSession.set({ token, user, avatar, tenant, ttlSeconds: cfg.sessionTtlSeconds })
+          const admitted = desktopSession.set({ token, user, avatar, tenant, ttlSeconds: cfg.sessionTtlSeconds })
           ctx.emit('llm/models-updated', 'xiaoshi-airouter')
+          if (tenant !== undefined) await preference.remember(user.name, tenant.id)
+          if (desktopSession.get() !== admitted) return deny('xiaoshi-iam/session-changed', loginErrorMessage('invalid_credentials'))
           return { ok: true, value: status() }
         }
         case 'updateProfile': {
@@ -138,6 +144,7 @@ export function mountDesktop(
           return { ok: true, value: { signedIn: true, tenants } }
         }
         case 'selectTenant': {
+          if (peer.principal.kind !== 'owner') return deny('xiaoshi-iam/forbidden', 'An owner session is required.')
           const session = desktopSession.get()
           if (session === undefined) return deny('xiaoshi-iam/session-changed', loginErrorMessage('invalid_credentials'))
           const tenants = await fetchDesktopTenants(cfg, session, { signal })
@@ -146,7 +153,10 @@ export function mountDesktop(
           if (tenant === undefined || !desktopSession.selectTenant(session, tenant)) {
             return deny('xiaoshi-iam/tenant-unavailable', 'The selected tenant is unavailable.')
           }
+          const selected = desktopSession.get()
           ctx.emit('llm/models-updated', 'xiaoshi-airouter')
+          await preference.remember(session.user.name, tenant.id)
+          if (desktopSession.get() !== selected) return deny('xiaoshi-iam/session-changed', loginErrorMessage('invalid_credentials'))
           return { ok: true, value: status() }
         }
         case 'platformScope':

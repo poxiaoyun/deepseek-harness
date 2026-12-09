@@ -1,24 +1,20 @@
-/** The platform connection page, the composer scope control, and the settings rail glyphs. */
+/** The platform connection page and the settings rail glyphs. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ComponentType, JSX } from 'react'
+import type { JSX } from 'react'
 import type { ConnectionRpcResult } from '@deepseek-ai/dsh-client-connection/client'
 import type { InjectFace, PropsLocale, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   ConfigFormSnapshot, ConfigForms, SettingsSectionIconOwnerProps,
 } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {
-  ComposerScopeLevel, ComposerScopeSelectProps,
-} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { Detail, SettingsGroup, SettingsPage, SettingsState, Tag, action, loadStatus } from './primitives.tsx'
-import { accountErrorStyle, accountStackStyle, inputStyle, statLabelStyle } from './styles.ts'
+import { Detail, SettingsGroup, SettingsPage, SettingsState, ScopeSelect, Tag, action, loadStatus } from './primitives.tsx'
+import { accountErrorStyle } from './styles.ts'
 import { formatNumber } from './format.ts'
 import { desktopBridge, type DesktopIdentity } from './desktop.ts'
 import {
   IAM_CHANNEL, PLATFORM_CHANNEL, callChannel, useChannel, type ChannelConnection, type ChannelState,
   type Coverage, type GatewayProbe, type IamStatus, type PlatformOverview, type PlatformScopeValue,
-  type ScopeFailure, type ScopeOption, type TenantOption, type TenantPage,
+  type ScopeFailure,
 } from './wire.ts'
 
 /** Host plugin entry whose configuration form carries the write switch. */
@@ -35,16 +31,6 @@ export interface PlatformInjected {
 /** Props of {@link PlatformSection}. */
 export type PlatformSectionProps =
   PropsRuntime<'settings.section'> & PropsLocale<'xiaoshiPlatform'> & InjectFace<PlatformInjected>
-
-/** Business face of the composer scope control. */
-export interface PlatformScopeInjected {
-  /** Connection whose RPC carrier reaches the IAM channel. */
-  readonly connection: ChannelConnection
-}
-
-/** Props of {@link PlatformScope}. */
-export type PlatformScopeProps =
-  PropsRuntime<'conversation.composer.scope'> & PropsLocale<'xiaoshiScope'> & InjectFace<PlatformScopeInjected>
 
 /** The three conversation tools, in the order a request usually needs them. */
 const PLATFORM_TOOLS: readonly { readonly id: string; readonly titleKey: string; readonly hintKey: string }[] = [
@@ -187,46 +173,8 @@ export function scopeFailureLabel(t: Translate, failure: ScopeFailure | null | u
   }
 }
 
-/** Props of {@link ScopeSelect}. */
-export interface ScopeSelectProps {
-  /** Visible label of the select. */
-  readonly label: string
-  /** Selected option id, when one is selected. */
-  readonly value: string | undefined
-  /** Options the reader may pick. */
-  readonly options: readonly ScopeOption[]
-  /** Text of the explicit empty choice. */
-  readonly emptyLabel: string
-  /** Whether the select refuses interaction. */
-  readonly disabled: boolean
-  /** Called with the picked id, or an empty string to clear it. */
-  readonly onChange: (id: string) => void
-}
-
 /**
- * One select bound to a `{ id, name }` option list, with an explicit empty
- * choice.
- * @param props - label, options, current value and change callback.
- * @returns the labelled select element.
- */
-export function ScopeSelect({ label, value, options, emptyLabel, disabled, onChange }: ScopeSelectProps): JSX.Element {
-  return <label style={accountStackStyle}>
-    <span style={statLabelStyle}>{label}</span>
-    <select
-      style={inputStyle}
-      value={value ?? ''}
-      disabled={disabled}
-      onChange={(event) => { onChange(event.target.value) }}
-    >
-      <option key="__none" value="">{emptyLabel}</option>
-      {options.map(option => <option key={option.id} value={option.id}>{option.name ?? option.id}</option>)}
-    </select>
-  </label>
-}
-
-/**
- * Tenant, cluster and workspace selection shared with the composer's toolbar
- * scope.
+ * Cluster and workspace selection within the account's active tenant.
  * @param props - translate function and the connection.
  * @returns the scope form, or the signed-out state.
  */
@@ -235,7 +183,6 @@ export function ScopeSettings({ t, connection }: {
   readonly connection: ChannelConnection
 }): JSX.Element {
   const [scope, setScope] = useState<PlatformScopeValue | null>(null)
-  const [tenants, setTenants] = useState<readonly TenantOption[]>([])
   const [tenantId, setTenantId] = useState<string | null>(null)
   const [signedIn, setSignedIn] = useState(true)
   const [busy, setBusy] = useState(true)
@@ -272,41 +219,26 @@ export function ScopeSettings({ t, connection }: {
     () => call('platformScope', {}, 'cluster', (value) => { setScope(value as PlatformScopeValue) }),
     [call],
   )
-  const readTenants = useCallback(() => call('tenants', {}, 'tenant', (value) => {
-    const page = value as TenantPage
-    setTenants(page.tenants ?? [])
-    setSignedIn(page.signedIn !== false)
-  }), [call])
-  const readStatus = useCallback(() => call('status', {}, 'tenant', (value) => {
-    const status = value as IamStatus
-    setSignedIn(status.signedIn === true)
-    setTenantId(status.tenant?.id ?? null)
-  }), [call])
-
   useEffect(() => {
-    const desktop = desktopBridge()
-    let seen: string | undefined | null = null
-    const receive = (identity: DesktopIdentity | undefined): void => {
-      const next = identity?.tenant?.id
-      if (next === seen) return
-      seen = next
-      calls.current.get('platformScope')?.abort()
+    const applyIdentity = (active: boolean, tenant: string | undefined): void => {
+      for (const controller of calls.current.values()) controller.abort()
       setScope(null)
-      setTenantId(next ?? null)
-      if (next === undefined) {
-        setSignedIn(false)
-        setTenants([])
-        setBusy(false)
-        return
-      }
-      void readScope()
-      void readTenants()
+      setError(null)
+      setSignedIn(active)
+      setTenantId(tenant ?? null)
+      if (tenant === undefined) setBusy(false)
+      else void readScope()
+    }
+    const desktop = desktopBridge()
+    const receive = (identity: DesktopIdentity | undefined): void => {
+      applyIdentity(identity !== undefined, identity?.tenant?.id)
     }
     const dispose = desktop?.subscribeXiaoshiIdentity?.(receive)
     if (dispose === undefined) {
-      void readStatus()
-      void readScope()
-      void readTenants()
+      void call('status', {}, 'tenant', (value) => {
+        const status = value as IamStatus
+        applyIdentity(status.signedIn === true, status.tenant?.id)
+      })
     } else {
       receive(desktop?.xiaoshiIdentity?.())
     }
@@ -314,27 +246,12 @@ export function ScopeSettings({ t, connection }: {
       dispose?.()
       for (const controller of calls.current.values()) controller.abort()
     }
-  }, [readScope, readTenants, readStatus])
+  }, [call, readScope])
 
   if (!signedIn) return <SettingsState>{t('signedOut')}</SettingsState>
+  if (!busy && tenantId === null) return <SettingsState>{t('selectTenantInAccount')}</SettingsState>
   const failure = scopeFailureLabel(t, error?.scope === 'workspace' ? error : scope?.workspaceError ?? error)
   return <div className="xs-content">
-    <ScopeSelect
-      label={t('tenant')}
-      value={tenantId ?? undefined}
-      options={tenants.filter(tenant => tenant.enabled === true)}
-      emptyLabel={t('noTenants')}
-      disabled={busy || tenants.length === 0}
-      onChange={(next) => {
-        if (next === '' || next === tenantId) return
-        void call('selectTenant', { tenantId: next }, 'tenant', () => {
-          setScope(null)
-          setTenantId(next)
-          void readScope()
-          void readTenants()
-        })
-      }}
-    />
     <ScopeSelect
       label={t('cluster')}
       value={scope?.cluster}
@@ -517,6 +434,7 @@ export function PlatformSection({ t, connection, forms }: PlatformSectionProps):
   const [startupSettingsFailed, setStartupSettingsFailed] = useState(false)
   const openStartupSettings = desktopBridge()?.openStartupSettings
   const reload = useCallback(() => { refresh(value => value + 1) }, [])
+  useEffect(() => desktopBridge()?.subscribeXiaoshiIdentity?.(reload), [reload])
   const overview = useChannel<PlatformOverview>(connection, PLATFORM_CHANNEL, 'overview', '', revision, t('failed'))
   const coverageState = useChannel<Coverage>(connection, PLATFORM_CHANNEL, 'coverage', '', revision, t('failed'))
   // Every declared capability is listed, including the ones the gateway
@@ -594,108 +512,3 @@ export function PlatformSection({ t, connection, forms }: PlatformSectionProps):
     </SettingsGroup>}
   </SettingsPage>
 }
-
-/**
- * The composer scope control: cluster and workspace selection inside the
- * composer's own menu.
- * @param props - the composer's runtime share, the locale seat and the connection.
- * @returns the control element, or null while signed out.
- */
-export function PlatformScope({ t, connection, control: Control, locked }: PlatformScopeProps): JSX.Element | null {
-  const [scope, setScope] = useState<PlatformScopeValue | null>(null)
-  const [error, setError] = useState<ScopeFailure | null>(null)
-  const [busy, setBusy] = useState(true)
-  const [signedIn, setSignedIn] = useState(true)
-  const pending = useRef<AbortController | null>(null)
-  const read = (action: string, next: unknown, target = 'cluster'): void => {
-    pending.current?.abort()
-    const controller = new AbortController()
-    pending.current = controller
-    setBusy(true)
-    setError(null)
-    void connection.rpc.call(IAM_CHANNEL, action, next, controller.signal).then(
-      (result) => {
-        if (controller.signal.aborted) return
-        if (result.ok) setScope(result.value as PlatformScopeValue)
-        else setError(scopeFailureFrom(result, target))
-      },
-      (reason: unknown) => {
-        if (controller.signal.aborted) return
-        setError(transportFailure(target, reason))
-      },
-    ).finally(() => {
-      if (!controller.signal.aborted) setBusy(false)
-    })
-  }
-  useEffect(() => {
-    const desktop = desktopBridge()
-    // A sentinel keeps the first signed-out identity from matching the initial state.
-    let tenantId: string | undefined | null = null
-    const receive = (identity: DesktopIdentity | undefined): void => {
-      const next = identity?.tenant?.id
-      if (next === tenantId) return
-      tenantId = next
-      pending.current?.abort()
-      setScope(null)
-      setError(null)
-      if (next === undefined) {
-        // Signed out: keep the composer free of platform controls.
-        setSignedIn(false)
-        setBusy(false)
-        return
-      }
-      setSignedIn(true)
-      read('platformScope', {})
-    }
-    const dispose = desktop?.subscribeXiaoshiIdentity?.(receive)
-    if (dispose === undefined) read('platformScope', {})
-    else receive(desktop?.xiaoshiIdentity?.())
-    return () => {
-      dispose?.()
-      pending.current?.abort()
-    }
-  }, [connection])
-  if (!signedIn) return null
-  const toOptions = (options: readonly ScopeOption[] | undefined): readonly { id: string; name: string }[] =>
-    (options ?? []).map(option => ({ id: option.id, name: option.name ?? option.id }))
-  const clusterError = scopeFailureLabel(t, error?.scope === 'cluster' ? error : undefined)
-  const workspaceError = scopeFailureLabel(t, error?.scope === 'workspace' ? error : scope?.workspaceError)
-  const levels: ComposerScopeLevel[] = [
-    {
-      kind: 'cluster',
-      label: t('pickCluster'),
-      ...(scope?.cluster === undefined ? {} : { value: scope.cluster }),
-      options: toOptions(scope?.clusters),
-      emptyLabel: t('noClusters'),
-      ...(clusterError === undefined ? {} : { error: clusterError }),
-      onSelect: (cluster) => { read('setPlatformScope', cluster === '' ? {} : { cluster }) },
-    },
-    {
-      kind: 'workspace',
-      label: t('pickWorkspace'),
-      ...(scope?.workspace === undefined ? {} : { value: scope.workspace }),
-      options: toOptions(scope?.workspaces),
-      emptyLabel: scope?.cluster === undefined ? t('pickClusterFirst') : t('noWorkspaces'),
-      ...(workspaceError === undefined ? {} : { error: workspaceError }),
-      onSelect: (workspace) => {
-        read(
-          'setPlatformScope',
-          { cluster: scope?.cluster, ...(workspace === '' ? {} : { workspace }) },
-          'workspace',
-        )
-      },
-    },
-  ]
-  return <Control
-    label={t('pickScope')}
-    busy={busy}
-    disabled={locked}
-    clearLabel={t('clear')}
-    retryLabel={t('retry')}
-    onRetry={() => { read('platformScope', {}) }}
-    levels={levels}
-  />
-}
-
-/** Props of the composer scope control the shell lends to {@link PlatformScope}. */
-export type ScopeControl = ComponentType<ComposerScopeSelectProps>
