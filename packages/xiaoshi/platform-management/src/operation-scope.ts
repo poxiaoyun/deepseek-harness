@@ -60,6 +60,8 @@ interface ConfirmedScope {
 export interface ScopeInputOptions {
   /** Keep a reference value the toolbar no longer shows instead of asking again. */
   readonly preserveReference?: boolean | undefined
+  /** Guided deployment uses the toolbar or last human-confirmed target before considering hints. */
+  readonly preferActiveScope?: boolean | undefined
 }
 
 /** Resolve the tenant, organization, cluster, and workspace one operation runs in. */
@@ -117,7 +119,7 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
     collect: Collect,
     options: ScopeInputOptions = {},
   ): Promise<CollectedInput> {
-    const { preserveReference = false } = options
+    const { preserveReference = false, preferActiveScope = false } = options
     if (input.pathParams !== undefined && !isObject(input.pathParams)) throw new Error('pathParams 必须是对象')
     const identity = identityOf(session)
     const names = scopeParameters(entry)
@@ -151,10 +153,11 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
       : undefined
     const clusterDefault = toolbar.cluster ?? prior?.cluster
     const submittedCluster = names.cluster === undefined ? undefined : params.get(names.cluster)
-    let cluster: unknown = submittedCluster ?? clusterDefault
-    const submittedWorkspace = names.workspace === undefined ? undefined : params.get(names.workspace)
-    if (submittedWorkspace !== undefined && !isBusinessTenant(submittedWorkspace)) {
-      throw new Error('该操作超出当前租户的 Rune 业务权限范围')
+    let cluster: unknown = (preferActiveScope ? clusterDefault : undefined) ?? submittedCluster ?? clusterDefault
+    const remember = (workspace?: string): void => {
+      if (agent === undefined || preserveReference) return
+      session.signal.throwIfAborted()
+      confirmed.set(identity, { toolbar, cluster: typeof cluster === 'string' ? cluster : undefined, workspace })
     }
     const needsCluster = names.cluster !== undefined && (cluster === undefined
       || (!preserveReference && agent !== undefined && toolbar.cluster === undefined && cluster !== prior?.cluster))
@@ -168,12 +171,17 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
           ...(typeof cluster === 'string' ? { preferred: cluster } : {}),
         })
       })
+      if (prior?.workspace === undefined && toolbar.workspace === undefined) remember()
     }
     if (names.cluster !== undefined) params.set(names.cluster, cluster)
 
     const toolbarWorkspace = toolbar.cluster === cluster ? toolbar.workspace : undefined
     const priorWorkspace = prior?.cluster === cluster ? prior?.workspace : undefined
-    let workspace: unknown = submittedWorkspace ?? toolbarWorkspace ?? priorWorkspace
+    const defaultWorkspace = toolbarWorkspace ?? priorWorkspace
+    const submittedWorkspace = names.workspace === undefined ? undefined : params.get(names.workspace)
+    // A workspace hint only applies to the cluster it came with.
+    const workspaceHint = submittedCluster === undefined || submittedCluster === cluster ? submittedWorkspace : undefined
+    let workspace: unknown = (preferActiveScope ? defaultWorkspace : undefined) ?? workspaceHint ?? defaultWorkspace
     if (workspace !== undefined && !isBusinessTenant(workspace)) throw new Error('该操作超出当前租户的 Rune 业务权限范围')
     if (names.workspace !== undefined) {
       const needsWorkspace = workspace === undefined
@@ -188,17 +196,11 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
             ...(typeof workspace === 'string' ? { preferred: workspace } : {}),
           })
         })
+        if (typeof workspace === 'string') remember(workspace)
       }
       params.set(names.workspace, workspace)
     }
     session.signal.throwIfAborted()
-    if (!preserveReference && (needsCluster || names.workspace !== undefined) && agent !== undefined) {
-      confirmed.set(identity, {
-        toolbar,
-        cluster: typeof cluster === 'string' ? cluster : undefined,
-        workspace: typeof workspace === 'string' ? workspace : undefined,
-      })
-    }
     return { ...input, pathParams: Object.fromEntries(params) }
   }
 }

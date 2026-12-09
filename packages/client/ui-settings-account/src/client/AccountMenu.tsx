@@ -56,7 +56,7 @@ export function AccountMenu({
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
-  const [iamSignOutFailed, setIamSignOutFailed] = useState(false)
+  const [iamActionFailed, setIamActionFailed] = useState(false)
   const [signOutImpact, setSignOutImpact] = useState<boolean | 'unknown'>()
   const requestSignOut = async () => {
     setBusy(true)
@@ -68,7 +68,7 @@ export function AccountMenu({
   const beginSignIn = (): void => { setOpen(false); void start().catch(() => undefined) }
   return <div className={css.root} data-inset={launcherSignedIn && wide}>
     {signInNotice > 0 && <Toast key={signInNotice} text={t('modelSignInRequired')} onDone={() => { setSignInNotice(0) }} />}
-    {iamSignOutFailed && <Toast text={t('failed')} onDone={() => { setIamSignOutFailed(false) }} />}
+    {iamActionFailed && <Toast text={t('failed')} onDone={() => { setIamActionFailed(false) }} />}
     {expiryNotice && <Toast text={t('sessionExpired')} onDone={() => { setExpiryNotice(false) }} />}
     <Menu open={open} side="top" portal autoFocus className={css.anchor} listClassName={signedIn ? undefined : css.signedOutMenu}
       anchor={<button ref={trigger} type="button" className={css.trigger} data-collapsed={!wide} data-signed-out={!launcherSignedIn} aria-label={t('menu')}
@@ -94,7 +94,7 @@ export function AccountMenu({
         ...(iamActive
           ? iamSignedIn
             ? [{ id: 'iam-signout', label: t('signOut'), icon: <LogoutIcon />, disabled: busy }]
-            : [{ id: 'iam-signin', label: t('signIn'), icon: <IconUserOutlineRegular size={14} /> }]
+            : [{ id: 'iam-signin', label: t('signIn'), icon: <IconUserOutlineRegular size={14} />, disabled: busy }]
           : signedIn
             ? [{ id: 'signout', label: t('signOut'), icon: <LogoutIcon />, disabled: busy }]
             : [{ id: 'signin', label: t('signIn'), icon: <IconUserOutlineRegular size={14} /> }]),
@@ -103,16 +103,12 @@ export function AccountMenu({
       onSelect={(id) => {
         if (id === 'settings') { setOpen(false); trigger.current?.focus(); openSettings() }
         else if (id === 'signin') beginSignIn()
-        else if (id === 'iam-signin') { setOpen(false); openSettings('xiaoshi-iam') }
-        else if (id === 'iam-signout') {
+        else if ((id === 'iam-signin' || id === 'iam-signout') && xiaoshiIam !== undefined) {
           setOpen(false)
           setBusy(true)
-          const signOutIam = xiaoshiIam
-          if (signOutIam !== undefined) {
-            void signOutIam.signOut()
-              .catch(() => { setIamSignOutFailed(true) })
-              .finally(() => { setBusy(false) })
-          }
+          void (id === 'iam-signin' ? xiaoshiIam.signIn() : xiaoshiIam.signOut())
+            .catch(() => { setIamActionFailed(true) })
+            .finally(() => { setBusy(false) })
         } else void requestSignOut()
       }} />
     {account.loginVisible && !account.onboarding && <SignInDialog account={account} colorScheme={colorScheme}

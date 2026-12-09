@@ -13,6 +13,8 @@ Mount the Rune model gateway. The plugin registers the tenant's AIRouter model c
 
 Mount the row beside `connection`. The runtime entry exports `name`, `inject`, `Config`, and `apply`; the HTTP reader, usage projections, account operations, model routes, and voice operations live in sibling modules.
 
+The conversation picker and Settings → Models share one catalog for the signed-in tenant. The settings response includes the route's visibility, wire model ID, channel, recommendation, and any published token capacities.
+
 | Field | Default | Meaning |
 |---|---|---|
 | `apiserverUrl` | `https://rune.exp.xiaoshiai.cn` | APIServer origin; the model data plane base URL is derived from it |

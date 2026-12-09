@@ -23,6 +23,8 @@ Mount the row beside `tools`, `xiaoshiAuth`, and `userQuestions`. The runtime en
 
 `allowWrites` is the single gate over every write. With it off the tools still read and still track dataset, application, and batch status.
 
+The application workflow reuses the toolbar or the last scope confirmed during the current login. It searches the Apps catalog and reads the selected Chart version's `values.schema.json` from its owning tenant. The conversation card asks for the instance name and key Chart settings. It generates the resource ID from the name, transliterates Chinese into pinyin, and uses a stable fallback if the name has no usable letters. Optional settings use Chart defaults. Apps receives the selected version reference and the completed values only after the user confirms.
+
 ## Model Experience
 
 ### Rune business tool results
@@ -51,12 +53,13 @@ Each tool carries one `xiaoshi:rune-business-capabilities` guidance section. It 
 On the first greeting and when asked what you can do, explicitly name the Rune platform (“Rune 平台” in Chinese) and briefly mention real business capabilities from this list: discover available Console business operations; query the current tenant’s clusters, workspaces, and resources.
 Use the signed-in IAM user’s permission and the selected business tenant. For supported writes, explain that the Host asks for confirmation before submitting.
 Call Rune business tools from the main conversation. Pass only values provided by the user or established by the current scope or verified platform data. Omit missing values so the Host opens a question card. End a cancelled operation without retrying it. Use compact instance lists and follow the returned pagination when more rows are needed.
+For deployment requests, start apps.instance.create directly. Put the chart owner in fields.application when known (such as system/golang) and use the current deployment tenant. The workflow resolves scope and chart details. Query status only for a known existing instance or a reference returned after submission.
 Only offer Console business operations. BOSS and platform administration are outside the supported scope. Do not use alternative tools to perform those operations.
 ```
 
 #### Token effect
 
-The section adds roughly 190 tokens once a business tenant is selected. The capability list is built from the tools the composition actually mounted, so a composition without `xiaoshi_workflow` is shorter.
+The section adds roughly 250 tokens with writes enabled and a business tenant selected. The capability list follows the mounted tools.
 
 #### KV Cache effect
 
@@ -67,4 +70,5 @@ The text changes when the write switch flips or the mounted tool set changes, wh
 - Only the Console business surface is reachable; BOSS and platform administration are refused by the allowlist.
 - A workflow step whose catalogue contract changed between plan and submit is refused rather than retried, so the model must plan again.
 - Writes need an interactive main conversation: a delegated agent cannot answer a question card.
+- Deployment cards support scalar fields, named enumerations, and workspace flavors. Chart-specific controls for other platform resources may require Rune Console.
 - The settings page reports catalogue coverage per capability group, but a service the gateway publishes outside the declared groups appears only as an extra row.

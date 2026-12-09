@@ -25,7 +25,9 @@ export const DESKTOP_IPC = {
   boot: 'dsh-desktop:boot',
   enterWorkspace: 'dsh-desktop:enter-workspace',
   iamIdentity: 'dsh-desktop:iam-identity',
+  iamSignIn: 'dsh-desktop:iam-sign-in',
   iamSignOut: 'dsh-desktop:iam-sign-out',
+  openStartupSettings: 'dsh-desktop:open-startup-settings',
   onboardingActive: 'dsh-desktop:onboarding-active',
   onboardingApiKey: 'dsh-desktop:onboarding-api-key',
   bootFailed: 'dsh-desktop:boot-failed',
@@ -102,12 +104,16 @@ export interface DesktopUpdatePresentation {
 export interface DshDesktopProductApi {
   readonly fileActions: DesktopFileActions
   readonly protocolVersion: 1
-  /** Clear the Desktop IAM session and return to the native welcome window. */
+  /** Open the Rune authorization page in the default browser. */
+  xiaoshiSignIn(): Promise<void>
+  /** Clear the Desktop IAM session. */
   xiaoshiSignOut(): Promise<void>
-  /** @returns the IAM profile already acquired during welcome, if signed in. */
+  /** @returns the IAM profile, if signed in. */
   xiaoshiIdentity(): WelcomeIdentity | undefined
   /** @param listener - callback for native IAM display changes. @returns the unsubscribe function. */
   subscribeXiaoshiIdentity(listener: (identity: WelcomeIdentity | undefined) => void): () => void
+  /** Open the native startup environment and branding settings. */
+  openStartupSettings(): Promise<void>
   readonly browser: DesktopBrowserBridge
   readonly fileDrag: DesktopFileDrag
   readonly keyboard: DesktopKeyboardApi

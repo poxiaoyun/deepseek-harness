@@ -204,6 +204,24 @@ it.each([en, zh])('offers settings, contact and sign-in from the signed-out acco
   expect(operations.contactUs).toHaveBeenCalledOnce()
 })
 
+it('opens Rune browser sign-in from the signed-out account menu', async () => {
+  const operations = operationsOf({ status: 'signed-out', attempt: null })
+  const signedOutIam = { signedIn: false }
+  const signIn = vi.fn(async () => {})
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
+    xiaoshiIam={{ subscribe: () => () => {}, getSnapshot: () => signedOutIam, signIn, signOut: async () => {} }}
+    useAccount={selector => selector(operations.hooks.account.getSnapshot())}
+    useTheme={selector => selector(themeOf('light'))} wide openOnboarding={() => {}} openSettings={() => {}}
+    t={key => en[key as AccountKey]} />)
+
+  fireEvent.click(screen.getByRole('button', { name: en.menu }))
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: en.signIn })) })
+  expect(signIn).toHaveBeenCalledOnce()
+  expect(operations.start).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
 it.each([true, false])('keeps the account inset local through sign-in changes with wide=%s', async (wide) => {
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
   let operations = operationsOf({ status: 'signed-out', attempt: null })

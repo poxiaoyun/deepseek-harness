@@ -408,7 +408,7 @@ export async function fetchAvatarDataUrl(cfg: IamConfig, token: string, name: st
  */
 export async function fetchDesktopTenants(
   cfg: IamConfig,
-  session: DesktopSession,
+  session: Pick<DesktopSession, 'token' | 'signal'>,
   options: TenantListOptions = {},
 ): Promise<IamTenant[]> {
   const { signal, fetchImpl } = options

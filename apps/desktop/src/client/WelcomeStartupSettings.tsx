@@ -1,6 +1,5 @@
 /** Native welcome settings for the next Desktop Host launch. */
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react'
-import { ICON_SYMBOLS } from '@deepseek-ai/dsh-client-ui-primitives/src/client/icons/artwork.ts'
 import { WELCOME_ENV_KEYS, type RuneLogoState, type WelcomeApi, type WelcomeEnvironment, type WelcomeEnvironmentKey, type WelcomeEnvironmentState } from '../welcome-api.ts'
 
 const english = {
@@ -47,32 +46,14 @@ const chinese: { [Key in keyof typeof english]: string } = {
   unavailable: '暂时无法修改启动设置。',
 }
 
-/**
- * Open the startup environment editor above the sign-in or tenant form.
- * @param props.api - Welcome preload API.
- * @returns A labelled settings button and, when open, the modal editor.
- */
 interface StartupSettingsProps {
   api: WelcomeApi
   logo: RuneLogoState | undefined
   onLogoChange: (logo: RuneLogoState) => void
 }
 
-export function WelcomeStartupSettings({ api, logo, onLogoChange }: StartupSettingsProps) {
-  const copy = api.id === 'zh-CN' ? chinese : english
-  const [open, setOpen] = useState(false)
-  return <>
-    <button className="startup-settings-button" type="button" aria-label={copy.title} title={copy.title}
-      onClick={() => { setOpen(true) }}>
-      {/* The isolated welcome document uses the shared artwork without the Web theme sprite. */}
-      <span className="startup-settings-icon" aria-hidden="true"
-        dangerouslySetInnerHTML={{ __html: ICON_SYMBOLS['dsw-icon-settings-outline-regular'] }} />
-    </button>
-    {open && <StartupEnvironmentEditor api={api} logo={logo} onLogoChange={onLogoChange} close={() => { setOpen(false) }} />}
-  </>
-}
-
-function StartupEnvironmentEditor({ api, logo, onLogoChange, close }: StartupSettingsProps & { close: () => void }) {
+/** Render the startup environment and brand settings in their native window. */
+export function WelcomeStartupSettings({ api, logo, onLogoChange, close }: StartupSettingsProps & { close: () => void }) {
   const copy = api.id === 'zh-CN' ? chinese : english
   const dialog = useRef<HTMLDialogElement>(null)
   const saving = useRef(false)

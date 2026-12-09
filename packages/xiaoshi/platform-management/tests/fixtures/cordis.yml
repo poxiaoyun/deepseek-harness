@@ -1,0 +1,28 @@
+- name: cordis:web-server
+  config:
+    host: 127.0.0.1
+    port: 0
+- name: cordis:connection
+- name: cordis:llm
+- name: cordis:agent-default-model
+  config:
+    provider: xiaoshi-airouter
+    model: ''
+- name: cordis:session-projection
+- name: cordis:agents
+- name: cordis:system-prompt
+- name: cordis:tools
+- name: cordis:native-registry
+- name: cordis:user-questions
+- name: cordis:iam
+  config:
+    mode: desktop
+    allowApiKey: true
+    apiserverUrl: https://rune.fixture.test
+- name: cordis:airouter
+  config:
+    apiserverUrl: https://rune.fixture.test
+- name: cordis:platform
+  config:
+    apiserverUrl: https://rune.fixture.test
+    allowWrites: true

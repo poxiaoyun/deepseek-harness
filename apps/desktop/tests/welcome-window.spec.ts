@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolveDesktopLocale } from '../src/locale.ts'
-import { needsWelcome, WELCOME_IPC, type WelcomeOperations } from '../src/welcome-api.ts'
+import { WELCOME_IPC, type WelcomeOperations } from '../src/welcome-api.ts'
 
 const electron = vi.hoisted(() => ({
   create: vi.fn<(options: unknown) => ReturnType<typeof createWindow>>(),
@@ -49,10 +49,6 @@ const operations: WelcomeOperations = {
   runeLogo: () => ({ revision: 1, customized: false }),
   saveRuneLogo: async () => ({ revision: 2, customized: true }),
   resetRuneLogo: async () => ({ revision: 3, customized: false }),
-  signIn: async () => ({ ok: true }),
-  tenants: async () => ({ ok: true, signedIn: true, tenants: [{ id: 'tenant-1', name: 'Tenant One', enabled: true }] }),
-  selectTenant: async () => ({ ok: true }),
-  signOut: async () => {},
   startupEnvironment: async () => ({ overrides: {}, inherited: { DSH_HOME: '/home' } }),
   applyStartupEnvironment: async () => ({ ok: true, restarting: true }),
 }
@@ -119,46 +115,16 @@ describe('desktop welcome window', () => {
     expect(window.destroy).not.toHaveBeenCalled()
   })
 
-  it('accepts IAM actions only from its own top frame and removes handlers on close', async () => {
+  it('accepts startup settings actions only from its own top frame and removes handlers on close', async () => {
     const window = createWindow()
     electron.create.mockReturnValue(window)
-    const signIn = vi.fn(operations.signIn)
-    const tenants = vi.fn(operations.tenants)
-    const selectTenant = vi.fn(operations.selectTenant)
-    const signOut = vi.fn(operations.signOut)
     const startupEnvironment = vi.fn(operations.startupEnvironment)
     const applyStartupEnvironment = vi.fn(operations.applyStartupEnvironment)
     await openWelcomeWindow(resolveDesktopLocale('en'), {
-      ...operations, signIn, tenants, selectTenant, signOut, startupEnvironment, applyStartupEnvironment,
+      ...operations, startupEnvironment, applyStartupEnvironment,
     })
     const own = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
     const foreign = { sender: {}, senderFrame: {} }
-
-    const login = electron.handlers.get(WELCOME_IPC.signIn)!
-    await expect(login({ ...own, senderFrame: {} }, 'user', 'secret')).rejects.toThrow('unowned frame')
-    expect(signIn).not.toHaveBeenCalled()
-    // Empty credentials never reach the Host; the renderer shows the refusal.
-    expect(await login(own, '   ', 'secret')).toEqual({ ok: false, message: 'Enter your IAM username and password.' })
-    expect(await login(own, 'user', '')).toEqual({ ok: false, message: 'Enter your IAM username and password.' })
-    expect(signIn).not.toHaveBeenCalled()
-    expect(await login(own, '  user  ', 'secret')).toEqual({ ok: true })
-    expect(signIn).toHaveBeenCalledExactlyOnceWith('user', 'secret')
-
-    const membership = electron.handlers.get(WELCOME_IPC.tenants)!
-    expect(() => membership(foreign)).toThrow('unowned frame')
-    expect(await membership(own)).toEqual({ ok: true, signedIn: true, tenants: [{ id: 'tenant-1', name: 'Tenant One', enabled: true }] })
-    expect(tenants).toHaveBeenCalledOnce()
-
-    const select = electron.handlers.get(WELCOME_IPC.selectTenant)!
-    expect(() => select(foreign, 'tenant-1')).toThrow('unowned frame')
-    expect(await select(own, '')).toEqual({ ok: false, message: '' })
-    expect(await select(own, 42)).toEqual({ ok: false, message: '' })
-    expect(selectTenant).not.toHaveBeenCalled()
-    expect(await select(own, 'tenant-1')).toEqual({ ok: true })
-    expect(selectTenant).toHaveBeenCalledExactlyOnceWith('tenant-1')
-
-    await electron.handlers.get(WELCOME_IPC.signOut)!(own)
-    expect(signOut).toHaveBeenCalledOnce()
 
     const environment = electron.handlers.get(WELCOME_IPC.startupEnvironment)!
     expect(() => environment(foreign)).toThrow('unowned frame')
@@ -233,28 +199,21 @@ describe('desktop welcome window', () => {
     const previous = createWindow()
     const current = createWindow()
     electron.create.mockReturnValueOnce(previous).mockReturnValueOnce(current)
-    const previousSignIn = vi.fn(operations.signIn)
-    const currentSignIn = vi.fn(operations.signIn)
-    await openWelcomeWindow(resolveDesktopLocale('en'), { ...operations, signIn: previousSignIn })
-    const previousHandler = electron.handlers.get(WELCOME_IPC.signIn)!
+    const previousRead = vi.fn(operations.startupEnvironment)
+    const currentRead = vi.fn(operations.startupEnvironment)
+    await openWelcomeWindow(resolveDesktopLocale('en'), { ...operations, startupEnvironment: previousRead })
+    const previousHandler = electron.handlers.get(WELCOME_IPC.startupEnvironment)!
     const previousSender = { sender: previous.webContents, senderFrame: previous.webContents.mainFrame }
-    await openWelcomeWindow(resolveDesktopLocale('en'), { ...operations, signIn: currentSignIn })
-    const currentHandler = electron.handlers.get(WELCOME_IPC.signIn)!
-    await expect(previousHandler(previousSender, 'user', 'secret')).rejects.toThrow('unowned frame')
-    await expect(currentHandler(previousSender, 'user', 'secret')).rejects.toThrow('unowned frame')
+    await openWelcomeWindow(resolveDesktopLocale('en'), { ...operations, startupEnvironment: currentRead })
+    const currentHandler = electron.handlers.get(WELCOME_IPC.startupEnvironment)!
+    expect(() => previousHandler(previousSender)).toThrow('unowned frame')
+    expect(() => currentHandler(previousSender)).toThrow('unowned frame')
     previous.once.mock.calls[0]![1]()
-    expect(electron.handlers.get(WELCOME_IPC.signIn)).toBe(currentHandler)
-    await currentHandler({ sender: current.webContents, senderFrame: current.webContents.mainFrame }, 'user', 'secret')
-    expect(currentSignIn).toHaveBeenCalledOnce()
-    expect(previousSignIn).not.toHaveBeenCalled()
+    expect(electron.handlers.get(WELCOME_IPC.startupEnvironment)).toBe(currentHandler)
+    await currentHandler({ sender: current.webContents, senderFrame: current.webContents.mainFrame })
+    expect(currentRead).toHaveBeenCalledOnce()
+    expect(previousRead).not.toHaveBeenCalled()
     current.once.mock.calls[0]![1]()
     expect(electron.handlers.size).toBe(0)
-  })
-
-  it('shows the entry until both the IAM session and the tenant admission exist', () => {
-    expect(needsWelcome({ iamSignedIn: true, iamTenantSelected: true })).toBe(false)
-    expect(needsWelcome({ iamSignedIn: true, iamTenantSelected: false })).toBe(true)
-    expect(needsWelcome({ iamSignedIn: false, iamTenantSelected: false })).toBe(true)
-    expect(needsWelcome({ iamSignedIn: false, iamTenantSelected: true })).toBe(true)
   })
 })

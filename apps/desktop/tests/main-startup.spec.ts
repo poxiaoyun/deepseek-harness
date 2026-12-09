@@ -9,7 +9,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron'
 import { DESKTOP_IPC, type DesktopUpdateState } from '../src/ipc.ts'
-import { WELCOME_IPC } from '../src/welcome-api.ts'
 import { MANDATORY_IPC } from '../src/mandatory-update-ipc.ts'
 import { DesktopHostFatalError, DesktopHostUncleanExitError } from '../src/host-process.ts'
 import { en, zh } from '../src/locale.ts'
@@ -476,13 +475,6 @@ vi.mock('../src/welcome-backend.ts', () => ({
           ? { identity: { signedIn: true as const, tenant: { id: 'tenant-1', name: 'Tenant One', enabled: true } } }
           : {}),
       }),
-      iamLogin: async () => ({ ok: true as const }),
-      iamTenants: async () => ({ ok: true as const, signedIn: true, tenants: [{ id: 'tenant-1', name: 'Tenant One', enabled: true }] }),
-      iamSelectTenant: async (tenantId: string) => {
-        harness.iam.signedIn = true
-        harness.iam.tenantSelected = true
-        return { ok: true as const, identity: { signedIn: true as const, tenant: { id: tenantId, name: 'Tenant One', enabled: true } } }
-      },
       iamLogout: async () => {
         harness.iam.signedIn = false
         harness.iam.tenantSelected = false
@@ -1555,7 +1547,7 @@ describe('desktop main startup', () => {
   it.each([
     ['darwin', 'Command+,'],
     ['win32', 'Control+,'],
-  ] as const)('gates Settings menu availability across welcome, workspace, window restore, sign-out, and mandatory updates (%s)', async (platform, expectedAccelerator) => {
+  ] as const)('gates Settings menu availability in the signed-out workspace, after window restore, and during mandatory updates (%s)', async (platform, expectedAccelerator) => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
     harness.embeddedPolicy = { origin: 'https://policy.example.com', allowedPageOrigins: ['https://downloads.example.com'] }
     const policyFetch = vi.fn<typeof fetch>()
@@ -1568,24 +1560,14 @@ describe('desktop main startup', () => {
     const host = harness.hosts[0]!
     host.fetch.mockResolvedValueOnce(Response.json({ loggedIn: false, hasApiKey: false, writable: true, localePreference: null, themePreference: 'system' }))
     host.ready.resolve()
-    await vi.waitFor(() => { expect(harness.windows).toHaveLength(2) })
     const mainWindow = harness.windows[0]!
-    const welcomeWindow = harness.windows[1]!
+    await vi.waitFor(() => { expect(mainWindow.show).toHaveBeenCalledOnce() })
+    expect(harness.windows).toHaveLength(1)
     const registered = await Promise.resolve(invoke(DESKTOP_IPC.shortcutsGet, 'app', [
       { id: 'settings.open', defaults: { 'desktop:macos': { code: 'Comma', modifiers: ['primary'] }, 'desktop:windows': { code: 'Comma', modifiers: ['primary'] } } },
     ])) as { revision: string }
 
     const settingsItem = () => applicationMenuItems().find(item => item.id === 'dsh-settings-open')!
-    expect(settingsItem()).toMatchObject({ label: en.settingsMenu, enabled: false, accelerator: expectedAccelerator })
-    mainWindow.show.mockClear()
-    mainWindow.webContents.send.mockClear()
-    ;(settingsItem().click as () => void)()
-    expect(mainWindow.show).not.toHaveBeenCalled()
-    expect(mainWindow.webContents.send).not.toHaveBeenCalled()
-
-    await harness.handlers.get(WELCOME_IPC.selectTenant)!({
-      sender: welcomeWindow.webContents, senderFrame: welcomeWindow.webContents.mainFrame,
-    }, 'tenant-1')
     expect(settingsItem()).toMatchObject({ label: en.settingsMenu, enabled: true, accelerator: expectedAccelerator })
 
     mainWindow.minimized = true
@@ -1604,12 +1586,7 @@ describe('desktop main startup', () => {
     })
 
     await invoke(DESKTOP_IPC.iamSignOut, 'app')
-    await vi.waitFor(() => { expect(settingsItem().enabled).toBe(false) })
-    expect(harness.windows.length).toBeGreaterThanOrEqual(3)
-    const reopenedWelcome = harness.windows[2]!
-    await harness.handlers.get(WELCOME_IPC.selectTenant)!({
-      sender: reopenedWelcome.webContents, senderFrame: reopenedWelcome.webContents.mainFrame,
-    }, 'tenant-1')
+    expect(harness.windows).toHaveLength(1)
     expect(settingsItem().enabled).toBe(true)
 
     policyFetch.mockResolvedValueOnce(Response.json({ code: 40005,

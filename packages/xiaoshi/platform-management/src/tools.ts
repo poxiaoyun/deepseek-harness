@@ -20,6 +20,7 @@ import {
   prepareRequest,
   publicRoute,
   redact,
+  segment,
   toolJsonValue,
   type CatalogRoute,
   type GatewayResponse,
@@ -213,10 +214,21 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
           throw new Error('该操作超出当前租户的 Rune 业务权限范围')
         }
         const scoped = await scopeInput(entry, args, session, exec.agent, client.collect, options)
-        return collectRequired(client, entry, scoped, options)
+        return options?.scopeOnly === true ? scoped : collectRequired(client, entry, scoped, options)
       },
       // Keep mirror endpoint discovery internal to the dataset wizard.
       readMirrorEndpoints: () => request(session, { path: '/api/moha/mirror-endpoints' }),
+      readDeploymentChart({ owner, application, version, search }): Promise<GatewayResponse> {
+        // Only the deployment flow calls this. A foreign owner/version comes from
+        // a user-selected catalog row, and every read stays in Apps' catalog view.
+        const path = '/api/apps' + (owner === undefined ? '' : `/tenants/${segment(owner)}`) + '/applications'
+          + (application === undefined ? '' : `/${segment(application)}/versions`)
+          + (version === undefined ? '' : `/${segment(version)}`)
+        const query = version === undefined
+          ? { view: 'catalog', page: 1, size: application === undefined ? 20 : 25, ...(search === undefined ? {} : { search }) }
+          : { view: 'catalog' }
+        return request(session, { path, query }, { limit: 4_000_000 })
+      },
       async submit(planned: readonly PlannedStep[], title: string): Promise<SubmitResult> {
         if (!config.allowWrites()) throw new Error('该插件配置已禁用写入')
         const initial = await load()
@@ -328,7 +340,7 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
           `确认 ${entry.method} ${entry.path}`)
       }),
     registeredTool('xiaoshi_workflow',
-      'Run a guided Rune business workflow or check its resource status. Supports creating a dataset or syncing one from a mirror, deploying an application instance, and submitting a batch job. Prefill known details and let the Host collect choices and confirm writes.',
+      'Start a guided Rune workflow. For an app, call start with id apps.instance.create and put the chart name or reference in fields.application (for example system/golang). The workflow uses the current deployment scope, collects the instance name, and generates its ID. For status, use the reference returned by a submitted workflow or a known existing resource. Also supports datasets and batch jobs.',
       {
         action: { type: 'string', enum: ['start', 'status'] },
         id: str('Workflow ID, such as moha.dataset.create, apps.instance.create, batch.job.submit.'),

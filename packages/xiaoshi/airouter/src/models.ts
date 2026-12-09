@@ -175,18 +175,8 @@ export interface AirouterModelInfo extends LlmModelInfo {
   maxTokens?: number | undefined
 }
 
-/**
- * Whether one registry model carries this plugin's routing detail.
- *
- * The registry types the neutral `LlmModelInfo` fields; the settings page also
- * reads the wire id, pinned channel, and capacities this plugin publishes.
- * @param model - one model the LLM registry lists for this provider.
- * @returns true when the model came from this plugin's own adapter.
- */
-export function isAirouterModelInfo(model: LlmModelInfo): model is AirouterModelInfo {
-  const candidate: Partial<AirouterModelInfo> = model
-  return typeof candidate.wireId === 'string' && typeof candidate.preferred === 'boolean'
-}
+/** Read the model catalog of the exact login that opened Settings. */
+export type ListTenantModels = (session: TenantSession, signal?: AbortSignal) => Promise<readonly AirouterModelInfo[]>
 
 /** One resolved tenant catalog generation. */
 interface TenantCatalog {
@@ -215,8 +205,13 @@ declare module '@deepseek-ai/cordis' {
  * @param ctx - Host context carrying `llm`, `agentDefaultModel`, and `xiaoshiAuth`.
  * @param cfg - effective configuration.
  * @param options - the APIServer reader.
+ * @returns the settings reader while the tenant provider is mounted.
  */
-export function mountAirouterModels(ctx: Context, cfg: AirouterConfig, options: { getJson: GetJson }): void {
+export function mountAirouterModels(
+  ctx: Context,
+  cfg: AirouterConfig,
+  options: { getJson: GetJson },
+): ListTenantModels | undefined {
   const { getJson } = options
   const auth = ctx.get('xiaoshiAuth')
   const llm = ctx.get('llm')
@@ -333,25 +328,29 @@ export function mountAirouterModels(ctx: Context, cfg: AirouterConfig, options: 
     return { catalog, route, inner: catalog.innerAdapter(route) }
   }
 
+  const listModels = async (session?: TenantSession, signal?: AbortSignal): Promise<readonly AirouterModelInfo[]> => {
+    if (session !== undefined && getSession() !== session) throw new Error('The selected AIRouter tenant changed.')
+    const catalog = await snapshot()
+    signal?.throwIfAborted()
+    if (session !== undefined && catalog?.session !== session) throw new Error('The selected AIRouter tenant changed.')
+    return [...(catalog?.models.values() ?? [])].map(route => ({
+      provider: AIROUTER_PROVIDER,
+      id: route.id,
+      name: route.profile.name,
+      inputModalities: route.profile.input,
+      badge: visibilityBadges[route.visibility],
+      wireId: route.wireId,
+      ...(route.channel === undefined ? {} : { channel: route.channel }),
+      preferred: route.preferred,
+      ...(route.profile.contextWindow === undefined ? {} : { contextWindow: route.profile.contextWindow }),
+      ...(route.profile.maxTokens === undefined ? {} : { maxTokens: route.profile.maxTokens }),
+    }))
+  }
+
   const adapter: LlmAdapter = {
     providerInfo: () => ({ id: AIROUTER_PROVIDER, name: DISPLAY_NAME }),
     providerRetryPolicy: () => undefined,
-    async listModels(): Promise<readonly AirouterModelInfo[]> {
-      const catalog = await snapshot()
-      return [...(catalog?.models.values() ?? [])].map(route => ({
-        provider: AIROUTER_PROVIDER,
-        id: route.id,
-        name: route.profile.name,
-        inputModalities: route.profile.input,
-        badge: visibilityBadges[route.visibility],
-        // Settings page detail; the model picker only reads the fields above.
-        wireId: route.wireId,
-        ...(route.channel === undefined ? {} : { channel: route.channel }),
-        preferred: route.preferred,
-        ...(route.profile.contextWindow === undefined ? {} : { contextWindow: route.profile.contextWindow }),
-        ...(route.profile.maxTokens === undefined ? {} : { maxTokens: route.profile.maxTokens }),
-      }))
-    },
+    listModels: () => listModels(),
     async resolveModel(provider, model, signal) {
       const { route, inner } = await requireModel(model, signal)
       const result = await inner.resolveModel(provider, route.wireId, signal)
@@ -424,4 +423,5 @@ export function mountAirouterModels(ctx: Context, cfg: AirouterConfig, options: 
     if (catalog?.models.has(next.model) === true) agent.model.select(next)
     return undefined
   }, { global: true })
+  return listModels
 }

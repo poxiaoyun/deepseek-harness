@@ -31,7 +31,7 @@ import type {} from '@xiaoshiai/dsh-iam-auth'
 import { AccountInputError, isAccountEndpoint, runAccountOperation, type TenantSession } from './account.ts'
 import { resolveConfig, type AirouterConfig } from './config.ts'
 import { createServiceCredential, getJson, type ServiceToken } from './http.ts'
-import { AIROUTER_PROVIDER, isAirouterModelInfo, mountAirouterModels } from './models.ts'
+import { mountAirouterModels, type ListTenantModels } from './models.ts'
 import { errorOf, pickAudit, pickUsage, readBalance, readSummary, renderJson, windowQuery } from './usage.ts'
 import { runVoiceOperation } from './voice.ts'
 
@@ -211,6 +211,8 @@ function statusOf(error: unknown): number | undefined {
 export interface RpcHandlerOptions {
   /** Fetch implementation, for tests. */
   readonly fetchImpl?: typeof fetch | undefined
+  /** Read detailed settings rows from the mounted AIRouter catalog. */
+  readonly listModels: ListTenantModels
 }
 
 /** The browser RPC channel handler. */
@@ -225,15 +227,13 @@ export type AirouterRpcHandler = (
  * Build the browser RPC channel handler.
  * @param ctx - Host Cordis context.
  * @param cfg - effective configuration.
- * @param _serviceToken - deployment credential resolver; unused, the browser surface always uses the user's credential.
- * @param options - fetch implementation for tests.
+ * @param options - detailed tenant catalog reader and optional fetch override.
  * @returns the channel handler.
  */
 function createRpcHandler(
   ctx: Context,
   cfg: AirouterConfig,
-  _serviceToken: ServiceToken,
-  { fetchImpl }: RpcHandlerOptions = {},
+  { fetchImpl, listModels }: RpcHandlerOptions,
 ): AirouterRpcHandler {
   return async function handleRpc(endpoint, payload, signal, peer): Promise<ConnectionRpcHandlerResult> {
     if (peer === undefined || peer.principal?.kind !== 'owner') {
@@ -305,12 +305,13 @@ function createRpcHandler(
         case 'balance':
           return { ok: true, value: await readBalance(cfg, { tenantId, token, signal, fetchImpl }) }
         case 'models': {
-          // The registered adapter is this plugin's own, which advertises the settings-page detail
-          // beyond the neutral `LlmModelInfo` fields the registry types.
-          const models = await ctx.get('llm')?.listModels(AIROUTER_PROVIDER) ?? []
+          if (session === undefined || tenantId === undefined) {
+            return deny('xiaoshi-airouter/no-tenant', 'Select a tenant to list AIRouter models.')
+          }
+          const models = await listModels(session as TenantSession, signal)
           return {
             ok: true,
-            value: models.filter(isAirouterModelInfo).map(
+            value: models.map(
               ({ id, name, inputModalities, badge, wireId, channel, preferred, contextWindow, maxTokens }) =>
                 ({ id, name, inputModalities, badge, wireId, channel, preferred, contextWindow, maxTokens })),
           }
@@ -342,7 +343,13 @@ function createRpcHandler(
 export function apply(ctx: Context, config: Config): void {
   const cfg = resolveConfig(config)
   const serviceToken = createServiceCredential(cfg)
-  const rpc = createRpcHandler(ctx, cfg, serviceToken)
+  let listModels: ListTenantModels | undefined
+  const rpc = createRpcHandler(ctx, cfg, {
+    async listModels(session, signal) {
+      if (listModels === undefined) throw new Error('The AIRouter model catalog is unavailable.')
+      return listModels(session, signal)
+    },
+  })
 
   // The RPC carrier registers its route on the WebServer, so the channel is
   // opened in a scope that injects it; a profile without a WebServer keeps the
@@ -357,7 +364,9 @@ export function apply(ctx: Context, config: Config): void {
   })
 
   ctx.inject(['llm', 'agentDefaultModel', 'xiaoshiAuth'], (scope) => {
-    if (scope.xiaoshiAuth.surface === 'desktop') mountAirouterModels(scope, cfg, { getJson })
+    if (scope.xiaoshiAuth.surface !== 'desktop') return
+    listModels = mountAirouterModels(scope, cfg, { getJson })
+    return () => { listModels = undefined }
   })
 
   ctx.inject(['tools'], (toolsCtx) => {

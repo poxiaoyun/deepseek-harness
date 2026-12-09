@@ -235,10 +235,16 @@ export interface DesktopSessionStore {
   get(): DesktopSession | undefined
   /**
    * Store a freshly authenticated credential.
-   * @param input - credential, profile, lifetime, and an optional inlined avatar.
+   * @param input - credential, profile, lifetime, and any verified tenant and avatar.
    * @returns the stored session.
    */
-  set(input: { token: string; user: IamUser; ttlSeconds: number; avatar?: string | undefined }): DesktopSession
+  set(input: {
+    token: string
+    user: IamUser
+    ttlSeconds: number
+    avatar?: string | undefined
+    tenant?: IamTenant | undefined
+  }): DesktopSession
   /**
    * Bind the current login to a verified tenant and retire its previous routing lifetime.
    * @param session - the login observed by the caller.
@@ -289,13 +295,14 @@ export function createDesktopSession(options: { now?: (() => number) | undefined
       }
       return current
     },
-    set({ token, user, ttlSeconds, avatar }) {
+    set({ token, user, ttlSeconds, avatar, tenant }) {
       clear()
       lifetime = new AbortController()
       current = {
         token,
         signal: lifetime.signal,
         user,
+        ...(tenant === undefined ? {} : { tenant }),
         ...(typeof avatar === 'string' && avatar !== '' ? { avatar } : {}),
         createdAt: now(),
         expiresAt: now() + Math.max(1, Math.floor(ttlSeconds)) * 1000,

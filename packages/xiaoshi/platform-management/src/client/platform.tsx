@@ -514,6 +514,8 @@ export function WriteSettings({ t, forms, overview, refresh }: WriteSettingsProp
  */
 export function PlatformSection({ t, connection, forms }: PlatformSectionProps): JSX.Element {
   const [revision, refresh] = useState(0)
+  const [startupSettingsFailed, setStartupSettingsFailed] = useState(false)
+  const openStartupSettings = desktopBridge()?.openStartupSettings
   const reload = useCallback(() => { refresh(value => value + 1) }, [])
   const overview = useChannel<PlatformOverview>(connection, PLATFORM_CHANNEL, 'overview', '', revision, t('failed'))
   const coverageState = useChannel<Coverage>(connection, PLATFORM_CHANNEL, 'coverage', '', revision, t('failed'))
@@ -525,8 +527,15 @@ export function PlatformSection({ t, connection, forms }: PlatformSectionProps):
   const billing = coverageState.data?.billing
   return <SettingsPage
     title={t('title')}
-    controls={action(t('refresh'), reload, { disabled: overview.loading })}
+    controls={<>
+      {openStartupSettings === undefined ? null : action(t('startupSettings'), () => {
+        setStartupSettingsFailed(false)
+        void openStartupSettings().catch(() => { setStartupSettingsFailed(true) })
+      })}
+      {action(t('refresh'), reload, { disabled: overview.loading })}
+    </>}
   >
+    {startupSettingsFailed ? <p role="alert" style={accountErrorStyle}>{t('failed')}</p> : null}
     {loadStatus(t, overview, reload)}
     {overview.data === undefined ? null : <GatewaySettings t={t} connection={connection} overview={overview} refresh={reload} />}
     <SettingsGroup title={t('scope')} note={t('scopeHint')}>

@@ -1,4 +1,4 @@
-/** Native welcome window and its presentation-only renderer. */
+/** Native startup settings window and its presentation-only renderer. */
 
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -52,7 +52,7 @@ let disposeActiveHandlers: (() => void) | undefined
  * Open the process's sole welcome window with desktop-owned operations.
  * Replaces IPC ownership immediately; the caller closes the previous native window.
  * @param locale - shell-owned localized copy.
- * @param operations - IAM sign-in and tenant admission actions performed by the shell.
+ * @param operations - startup and branding actions performed by the shell.
  * @returns the visible window; a failed load destroys it before rejecting.
  */
 export async function openWelcomeWindow(locale: DesktopLocale, operations: WelcomeOperations): Promise<BrowserWindow> {
@@ -101,27 +101,6 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
   })
   ipcMain.handle(WELCOME_IPC.chooseRuneLogo, event => changeLogo(event, false))
   ipcMain.handle(WELCOME_IPC.resetRuneLogo, event => changeLogo(event, true))
-  ipcMain.handle(WELCOME_IPC.signIn, async (event, username: unknown, password: unknown) => {
-    assertSender(event)
-    if (typeof username !== 'string' || username.trim() === ''
-      || typeof password !== 'string' || password === '') {
-      return { ok: false, message: 'Enter your IAM username and password.' }
-    }
-    return operations.signIn(username.trim(), password)
-  })
-  ipcMain.handle(WELCOME_IPC.tenants, (event) => {
-    assertSender(event)
-    return operations.tenants()
-  })
-  ipcMain.handle(WELCOME_IPC.selectTenant, (event, tenantId: unknown) => {
-    assertSender(event)
-    return typeof tenantId === 'string' && tenantId !== ''
-      ? operations.selectTenant(tenantId) : { ok: false, message: '' }
-  })
-  ipcMain.handle(WELCOME_IPC.signOut, (event) => {
-    assertSender(event)
-    return operations.signOut()
-  })
   ipcMain.handle(WELCOME_IPC.startupEnvironment, (event) => {
     assertSender(event)
     return operations.startupEnvironment()
@@ -140,7 +119,6 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     if (!window.isDestroyed()) window.destroy()
     throw error
   }
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Another window can replace ownership during loadFile.
-  if (active && !window.isDestroyed()) window.show()
+  if (disposeActiveHandlers === disposeHandlers && !window.isDestroyed()) window.show()
   return window
 }

@@ -423,20 +423,30 @@ function assertSchema(value: unknown, schema: unknown, document: OpenApiDocument
 export function prepareRequest(route: CatalogRoute, input: OperationInput = {}): PreparedRequest {
   if (route.unsupported) throw new Error(route.unsupported)
   const pathParams = input.pathParams ?? {}
-  const query = input.query ?? {}
-  for (const [label, value] of Object.entries({ pathParams, query })) {
+  const inputQuery = input.query ?? {}
+  for (const [label, value] of Object.entries({ pathParams, query: inputQuery })) {
     if (!isObject(value)) throw new Error(`${label} 必须是对象`)
   }
+  const query = { ...inputQuery }
   const headers: Record<string, string> = {}
   for (const parameter of parametersOf(route)) {
     const key = parameter.name ?? ''
     const header = key.toLowerCase()
     const source = parameter.in === 'path' ? pathParams : parameter.in === 'query' ? query : undefined
-    const value = source !== undefined
+    let value = source !== undefined
       ? (Object.hasOwn(source, key) ? source[key] : undefined)
       : parameter.in === 'header' && header === 'if-match' ? input.ifMatch
         : parameter.in === 'header' && header === 'idempotency-key' ? input.idempotencyKey
           : undefined
+    // Rune's pagination travels as URL text even when the caller supplies a number.
+    if (parameter.in === 'query' && ['page', 'size', 'limit'].includes(key) && typeof value === 'number'
+      && Number.isSafeInteger(value)) {
+      const schema = dereference(route.document, parameter.schema)
+      if (isObject(schema) && schema.type === 'string') {
+        value = String(value)
+        query[key] = value
+      }
+    }
     if (value === undefined && parameter.required) throw new Error(`缺少 ${parameter.in ?? ''} 参数 ${key}`)
     if (value !== undefined) assertSchema(value, parameter.schema, route.document, key)
   }

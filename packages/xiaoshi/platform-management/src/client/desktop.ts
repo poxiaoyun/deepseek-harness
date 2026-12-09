@@ -8,6 +8,10 @@ export interface DesktopIdentity {
 
 /** Identity and sign-out operations the Desktop preload exposes. */
 export interface DesktopIdentityBridge {
+  /** Start the external browser sign-in. */
+  xiaoshiSignIn?: () => Promise<void>
+  /** Open desktop startup settings. */
+  openStartupSettings?: () => Promise<void>
   /** Read the current identity snapshot. */
   xiaoshiIdentity?: () => DesktopIdentity | undefined
   /**

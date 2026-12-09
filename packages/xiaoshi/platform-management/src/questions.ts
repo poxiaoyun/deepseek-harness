@@ -47,12 +47,16 @@ export type CollectedInput = {
 
 /** How one operation collects its missing values. */
 export interface CollectOptions {
+  /** Resolve the target first, before a guided deployment builds its body. */
+  readonly scopeOnly?: boolean
   /** Whether a write must carry a JSON body even when the schema declares none. */
   readonly requireBody?: boolean | undefined
   /** Extra body fields a guided workflow requires. */
   readonly workflowBodyFields?: Record<string, unknown> | undefined
   /** Whether an already-confirmed scope is reused instead of re-asked. */
   readonly preserveReference?: boolean | undefined
+  /** Keep the current deployment target ahead of conversation hints. */
+  readonly preferActiveScope?: boolean | undefined
 }
 
 /** One question card plus the mutation that applies its answer. */

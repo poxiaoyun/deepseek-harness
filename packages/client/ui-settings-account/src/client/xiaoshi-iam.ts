@@ -21,6 +21,8 @@ export interface XiaoshiIam {
   subscribe(listener: () => void): () => void
   /** @returns the latest Host-owned session snapshot. */
   getSnapshot(): XiaoshiIamState
+  /** @returns after opening the Rune authorization page. */
+  signIn(): Promise<void>
   /** @returns after the Host forgets the IAM session and the snapshot refreshes. */
   signOut(): Promise<void>
 }
@@ -39,6 +41,7 @@ export function createXiaoshiIam(connection: ConnectionHandle): XiaoshiIam {
     xiaoshiIdentity?: () => XiaoshiIamState | undefined
     subscribeXiaoshiIdentity?: (listener: (identity: XiaoshiIamState | undefined) => void) => () => void
     xiaoshiSignOut?: () => Promise<void>
+    xiaoshiSignIn?: () => Promise<void>
   } }).dshDesktop
   let snapshot: XiaoshiIamState = desktop?.xiaoshiIdentity?.() ?? { signedIn: false }
   const listeners = new Set<() => void>()
@@ -125,6 +128,10 @@ export function createXiaoshiIam(connection: ConnectionHandle): XiaoshiIam {
       }
     },
     getSnapshot: () => snapshot,
+    async signIn() {
+      if (desktop?.xiaoshiSignIn === undefined) throw new Error('Rune sign-in is unavailable')
+      await desktop.xiaoshiSignIn()
+    },
     async signOut() {
       if (desktop?.xiaoshiSignOut !== undefined) {
         await desktop.xiaoshiSignOut()

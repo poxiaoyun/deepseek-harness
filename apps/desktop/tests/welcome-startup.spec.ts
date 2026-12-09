@@ -1,7 +1,7 @@
 vi.mock('../src/web-document.ts', () => ({
   serveWebDocument: vi.fn(), forwardWebRequest: vi.fn(), removeLegacyHostCookies: async () => {},
 }))
-/** Welcome startup uses the Host before transitioning to the workspace. */
+/** Desktop startup, browser authorization, and account updates. */
 
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BrowserWindowConstructorOptions } from 'electron'
@@ -32,13 +32,14 @@ const state = vi.hoisted(() => ({
   openDevTools: vi.fn(),
   closeWelcome: vi.fn(),
   welcomeLocale: undefined as DesktopLocale | undefined,
-  iam: { signedIn: false, tenantSelected: false },
-  tenants: [{ id: 'tenant-1', name: 'Tenant One', enabled: true }, { id: 'tenant-2', name: 'Tenant Two', enabled: false }],
   iamStatus: vi.fn(async () => ({ signedIn: false, tenantSelected: false })),
-  iamLogin: vi.fn(async (_username: string, _password: string) => ({ ok: true as const })),
-  iamTenants: vi.fn(async () => ({ ok: true as const, signedIn: true, tenants: [] as { id: string; name: string; enabled: boolean }[] })),
-  iamSelectTenant: vi.fn<(tenantId: string) => Promise<{ ok: boolean; message?: string; identity?: unknown }>>()
-    .mockResolvedValue({ ok: true }),
+  external: vi.fn(async () => {}),
+  iamBrowserOrigin: vi.fn(async () => 'https://rune.test'),
+  iamBrowserLogin: vi.fn(async (_token: string, _tenant: string | undefined, _signal: AbortSignal) => ({
+    signedIn: true as const, user: { name: 'member' }, tenant: { id: 'team', name: 'Team', enabled: true },
+  })),
+  acceptBrowserSignIn: undefined as ((token: string, tenant: string | undefined, signal: AbortSignal) => Promise<void>) | undefined,
+  cancelBrowserSignIn: vi.fn(),
   iamLogout: vi.fn(async () => {}),
   preference: 'zh',
   themePreference: 'system',
@@ -98,6 +99,7 @@ vi.mock('electron', () => ({
     async loadURL(url: string) { state.contents = this.webContents; await state.loadWorkspace(url); this.ready?.() }
   },
   nativeTheme: state.nativeTheme,
+  shell: { openExternal: state.external },
   session: { defaultSession: {
     on: vi.fn(), cookies: {},
     setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), webRequest: { onBeforeSendHeaders: vi.fn() },
@@ -155,9 +157,8 @@ vi.mock('../src/welcome-backend.ts', () => ({
       state: state.accountState,
     },
     iamStatus: state.iamStatus,
-    iamLogin: state.iamLogin,
-    iamTenants: state.iamTenants,
-    iamSelectTenant: state.iamSelectTenant,
+    iamBrowserOrigin: state.iamBrowserOrigin,
+    iamBrowserLogin: state.iamBrowserLogin,
     iamLogout: state.iamLogout,
   }),
 }))
@@ -174,6 +175,12 @@ vi.mock('../src/update-coordinator.ts', () => ({ DesktopUpdateCoordinator: class
   check = vi.fn(async () => this.state)
   dispose = vi.fn()
 } }))
+vi.mock('../src/rune-browser-sign-in.ts', () => ({
+  beginRuneBrowserSignIn: async (origin: string, callback: NonNullable<typeof state.acceptBrowserSignIn>) => {
+    state.acceptBrowserSignIn = callback
+    return { url: `${origin}/authorize`, close: state.cancelBrowserSignIn }
+  },
+}))
 vi.mock('../src/welcome-window.ts', () => ({
   openWelcomeWindow: async (locale: DesktopLocale, operations: WelcomeOperations) => {
     state.welcomeLocale = locale
@@ -192,26 +199,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it.each([false, true])('starts IAM welcome onboarding without carrying update focus into sign-in (Windows update=%s)', async (updated) => {
+it.each([false, true])('opens the home while signed out and updates the existing window after browser login (Windows update=%s)', async (updated) => {
   vi.resetModules()
   vi.clearAllMocks()
   state.preference = 'zh'
   state.themePreference = updated ? 'dark' : 'light'
   state.hasApiKey = false
   state.operations = undefined
-  state.iam.signedIn = false
-  state.iam.tenantSelected = false
-  state.iamStatus.mockImplementation(async () => ({ signedIn: state.iam.signedIn, tenantSelected: state.iam.tenantSelected }))
-  state.iamTenants.mockImplementation(async () => ({ ok: true as const, signedIn: true, tenants: state.tenants }))
-  state.iamSelectTenant.mockImplementation(async (tenantId: string) => {
-    state.iam.signedIn = true
-    state.iam.tenantSelected = true
-    return { ok: true as const, identity: { signedIn: true as const, tenant: { id: tenantId, name: 'Tenant One', enabled: true } } }
-  })
-  state.iamLogout.mockImplementation(async () => {
-    state.iam.signedIn = false
-    state.iam.tenantSelected = false
-  })
   if (updated) vi.stubGlobal('process', { ...process, platform: 'win32', argv: ['desktop', '--updated'] })
   vi.useFakeTimers()
   vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3')
@@ -225,12 +219,7 @@ it.each([false, true])('starts IAM welcome onboarding without carrying update fo
   vi.stubEnv('DSH_DESKTOP_MANDATORY_UPDATE_CONFIG', undefined)
   vi.stubEnv('DSH_DESKTOP_UPDATE_JOURNAL_DIR', undefined)
   const reading = Promise.withResolvers<undefined>()
-  const loading = Promise.withResolvers<undefined>()
   state.beforeRead.mockReturnValueOnce(reading.promise)
-  state.beforeWelcome.mockImplementationOnce(async () => {
-    expect(state.nativeTheme.themeSource).toBe(state.themePreference)
-    await loading.promise
-  })
   const activate = () => {
     state.appListeners.get('second-instance')!()
     state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'dsh://open')
@@ -240,51 +229,37 @@ it.each([false, true])('starts IAM welcome onboarding without carrying update fo
   try {
     activate()
     expect(state.showWorkspace).not.toHaveBeenCalled()
-    reading.resolve(undefined)
-    await vi.waitFor(() => { expect(state.beforeWelcome).toHaveBeenCalledOnce() })
-    activate()
-    expect(state.showWorkspace).not.toHaveBeenCalled()
   } finally {
     reading.resolve(undefined)
-    loading.resolve(undefined)
   }
-  await vi.waitFor(() => { expect(state.operations).toBeDefined() })
+  await vi.waitFor(() => { expect(state.showWorkspace).toHaveBeenCalledOnce() })
   expect(state.startHost).toHaveBeenCalledOnce()
-  // The workspace stays hidden until a tenant admits the IAM session.
   expect(state.loadWorkspace).toHaveBeenCalledExactlyOnceWith('dsh-app://app/')
-  expect(state.showWorkspace).not.toHaveBeenCalled()
-  expect(state.welcomeLocale).toMatchObject({ id: 'zh-CN' })
+  expect(state.beforeWelcome).not.toHaveBeenCalled()
   expect(state.dialogLocale!().id).toBe('zh-CN')
-
-  const operations = state.operations!
-  expect(await operations.signIn('user', 'secret')).toEqual({ ok: true })
-  expect(state.iamLogin).toHaveBeenCalledExactlyOnceWith('user', 'secret')
-  expect(await operations.tenants()).toEqual({ ok: true, signedIn: true, tenants: state.tenants })
-
-  // A refused admission keeps the entry open and never navigates the workspace.
-  state.iamSelectTenant.mockResolvedValueOnce({ ok: false, message: 'no admission' })
-  expect(await operations.selectTenant('tenant-1')).toEqual({ ok: false, message: 'no admission' })
-  expect(state.loadWorkspace).toHaveBeenCalledOnce()
-  expect(state.showWorkspace).not.toHaveBeenCalled()
-
-  expect(await operations.selectTenant('tenant-1')).toEqual({ ok: true })
-  expect(state.loadWorkspace).toHaveBeenLastCalledWith('dsh-app://app/')
-  expect(state.showWorkspace).toHaveBeenCalledOnce()
-  expect(state.moveTopWorkspace).not.toHaveBeenCalled()
-  expect(state.focusWorkspace).not.toHaveBeenCalled()
+  expect(state.nativeTheme.themeSource).toBe(state.themePreference)
   expect(state.windowOptions).toMatchObject({
-    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 18 }, vibrancy: 'sidebar' } : {}),
     webPreferences: { contextIsolation: true, sandbox: true },
   })
-  expect(state.closeWelcome).toHaveBeenCalledOnce()
-  activate()
-  expect(state.showWorkspace).toHaveBeenCalledTimes(3)
-  expect(state.quit).not.toHaveBeenCalled()
-  expect(state.stopHost).not.toHaveBeenCalled()
+  expect(state.moveTopWorkspace).toHaveBeenCalledTimes(updated ? 1 : 0)
 
   const contents = state.contents as { mainFrame: { url: string }; send: ReturnType<typeof vi.fn> }
   expect(contents.send).toHaveBeenCalledWith(DESKTOP_IPC.enterWorkspace)
   const event = { sender: contents, senderFrame: contents.mainFrame }
+  const signIn = state.handlers.get(DESKTOP_IPC.iamSignIn)!
+  expect(() => signIn({ ...event, senderFrame: {} })).toThrow()
+  await signIn(event)
+  expect(state.external).toHaveBeenCalledExactlyOnceWith('https://rune.test/authorize')
+  const signal = new AbortController().signal
+  await state.acceptBrowserSignIn!('credential', 'team', signal)
+  expect(state.iamBrowserLogin).toHaveBeenCalledExactlyOnceWith('credential', 'team', signal)
+  expect(contents.send).toHaveBeenLastCalledWith(DESKTOP_IPC.iamIdentity, {
+    signedIn: true, user: { name: 'member' }, tenant: { id: 'team', name: 'Team', enabled: true },
+  })
+  expect(state.showWorkspace).toHaveBeenCalledTimes(2)
+  activate()
+  expect(state.showWorkspace).toHaveBeenCalledTimes(4)
+
   const bootstrap = state.handlers.get(DESKTOP_IPC.localeBootstrap)!
   expect(await bootstrap(event)).toEqual({ languages: ['en-US'], preference: 'zh' })
   state.preference = 'en'
@@ -299,12 +274,16 @@ it.each([false, true])('starts IAM welcome onboarding without carrying update fo
   expect(state.menu).toHaveBeenCalledTimes(initialMenus + 1)
   expect(await bootstrap(event)).toEqual({ languages: ['en-US'], preference: 'en' })
 
-  // Signing out from the workspace returns to the native entry with a fresh session.
-  const welcomeCount = state.beforeWelcome.mock.calls.length
   await state.handlers.get(DESKTOP_IPC.iamSignOut)!(event)
-  await vi.waitFor(() => { expect(state.beforeWelcome).toHaveBeenCalledTimes(welcomeCount + 1) })
   expect(state.iamLogout).toHaveBeenCalledOnce()
+  expect(state.cancelBrowserSignIn).toHaveBeenCalledOnce()
+  expect(contents.send).toHaveBeenLastCalledWith(DESKTOP_IPC.iamIdentity, undefined)
+  expect(state.loadWorkspace).toHaveBeenCalledOnce()
   expect(state.iamStatus).toHaveBeenCalled()
+  expect(state.beforeWelcome).not.toHaveBeenCalled()
+  expect(state.quit).not.toHaveBeenCalled()
+  expect(state.stopHost).not.toHaveBeenCalled()
+  await state.handlers.get(DESKTOP_IPC.openStartupSettings)!(event)
+  expect(state.beforeWelcome).toHaveBeenCalledOnce()
   expect(state.operations).toBeDefined()
-  expect(state.operations).not.toBe(operations)
 })

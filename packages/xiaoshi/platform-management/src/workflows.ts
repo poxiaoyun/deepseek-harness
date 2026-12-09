@@ -9,6 +9,7 @@ import {
   type GatewayResponse,
 } from '@xiaoshiai/dsh-gateway'
 import type { CollectedInput, CollectOptions, QuestionCard } from './questions.ts'
+import { planDeployment, type DeploymentChartRead } from './deployment.ts'
 import { isUnset } from './values.ts'
 
 /** How one route is addressed by a workflow step. */
@@ -56,6 +57,8 @@ export interface WorkflowRuntime {
   input(binding: RouteBinding, args: CollectedInput, options?: CollectOptions): Promise<CollectedInput>
   /** List the configured mirror endpoints; internal to the dataset wizard. */
   readMirrorEndpoints(): Promise<GatewayResponse>
+  /** Read Apps catalog and version data for the deployment wizard. */
+  readDeploymentChart(read: DeploymentChartRead): Promise<GatewayResponse>
   /** Confirm and submit one write plan. */
   submit(planned: readonly PlannedStep[], title: string): Promise<SubmitResult>
 }
@@ -247,34 +250,28 @@ async function datasetPlan(
 }
 
 /**
- * Build the planner of one workload creation.
- * @param kind - workload kind shown to the user.
- * @param create - the creation route.
- * @param identityField - body field that names the created resource.
- * @returns the planner.
+ * Plan one Batch submission.
+ * @param runtime - the workflow runtime.
+ * @param input - the task settings and requested scope.
+ * @returns the approved operation's draft and status reference.
  */
-function workloadPlan(kind: string, create: RouteBinding, identityField: string) {
-  return async (runtime: WorkflowRuntime, input: Record<string, unknown>): Promise<WorkflowPlan> => {
-    const requestedScope = Object.fromEntries(scope.filter(key => input[key] !== undefined).map(key => [key, input[key]]))
-    const idempotencyKey = create === submitJob
-      ? (typeof input.idempotencyKey === 'string' ? input.idempotencyKey : randomUUID())
-      : undefined
-    const operation = await runtime.input(create, {
-      pathParams: requestedScope,
-      ...(isObject(input.query) ? { query: input.query } : {}),
-      body: input.body,
-      ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
-    }, { requireBody: true, workflowBodyFields: { [identityField]: { type: 'string', minLength: 1 } } })
-    const { pathParams, body } = operation
-    if (!isObject(body)) throw new Error('请求体必须是一个 JSON 对象')
-    const name = body[identityField]
-    if (typeof name !== 'string' || !name.trim()) throw new Error('请求体必须包含可用于查询状态的名称')
-    if (create !== submitJob) segment(name)
-    return {
-      title: `${kind} ${name}`,
-      steps: [{ route: create, input: operation, name: kind }],
-      reference: { ...pathParams, name, ...(idempotencyKey === undefined ? {} : { idempotencyKey }) },
-    }
+async function batchPlan(runtime: WorkflowRuntime, input: Record<string, unknown>): Promise<WorkflowPlan> {
+  const requestedScope = Object.fromEntries(scope.filter(key => input[key] !== undefined).map(key => [key, input[key]]))
+  const idempotencyKey = typeof input.idempotencyKey === 'string' ? input.idempotencyKey : randomUUID()
+  const operation = await runtime.input(submitJob, {
+    pathParams: requestedScope,
+    ...(isObject(input.query) ? { query: input.query } : {}),
+    body: input.body,
+    idempotencyKey,
+  }, { requireBody: true, workflowBodyFields: { name: { type: 'string', minLength: 1 } } })
+  const { pathParams, body } = operation
+  if (!isObject(body)) throw new Error('请求体必须是一个 JSON 对象')
+  const name = body.name
+  if (typeof name !== 'string' || !name.trim()) throw new Error('请求体必须包含可用于查询状态的名称')
+  return {
+    title: `提交批任务 ${name}`,
+    steps: [{ route: submitJob, input: operation, name: '提交批任务' }],
+    reference: { ...pathParams, name, idempotencyKey },
   }
 }
 
@@ -296,14 +293,24 @@ async function resourceStatus(
   const input = await runtime.input(selector, {
     pathParams: {
       ...Object.fromEntries(scope.map(field => [field, reference[field]])),
-      [key]: reference[referenceKey],
+      [key]: key === 'instance' ? reference.instanceId ?? reference.name : reference[referenceKey],
     },
   }, { preserveReference: true })
-  const result = await runtime.read(selector, input)
   const pathParams = input.pathParams ?? {}
   const identifier = pathParams[key]
   const selectedScope = Object.fromEntries(Object.entries(pathParams).filter(([field]) => field !== key))
-  return { reference: { ...reference, ...selectedScope, [referenceKey]: identifier }, status: result.data }
+  const resolved = {
+    ...reference, ...selectedScope, [referenceKey]: identifier,
+    ...(key === 'instance' ? { instanceId: identifier } : {}),
+  }
+  try {
+    return { reference: resolved, status: (await runtime.read(selector, input)).data }
+  } catch (error) {
+    if (key !== 'instance' || !(error instanceof GatewayError) || error.status !== 404) throw error
+    return { reference: resolved, status: {
+      phase: 'not_found', message: '指定工作空间未找到该实例。部署成功后，请使用返回的实例引用查询。',
+    } }
+  }
 }
 
 /**
@@ -354,7 +361,7 @@ const definitions: WorkflowDefinition[] = [
     id: 'apps.instance.create',
     service: 'apps',
     title: '创建应用实例并查询 Installer 状态',
-    plan: workloadPlan('创建应用实例', createApp, 'id'),
+    plan: (runtime, input) => planDeployment(runtime, input, createApp),
     matches: entry => sameOperation(entry, createApp),
     status: (runtime, reference) => resourceStatus(runtime, reference, readApp, 'instance'),
   },
@@ -362,7 +369,7 @@ const definitions: WorkflowDefinition[] = [
     id: 'batch.job.submit',
     service: 'batch',
     title: '提交批任务并查询状态',
-    plan: workloadPlan('提交批任务', submitJob, 'name'),
+    plan: batchPlan,
     matches: entry => sameOperation(entry, submitJob),
     status: (runtime, reference) => resourceStatus(runtime, reference, readJob, 'job'),
   },

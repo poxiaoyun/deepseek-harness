@@ -1,4 +1,4 @@
-/** The Desktop sign-in surface: one RPC channel behind the welcome and settings pages. */
+/** Desktop account state and the Host side of browser authorization. */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { ConnectionRpcHandlerResult, PeerScope } from '@deepseek-ai/dsh-client-connection'
@@ -10,6 +10,7 @@ import {
   desktopScopeOptions,
   fetchAvatarDataUrl,
   fetchDesktopTenants,
+  fetchProfile,
   iamRequest,
   LoginError,
   loginWithApiKey,
@@ -82,6 +83,33 @@ export function mountDesktop(
       switch (endpoint) {
         case 'status':
           return { ok: true, value: status() }
+        case 'browserLoginOrigin':
+          if (peer.principal.kind !== 'owner') return deny('xiaoshi-iam/forbidden', 'An owner session is required.')
+          return { ok: true, value: new URL(cfg.apiserverUrl).origin }
+        case 'browserLogin': {
+          if (peer.principal.kind !== 'owner') return deny('xiaoshi-iam/forbidden', 'An owner session is required.')
+          const input = asRecord(payload)
+          const token = input?.token
+          if (typeof token !== 'string' || !/^[\x21-\x7e]{1,16000}$/.test(token)) {
+            return deny('xiaoshi-iam/bad-request', loginErrorMessage('bad_request'))
+          }
+          const browserSignal = signal ?? AbortSignal.timeout(cfg.requestTimeoutMs * 2)
+          const previous = desktopSession.get()
+          const [user, tenants] = await Promise.all([
+            fetchProfile(cfg, { token, signal: browserSignal }),
+            fetchDesktopTenants(cfg, { token, signal: browserSignal }),
+          ])
+          if (user.name === '') throw new LoginError('upstream_error')
+          const enabled = tenants.filter(tenant => tenant.enabled)
+          const tenant = enabled.find(item => item.id === input?.tenant)
+            ?? enabled.find(item => item.id === user.name) ?? enabled[0]
+          const avatar = await fetchAvatarDataUrl(cfg, token, user.name)
+          browserSignal.throwIfAborted()
+          if (desktopSession.get() !== previous) return deny('xiaoshi-iam/session-changed', loginErrorMessage('invalid_credentials'))
+          desktopSession.set({ token, user, avatar, tenant, ttlSeconds: cfg.sessionTtlSeconds })
+          ctx.emit('llm/models-updated', 'xiaoshi-airouter')
+          return { ok: true, value: status() }
+        }
         case 'updateProfile': {
           if (peer.principal.kind !== 'owner') return deny('xiaoshi-iam/forbidden', 'An owner session is required.')
           const session = desktopSession.get()

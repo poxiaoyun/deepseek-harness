@@ -1,0 +1,181 @@
+/** Resolve a Console application and collect its Chart values before planning an instance create. */
+
+import { createHash } from 'node:crypto'
+import { GatewayError, isBusinessTenant, isObject } from '@xiaoshiai/dsh-gateway'
+import { pinyin } from 'pinyin-pro'
+import { chartValues } from './deployment-values.ts'
+import type { RouteBinding, WorkflowRuntime } from './workflows.ts'
+
+/** One internal read of the Apps deployment catalog. */
+export interface DeploymentChartRead {
+  readonly owner?: string | undefined
+  readonly application?: string | undefined
+  readonly version?: string | undefined
+  readonly search?: string | undefined
+}
+
+interface Chart {
+  owner: string
+  id: string
+  name: string
+  latest?: string | undefined
+}
+
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
+
+function instanceIdFor(name: string): string {
+  const slug = name.replace(/[\u4e00-\u9fa5]+/g, word => pinyin(word, { toneType: 'none' }))
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^[^a-z]+/, '')
+    .slice(0, 63)
+    .replace(/-+$/, '')
+  return slug || `app-${createHash('sha256').update(name).digest('hex').slice(0, 12)}`
+}
+
+function rows(data: unknown): Record<string, unknown>[] {
+  const items: unknown[] = isObject(data) && Array.isArray(data.items) ? data.items : []
+  return items.filter(isObject)
+}
+
+/** Ask for a value drawn from the supplied catalog rows. */
+async function choose<T>(runtime: WorkflowRuntime, id: string, question: string, options: Map<string, T>): Promise<T> {
+  const answers = await runtime.collect([{ id, question, options: [...options.keys()].map(label => ({ label })) }])
+  const value = options.get(answers[id] ?? '')
+  if (value === undefined) throw new Error(`请选择有效的${question}选项`)
+  return value
+}
+
+async function findChart(runtime: WorkflowRuntime, tenant: string, hint: string | undefined): Promise<Chart> {
+  const qualified = /^([^/]+)\/([^/:@]+)/.exec(hint ?? '')
+  const preferredOwner = qualified?.[1]
+  let search = qualified?.[2] ?? hint
+  while (true) {
+    const sources = [...new Set([tenant, 'system', undefined])]
+    const catalogs = await Promise.all(sources.map(async (owner) => {
+      try {
+        return { owner, items: rows((await runtime.readDeploymentChart({ owner, search })).data) }
+      } catch (error) {
+        if (error instanceof GatewayError && [403, 404].includes(error.status ?? 0)) return { owner, items: [] }
+        throw error
+      }
+    }))
+    const charts = new Map<string, Chart>()
+    for (const { owner, items } of catalogs) {
+      for (const row of items) {
+        const chartOwner = row.tenant ?? owner
+        const labels = isObject(row.labels) ? row.labels : {}
+        if (!isBusinessTenant(chartOwner) || !isBusinessTenant(row.id)
+          || labels['app.xiaoshiai.cn/domain'] === 'system') continue
+        const latest = isObject(row.latestVersion) ? row.latestVersion : {}
+        const key = `${chartOwner}/${row.id}`
+        charts.set(key, {
+          owner: chartOwner, id: row.id,
+          name: text(latest.displayName) ?? text(row.name) ?? row.id, latest: text(latest.version),
+        })
+      }
+    }
+    if (charts.size > 0) {
+      const ordered = [...charts.values()].sort((a, b) => {
+        const rank = (chart: Chart): number => Number(chart.id === search) + Number(chart.owner === preferredOwner)
+        return rank(b) - rank(a)
+      })
+      const options = new Map<string, Chart | 'search'>(ordered.map(chart => [
+        `${chart.name}（${chart.owner}/${chart.id}）`, chart,
+      ]))
+      options.set('按名称重新搜索', 'search')
+      const selected = await choose(runtime, 'chart', '选择要部署的应用', options)
+      if (selected !== 'search') return selected
+    }
+    const answer = await runtime.collect([{
+      id: 'chart-search',
+      question: charts.size === 0 ? '没有找到匹配的应用，输入应用名称重新搜索' : '输入要搜索的应用名称',
+    }])
+    search = text(answer['chart-search'])
+    if (search === undefined) throw new Error('请输入要搜索的应用名称')
+  }
+}
+
+async function readVersion(
+  runtime: WorkflowRuntime,
+  chart: Chart,
+  requested: string | undefined,
+  hint: string | undefined,
+): Promise<{ reference: string; schema: Record<string, unknown> }> {
+  const base = { owner: chart.owner, application: chart.id }
+  const qualifiedPrefix = `${chart.owner}/${chart.id}:`
+  const hintedVersion = hint?.startsWith(qualifiedPrefix) === true ? hint.slice(qualifiedPrefix.length).split('@')[0] : undefined
+  const preferredVersion = requested ?? hintedVersion
+  // Console lists the visible versions first and reads the full artifact only for the selected version.
+  const listed = rows((await runtime.readDeploymentChart(base)).data)
+  const options = new Map<string, string>()
+  for (const item of listed) {
+    if (typeof item.id !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9.+_-]*$/.test(item.id)) continue
+    options.set(item.deprecated === true ? `${item.id}（已弃用）` : item.id, item.id)
+  }
+  const preferred = [...options].find(([, version]) => version === (preferredVersion ?? chart.latest))
+  if (options.size === 0) throw new Error('所选应用没有可部署的版本')
+  if (preferred !== undefined) options.delete(preferred[0])
+  const ordered = preferred === undefined ? options : new Map([preferred, ...options])
+  const version = await choose(runtime, 'chart-version', '选择应用版本', ordered)
+  const selected = await chartVersion(runtime, base, version)
+  if (hint?.startsWith(`${qualifiedPrefix}${version}@`) === true && selected.reference !== hint) {
+    throw new Error('所选应用版本的内容已变化，请重新选择部署版本')
+  }
+  return selected
+}
+
+async function chartVersion(runtime: WorkflowRuntime, base: { owner: string; application: string }, version: string) {
+  const { data } = await runtime.readDeploymentChart({ ...base, version })
+  const canonical = `${base.owner}/${base.application}:${version}`
+  if (!isObject(data) || typeof data.reference !== 'string' || data.reference.split('@')[0] !== canonical
+    || (data.reference !== canonical && !/^sha256:[a-f0-9]{64}$/.test(data.reference.slice(canonical.length + 1)))) {
+    throw new Error('应用版本缺少有效的部署引用，请重新选择版本')
+  }
+  let schema: unknown = {}
+  if (typeof data.schema === 'string' && data.schema !== '') {
+    try {
+      schema = JSON.parse(Buffer.from(data.schema, 'base64').toString('utf8'))
+    } catch {
+      throw new Error('所选应用版本的配置 Schema 无法读取')
+    }
+  }
+  if (!isObject(schema)) throw new Error('所选应用版本的配置 Schema 无法读取')
+  return { reference: data.reference, schema }
+}
+
+/**
+ * Use the Console catalog, version, and Chart schema to build a workspace instance.
+ * @param runtime - signed-in reads and question cards for this operation.
+ * @param input - user-provided scope, chart hint, and known settings.
+ * @param create - bound workspace instance creation route.
+ * @returns the plan and the reference used to query deployment status.
+ */
+export async function planDeployment(runtime: WorkflowRuntime, input: Record<string, unknown>, create: RouteBinding) {
+  const requestedScope = { tenant: input.tenant, cluster: input.cluster, workspace: input.workspace }
+  const operation = await runtime.input(create, {
+    pathParams: requestedScope,
+    ...(isObject(input.query) ? { query: input.query } : {}),
+  }, { scopeOnly: true, preferActiveScope: true })
+  const { pathParams } = operation
+  if (typeof pathParams?.tenant !== 'string') throw new Error('请先选择 Rune 业务租户')
+  const known = isObject(input.body) ? input.body : {}
+  const hint = text(input.application ?? known.application)
+  const chart = await findChart(runtime, pathParams.tenant, hint)
+  const { reference, schema } = await readVersion(runtime, chart, text(input.version), hint)
+  const suppliedId = text(input.instanceId ?? known.id)
+  const name = text(input.name ?? known.name) ?? suppliedId
+    ?? text((await runtime.collect([{ id: 'instance-name', question: '输入实例名称' }]))['instance-name'])
+  if (name === undefined) throw new Error('请输入实例名称')
+  const id = suppliedId ?? instanceIdFor(name)
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(id)) throw new Error('实例 ID 格式无效')
+  const description = text(input.description ?? known.description)
+  const values = await chartValues(runtime, schema, pathParams, input.values ?? known.values)
+  const body = { ...known, id, name, ...(description === undefined ? {} : { description }), application: reference, values }
+  return {
+    title: `确认部署 ${chart.name} · ${name}`,
+    steps: [{ route: create, input: { ...operation, body }, name: '创建应用实例' }],
+    reference: { ...pathParams, name: id, instanceId: id },
+  }
+}

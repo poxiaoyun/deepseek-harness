@@ -275,7 +275,8 @@ const PLATFORM: Record<'en' | 'zh', Dict> = {
   en: {
     title: 'Platform connection',
     gateway: 'APIServer',
-    gatewayHint: 'Platform operations, your account and model services all call this address. Change it from the sign-in page startup settings, then restart.',
+    gatewayHint: 'Platform operations, your account and model services all use this address. Change it in Startup settings.',
+    startupSettings: 'Startup settings',
     source: 'Source', sourceEnv: 'Startup environment', sourceConfig: 'Bundle configuration',
     sourceDefault: 'Built-in default',
     check: 'Check connection', checking: 'Checking…', reachable: 'Reachable', unreachable: 'Unreachable',
@@ -336,7 +337,8 @@ const PLATFORM: Record<'en' | 'zh', Dict> = {
   zh: {
     title: '平台连接',
     gateway: 'APIServer',
-    gatewayHint: '平台操作、账号与模型服务都通过该地址调用接口。修改地址请在登录页「启动设置」中完成，并重启桌面端。',
+    gatewayHint: '平台操作、账号与模型服务都通过该地址调用接口。可在「启动设置」中修改。',
+    startupSettings: '启动设置',
     source: '来源', sourceEnv: '启动环境', sourceConfig: 'Bundle 配置', sourceDefault: '内置默认值',
     check: '检查连接', checking: '检查中…', reachable: '可达', unreachable: '不可达',
     latency: '延迟', version: 'APIServer 版本', health: '健康检查', timeout: '网关未在超时时间内响应。',

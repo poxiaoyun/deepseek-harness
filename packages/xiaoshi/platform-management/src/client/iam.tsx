@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties, FormEvent, JSX } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import { Choices, Detail, SettingsPage, Skeleton, action } from './primitives.tsx'
+import { Detail, SettingsPage, Skeleton, action } from './primitives.tsx'
 import { buttonStyle, inputStyle, statLabelStyle } from './styles.ts'
 import { desktopBridge } from './desktop.ts'
 import { IAM_CHANNEL, type ChannelConnection, type IamStatus } from './wire.ts'
@@ -32,24 +32,11 @@ interface IamView {
   readonly expiresAt?: number
 }
 
-/** Sign-in credentials the form edits. */
-interface Credentials {
-  /** Username of the password mode. */
-  readonly username: string
-  /** Password of the password mode. */
-  readonly password: string
-  /** Key of the API-key mode. */
-  readonly apikey: string
-}
-
 /** The state a signed-out page starts from and falls back to. */
 const SIGNED_OUT: IamView = { loading: false, signedIn: false }
 
 /** The state before the first status read settles. */
 const PENDING: IamView = { loading: true, signedIn: false }
-
-/** The credentials an emptied form carries. */
-const EMPTY_CREDENTIALS: Credentials = { username: '', password: '', apikey: '' }
 
 /** Avatar box geometry, shared by the image and its initial fallback. */
 const avatarStyle: CSSProperties = {
@@ -119,9 +106,7 @@ export function IamAvatar({ avatar, name }: IamAvatarProps): JSX.Element {
  */
 export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
   const [state, setState] = useState<IamView>(PENDING)
-  const [mode, setMode] = useState('password')
   const [displayName, setDisplayName] = useState<string | null>(null)
-  const [form, setForm] = useState<Credentials>(EMPTY_CREDENTIALS)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -133,34 +118,30 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
 
   useEffect(() => {
     const controller = new AbortController()
-    void call('status', {}, controller.signal).then(
-      (result) => {
-        if (controller.signal.aborted) return
+    let revision = 0
+    const refresh = (): void => {
+      const observed = ++revision
+      void call('status', {}, controller.signal).then((result) => {
+        if (controller.signal.aborted || observed !== revision) return
         setState(result.ok ? readStatus(result.value as IamStatus) : SIGNED_OUT)
-      },
-      (_failure: unknown) => {
-        if (!controller.signal.aborted) setState(SIGNED_OUT)
-      },
-    )
-    return () => { controller.abort() }
+      }, () => {
+        if (!controller.signal.aborted && observed === revision) setState(SIGNED_OUT)
+      })
+    }
+    const dispose = desktopBridge()?.subscribeXiaoshiIdentity?.(() => { refresh() })
+    refresh()
+    return () => { controller.abort(); dispose?.() }
   }, [call])
 
-  const submit = async (): Promise<void> => {
+  const signIn = async (): Promise<void> => {
+    const open = desktopBridge()?.xiaoshiSignIn
+    if (open === undefined) { setError(t('failed')); return }
     setBusy(true)
     setError(null)
     try {
-      const payload = mode === 'password'
-        ? { mode, username: form.username, password: form.password }
-        : { mode, apikey: form.apikey }
-      const result = await call('login', payload)
-      if (result.ok) {
-        setState(readStatus(result.value as IamStatus))
-        setForm(EMPTY_CREDENTIALS)
-      } else {
-        setError(result.error.message === '' ? t('failed') : result.error.message)
-      }
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t('failed'))
+      await open()
+    } catch {
+      setError(t('failed'))
     } finally {
       setBusy(false)
     }
@@ -191,6 +172,7 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
       const desktop = desktopBridge()
       if (typeof desktop?.xiaoshiSignOut === 'function') {
         await desktop.xiaoshiSignOut()
+        setState(SIGNED_OUT)
       } else {
         const result = await call('logout', {})
         if (!result.ok) throw new Error(result.error.message === '' ? t('failed') : result.error.message)
@@ -263,62 +245,8 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
 
   return <SettingsPage title={t('title')} subtitle={t('hint')}>
     <div className="xs-box xs-panel">
-      <Choices
-        label={t('title')}
-        value={mode}
-        change={setMode}
-        options={[['password', t('passwordMode')], ['apikey', t('apiKeyMode')]]}
-      />
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          void submit()
-        }}
-        className="xs-content"
-      >
-        {mode === 'password'
-          ? <>
-            <label style={{ display: 'grid', gap: 5 }}>
-              <span style={statLabelStyle}>{t('username')}</span>
-              <input
-                name="username"
-                autoComplete="username"
-                value={form.username}
-                onChange={(event) => { setForm(current => ({ ...current, username: event.target.value })) }}
-                style={inputStyle}
-                required={true}
-              />
-            </label>
-            <label style={{ display: 'grid', gap: 5 }}>
-              <span style={statLabelStyle}>{t('password')}</span>
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                value={form.password}
-                onChange={(event) => { setForm(current => ({ ...current, password: event.target.value })) }}
-                style={inputStyle}
-                required={true}
-              />
-            </label>
-          </>
-          : <label style={{ display: 'grid', gap: 5 }}>
-            <span style={statLabelStyle}>{t('apiKey')}</span>
-            <input
-              name="apikey"
-              autoComplete="off"
-              spellCheck={false}
-              value={form.apikey}
-              onChange={(event) => { setForm(current => ({ ...current, apikey: event.target.value })) }}
-              style={inputStyle}
-              required={true}
-            />
-          </label>}
-        {error === null ? null : <p role="alert" className="xs-failure" style={{ margin: 0, fontSize: 12.5 }}>{error}</p>}
-        <div className="xs-inline">
-          <button type="submit" disabled={busy} style={buttonStyle(true)}>{t('signIn')}</button>
-        </div>
-      </form>
+      {action(t('signIn'), () => { void signIn() }, { disabled: busy, primary: true })}
+      {error === null ? null : <p role="alert" className="xs-failure">{error}</p>}
     </div>
   </SettingsPage>
 }
