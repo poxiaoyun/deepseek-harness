@@ -239,6 +239,7 @@ export class ModelsSettingsStore {
     private readonly ctx: ClientContext,
     private readonly schema: SettingsSchemaOperations,
     private readonly describeFace: SettingsDescribeFace,
+    private readonly customOnly = false,
   ) {}
 
   /**
@@ -300,7 +301,7 @@ export class ModelsSettingsStore {
         apiKeyEnv: entry.provider === 'deepseek-account' ? undefined : apiKeyEnvOf(namespace, entry.settingsPath, this.schema),
         credential: undefined,
       }
-    })
+    }).filter(row => !this.customOnly || (row.adapterNs === PI_AI_ADAPTER_NS && row.configured))
     if (rows.some(row => row.entry.provider === 'deepseek-account')) {
       const catalog = await this.ctx.remote.session.modelCatalog()
       for (const row of rows) {

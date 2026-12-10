@@ -8,9 +8,8 @@
 
 # ── retired DeepSeek-hosted surfaces ────────────────────────────────────────
 #
-# The Rune gateway owns model routing, credentials, and the account page, so
-# the native adapter, the DeepSeek account provider, the pi-ai provider twin,
-# and the two Client pages that edit them never mount.
+# The Rune gateway provides the platform models and account. The dormant
+# pi-ai adapter serves endpoints explicitly configured in Models settings.
 
 - id: llm-deepseek
   disabled: true
@@ -18,11 +17,10 @@
 - id: llm-deepseek-account
   disabled: true
 
-- id: llm-pi-ai
-  disabled: true
-
 - id: ui-settings-models
-  disabled: true
+  config:
+    customOnly: true
+    credentialOnboarding: false
 
 - id: ui-account-notifications
   disabled: true

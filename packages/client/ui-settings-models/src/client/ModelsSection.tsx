@@ -53,6 +53,8 @@ export interface ModelsSectionInjected {
   schema: SettingsSchemaOperations
   /** Section copy. */
   t: (key: keyof typeof en) => string
+  /** Present the endpoint-only Models settings surface. */
+  customOnly?: boolean
 }
 
 /**
@@ -255,11 +257,16 @@ export function ModelsSection(props: ModelsSectionProps): ReactNode {
     controller === undefined || useSnapshot === undefined || operations === undefined
     || schema === undefined || t === undefined
   ) return null
-  return <Loaded injected={{ controller, useSnapshot, operations, schema, t }} renderSlot={renderSlot} />
+  return <Loaded
+    injected={{ controller, useSnapshot, operations, schema, t, customOnly: props.customOnly === true }}
+    renderSlot={renderSlot}
+  />
 }
 
 function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderSlot: ModelsRenderSlot }): ReactNode {
-  const { controller, operations, schema, t } = injected
+  const { controller, operations, schema, t, customOnly = false } = injected
+  const title = t(customOnly ? 'customModelsTitle' : 'title')
+  const intro = t(customOnly ? 'customModelsIntro' : 'intro')
   const snapshot = injected.useSnapshot(value => value)
   const state = { ...snapshot, rows: snapshot.rows.map(row => row.entry.provider === 'deepseek-account'
     ? { ...row, entry: { ...row.entry, displayName: t('deepSeekAccount') } } : row) }
@@ -359,8 +366,8 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   if (!hasReadySnapshot && state.status !== 'ready') {
     return (
       <div className={styles['section']}>
-        <h2 className={styles['title']}>{t('title')}</h2>
-        <p className={styles['intro']}>{t('intro')}</p>
+        <h2 className={styles['title']}>{title}</h2>
+        <p className={styles['intro']}>{intro}</p>
       </div>
     )
   }
@@ -381,7 +388,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   const anyUsable = state.rows.some(providerUsable)
   const configured = state.rows.filter(row => row.configured)
   const configurable = state.rows.filter(row => state.namespaces.has(row.entry.settingsNs))
-  const addable: AddableRow[] = state.rows.flatMap((row) => {
+  const addable: AddableRow[] = customOnly ? [] : state.rows.flatMap((row) => {
     const namespace = state.namespaces.get(row.entry.settingsNs)
     return namespace === undefined || row.configured ? [] : [{ row, namespace }]
   })
@@ -390,6 +397,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   // there is nothing to declare and the mode is not offered.
   const piAi = state.namespaces.get(PI_AI_ADAPTER_NS)
   const protocols = protocolChoices(piAi, PI_AI_PROFILE_PATH, schema)
+    .filter(protocol => !customOnly || protocol === 'openai-completions')
   const reasoningLevels = reasoningLevelChoices(piAi, PI_AI_PROFILE_PATH, schema)
   // Each mode is offered while its namespace is mounted and enabled while it
   // has something to offer; the card shows the chosen mode where both are
@@ -397,7 +405,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   // the shown mode or has been shown since the card opened — derived, so a
   // refresh that changes which modes are offered can never leave the card
   // without a panel.
-  const catalogOffered = configurable.length > 0
+  const catalogOffered = !customOnly && configurable.length > 0
   const catalogEnabled = addable.length > 0
   const customOffered = piAi !== undefined
   const customEnabled = protocols.length > 0
@@ -423,13 +431,50 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   const addRow = draft === undefined
     ? undefined
     : state.rows.find(row => row.entry.provider === draft.target.provider)
+  const customForm = piAi === undefined ? null : (
+    <CustomProviderCard
+      simple={customOnly}
+      taken={state.rows.map(row => row.entry.provider)}
+      protocols={protocols}
+      reasoningLevels={reasoningLevels}
+      revision={piAi.revision}
+      operations={operations}
+      t={t}
+      readOnly={!state.writable}
+      onClose={(changed) => {
+        closeAdd()
+        if (changed) void controller.load()
+      }}
+      onBusyChange={setCustomBusy}
+    />
+  )
 
   return (
     <div className={styles['section']}>
-      <div className={styles['sectionHeader']}>
-        <h2 className={styles['title']}>{t('title')}</h2>
-        <p className={styles['intro']}>{t('intro')}</p>
-      </div>
+      {customOnly ? (
+        <div className={styles['customHeader']}>
+          <div>
+            <h2 className={styles['title']}>{title}</h2>
+            <p className={styles['intro']}>{intro}</p>
+          </div>
+          <Button
+            variant="outline" icon={<IconPlusOutlineRegular size={14} />}
+            disabled={!state.writable || state.status !== 'ready' || !customEnabled}
+            onClick={() => {
+              setSavedTarget(undefined)
+              setEditing(undefined)
+              setAddOpen(true)
+            }}
+          >
+            {t('addCustomModel')}
+          </Button>
+        </div>
+      ) : (
+        <div className={styles['sectionHeader']}>
+          <h2 className={styles['title']}>{title}</h2>
+          <p className={styles['intro']}>{intro}</p>
+        </div>
+      )}
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
       {savedIdentity === undefined
         ? null
@@ -472,6 +517,8 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
             )
           }
           const open = !addOpen && editing?.provider === row.entry.provider
+          const baseURL = customOnly ? schema.getPath(namespace.value, [...target.settingsPath, 'baseURL']) : undefined
+          const endpoint = typeof baseURL === 'string' && URL.canParse(baseURL) ? new URL(baseURL).host : undefined
           const credentialConfigured = row.credential?.configured === true
           const credentialMissing = !credentialConfigured
             && row.apiKeyEnv !== undefined
@@ -481,8 +528,9 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
               <div className={styles['rowHead']}>
                 <span className={styles['rowIdentity']}>
                   <span className={styles['rowName']}>{row.entry.displayName}</span>
+                  {endpoint === undefined || open ? null : <span className={styles['editorRoute']}>{endpoint}</span>}
                   {/* The open card edits this route, so it names the id its settings are stored under. */}
-                  {open && row.entry.provider !== row.entry.displayName
+                  {!customOnly && open && row.entry.provider !== row.entry.displayName
                     ? <span className={styles['editorRoute']}>{row.entry.provider}</span>
                     : null}
                   {/* Only the adapter can tell a hand-declared route from a
@@ -591,8 +639,20 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
           )
         })}
       </ul>
-      <div className={styles['addBlock']}>
-        {addOpen
+      {customOnly && (
+        <Modal
+          open={addOpen}
+          onClose={() => { if (!customBusy) closeAdd() }}
+          title={t('addCustomModel')}
+          description={t('protocolOpenAiCompletions')}
+          closeLabel={t('close')}
+          className={styles['customDialog'] as string}
+        >
+          {addOpen ? customForm : null}
+        </Modal>
+      )}
+      <div className={customOnly ? undefined : styles['addBlock']} hidden={customOnly}>
+        {!customOnly && addOpen
           ? (
             <div className={styles['addCard']}>
               <div className={styles['addModes']}>
@@ -624,8 +684,8 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                     />
                   )
                   : (
-                    // One mode alone has no switch to name it, so the card
-                    // carries the mode as its title instead.
+                  // One mode alone has no switch to name it, so the card
+                  // carries the mode as its title instead.
                     <div className={styles['editorHeader']}>
                       <span className={styles['editorTitle']}>{t(mode === 'catalog' ? 'addCatalog' : 'addCustom')}</span>
                     </div>
@@ -697,29 +757,16 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                     hidden={mode !== 'custom'}
                     className={styles['addPanel']}
                   >
-                    <CustomProviderCard
-                      taken={state.rows.map(row => row.entry.provider)}
-                      protocols={protocols}
-                      reasoningLevels={reasoningLevels}
-                      revision={piAi.revision}
-                      operations={operations}
-                      t={t}
-                      readOnly={!state.writable}
-                      onClose={(changed) => {
-                        closeAdd()
-                        if (changed) void controller.load()
-                      }}
-                      onBusyChange={setCustomBusy}
-                    />
+                    {customForm}
                   </div>
                 )
                 : null}
             </div>
           )
-          : catalogOffered || customOffered
+          : !customOnly && (catalogOffered || customOffered)
             ? (
-              // One entry for both ways to gain a provider; the card behind it
-              // splits them. Full width, so it lines up with the rows above.
+            // One entry for both ways to gain a provider; the card behind it
+            // splits them. Full width, so it lines up with the rows above.
               <div className={styles['addActions']}>
                 <button
                   type="button"

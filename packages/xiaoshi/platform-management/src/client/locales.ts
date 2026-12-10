@@ -12,7 +12,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     /** IAM sign-in page copy. */
     xiaoshiIam: string
     /** AIRouter usage and model page copy. */
-    xiaoshiAirouter: string
     /** AIRouter account page copy. */
     xiaoshiAirouterAccount: string
     /** Platform connection page copy. */
@@ -25,7 +24,6 @@ export const BRAND_NS = 'xiaoshiBrand'
 /** Namespace of the IAM sign-in page. */
 export const IAM_NS = 'xiaoshiIam'
 /** Namespace of the AIRouter usage and model pages. */
-export const AIROUTER_NS = 'xiaoshiAirouter'
 /** Namespace of the AIRouter account pages. */
 export const ACCOUNT_NS = 'xiaoshiAirouterAccount'
 /** Namespace of the platform connection page. */
@@ -93,35 +91,6 @@ const AIROUTER_ACCESS: Record<'en' | 'zh', Dict> = {
   },
 }
 
-const AIROUTER: Record<'en' | 'zh', Dict> = {
-  en: {
-    ...AIROUTER_ACCESS.en,
-    models: 'Models',
-    modelsEmpty: 'No models are available in the selected tenant.',
-    vision: 'Text and images', textOnly: 'Text', input: 'Inputs', tenant: 'Tenant', visibility: 'Visibility',
-    allModels: 'All visibility levels', privateModels: 'Private', tenantModels: 'Tenant', publicModels: 'Public',
-    findModel: 'Search models', noMatches: 'No matching models.', refresh: 'Refresh',
-    loading: 'Loading…',
-    retry: 'Retry',
-    failed: 'Could not read AIRouter data.',
-    modelTotal: 'Models', visionModels: 'Image input', recommended: 'Recommended',
-    contextWindow: 'Context', maxOutput: 'Max output', channel: 'Route', vendorOther: 'Other',
-  },
-  zh: {
-    ...AIROUTER_ACCESS.zh,
-    models: '模型',
-    modelsEmpty: '当前租户没有可用模型。',
-    vision: '文本和图片', textOnly: '文本', input: '输入', tenant: '租户', visibility: '可见性',
-    allModels: '全部可见性', privateModels: '私有', tenantModels: '租户内公开', publicModels: '公开',
-    findModel: '搜索模型', noMatches: '没有匹配的模型。', refresh: '刷新',
-    loading: '加载中…',
-    retry: '重试',
-    failed: '无法读取 AIRouter 数据。',
-    modelTotal: '模型总数', visionModels: '支持图片', recommended: '推荐',
-    contextWindow: '上下文', maxOutput: '最大输出', channel: '线路', vendorOther: '其他',
-  },
-}
-
 const ACCOUNT_EN: Dict = {
   ...AIROUTER_ACCESS.en,
   plans: 'Plans and billing', keys: 'API keys',
@@ -154,7 +123,7 @@ const ACCOUNT_EN: Dict = {
   optional: 'Optional limits', enableKey: 'Enable key', disableKey: 'Disable key',
   adminDisabled: 'Disabled by an administrator',
   keysHint: 'This tenant has no API keys. Manage keys in the Rune Console.',
-  keyInUse: 'Current inference key', noCurrentKey: 'No usable inference key in this tenant.',
+  keyInUse: 'Current AIRouter key', noCurrentKey: 'No usable AIRouter key in this tenant.',
   currentKeyUnavailable: 'Could not determine the current inference key.',
   concurrency: 'Concurrency', weeklyQuota: 'Weekly token quota', quotaDays: 'Quota period in days',
   voice: 'Voice', transcribe: 'Transcribe', speech: 'Read aloud', voiceFile: 'Audio file',
@@ -198,7 +167,7 @@ const ACCOUNT_ZH: Dict = {
   saved: '已保存', keyName: '名称', expiresAt: '有效期', noExpiry: '永不过期',
   optional: '可选限额', enableKey: '启用 Key', disableKey: '停用 Key', adminDisabled: '由管理员停用',
   keysHint: '当前租户没有 API Key。可在 Rune Console 管理。',
-  keyInUse: '当前推理使用', noCurrentKey: '当前租户没有可用的推理 API Key。',
+  keyInUse: 'AIRouter 当前使用', noCurrentKey: '当前租户没有可用的 AIRouter API Key。',
   currentKeyUnavailable: '暂时无法确认当前使用的推理 API Key。',
   concurrency: '并发数', weeklyQuota: '每周 Token 额度', quotaDays: '额度周期天数',
   voice: '语音', transcribe: '语音转写', speech: '朗读', voiceFile: '音频文件', voiceRecord: '录音',
@@ -301,7 +270,6 @@ const PLATFORM: Record<'en' | 'zh', Dict> = {
 const NAMESPACES: readonly (readonly [string, Record<'en' | 'zh', Dict>])[] = [
   [BRAND_NS, BRAND],
   [IAM_NS, IAM],
-  [AIROUTER_NS, AIROUTER],
   [ACCOUNT_NS, { en: ACCOUNT_EN, zh: ACCOUNT_ZH }],
   [PLATFORM_NS, PLATFORM],
 ]

@@ -5,7 +5,6 @@
  */
 import { useEffect, useState } from 'react'
 import type { ConnectionHandle, ConnectionRpcResult } from '@deepseek-ai/dsh-client-connection/client'
-import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 
 /** Absolute logical channel of the IAM service. */
 export const IAM_CHANNEL = '/xiaoshi-iam'
@@ -149,28 +148,6 @@ export interface AccountScope {
   readonly tenantName: string
   /** Origin of the Rune Console served by the configured gateway. */
   readonly consoleOrigin?: string
-}
-
-/** One model the tenant may call. */
-export interface ModelRow {
-  /** Catalogue identity. */
-  readonly id: string
-  /** Display name. */
-  readonly name: string
-  /** Wire model id, when it differs from the display name. */
-  readonly wireId?: string
-  /** Whether the catalogue recommends this model. */
-  readonly preferred?: boolean
-  /** Visibility badge and its tone. */
-  readonly badge?: { readonly tone: string; readonly text: LocalizedText }
-  /** Accepted input modalities. */
-  readonly inputModalities?: readonly string[]
-  /** Context window in tokens. */
-  readonly contextWindow?: number
-  /** Maximum output tokens. */
-  readonly maxTokens?: number
-  /** Route that serves the model. */
-  readonly channel?: string
 }
 
 /** One quota limit assigned to the member. */

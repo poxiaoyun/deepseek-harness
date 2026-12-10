@@ -3,9 +3,6 @@ import type { JSX, ReactNode } from 'react'
 import { buttonStyle, cardStyle, inputStyle, sectionTitleStyle } from './styles.ts'
 import type { ChannelState } from './wire.ts'
 
-/** One metric cell of a {@link Metrics} grid. */
-export type MetricRow = readonly [label: string, value: ReactNode, key?: string]
-
 /** One column of a {@link Records} table. */
 export interface RecordColumn {
   /** Column header text. */
@@ -70,12 +67,6 @@ export interface CellTitleProps {
   readonly title?: string | undefined
   /** Secondary cell line. */
   readonly detail?: ReactNode | undefined
-}
-
-/** Props of {@link Metrics}. */
-export interface MetricsProps {
-  /** Metric cells. */
-  readonly items: readonly MetricRow[]
 }
 
 /** Props of {@link Records}. */
@@ -204,20 +195,6 @@ export function CellTitle({ title, detail }: CellTitleProps): JSX.Element {
     <span className="xs-cell-title">{title ?? '—'}</span>
     {detail === undefined || detail === null || detail === '' ? null : <span className="xs-subtext">{detail}</span>}
   </div>
-}
-
-/**
- * A definition grid of metric cells.
- * @param props - metric cells.
- * @returns the grid element.
- */
-export function Metrics({ items }: MetricsProps): JSX.Element {
-  return <dl className="xs-box xs-metrics">
-    {items.map(([label, value, key]) => <div key={key ?? label}>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>)}
-  </dl>
 }
 
 /**

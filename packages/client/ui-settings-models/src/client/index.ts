@@ -83,6 +83,7 @@ export const inject = [
  */
 export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): void {
   const nativeShell = 'dshDesktop' in globalThis
+  const customOnly = config.customOnly.get() === true
   // Whether the official-DeepSeek step opens on its own; the native shell owns its own onboarding.
   const automatic: ObservableSnapshot<boolean> = {
     getSnapshot: () => !nativeShell && (config.credentialOnboarding.get() ?? ABSENT_CREDENTIAL_ONBOARDING),
@@ -94,7 +95,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
   // Bound once here, where the Remote namespaces are declared in this plugin's
   // own `inject`; the cards receive callbacks and never a context.
   const operations = createModelsOperations(ctx)
-  const controller = new ModelsSettingsStore(ctx, schema, ctx.configForms.describe())
+  const controller = new ModelsSettingsStore(ctx, schema, ctx.configForms.describe(), customOnly)
   // Registration-time text (the nav label thunk) and the inject faces share
   // one bound translate; copy freshness rides the locale revision.
   const t = ctx.locale.bind(NS) as ModelsSectionInjected['t']
@@ -104,6 +105,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
     operations,
     schema,
     t,
+    customOnly,
   })
   const deepSeekOnboardingInjected = (): DeepSeekOnboardingInjected => ({
     track: (name, attributes) => ctx.get('productAnalytics')?.track(name, attributes),
@@ -143,7 +145,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
     id: 'models',
-    order: 10,
+    order: customOnly ? 7 : 10,
     label: () => t('nav'),
     inject: injected,
     children: {
@@ -151,6 +153,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
       'settings.models.footer': { kind: 'list', scope: 'root' },
     },
   }, ModelsSection))
+  if (customOnly) return
   if (!nativeShell) ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
     name: 'settings.onboarding',
     id: 'welcome-notice',

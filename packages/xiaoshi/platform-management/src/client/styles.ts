@@ -214,10 +214,6 @@ const SETTINGS_CSS = `
   .xs-group h3 { font-size: 14px; line-height: 1.45; font-weight: 600; margin: 0; }
   .xs-group-meta { margin: 0; }
   .xs-box { min-width: 0; border-radius: var(--dsw-radius-xl); background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); }
-  .xs-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr)); gap: 14px 16px; padding: 14px; margin: 0; }
-  .xs-metrics > div { min-width: 0; }
-  .xs-metrics dt { font-size: 12px; line-height: 1.45; color: var(--dsw-alias-label-secondary); margin: 0 0 4px; }
-  .xs-metrics dd { font-size: 19px; font-weight: 650; line-height: 1.25; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
   .xs-state { padding: 12px 14px; margin: 0; font-size: 13px; overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary); }
   .xs-panel { padding: 12px 14px; min-width: 0; display: grid; gap: 10px; }
   .xs-panel-value { font-size: 13px; line-height: 1.5; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
@@ -321,9 +317,6 @@ const SETTINGS_CSS = `
   .xs-tool { padding: 12px 14px; display: grid; gap: 4px; }
   .xs-tool-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
   .xs-chip-row { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-  .xs-model-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px; }
-  .xs-model { padding: 12px 14px; display: grid; gap: 8px; align-content: start; }
-  .xs-model-name { font-size: 13.5px; font-weight: 650; overflow-wrap: anywhere; }
   @container xs-settings (max-width: 480px) {
     .xs-table, .xs-table tbody { display: block; }
     .xs-table colgroup { display: none; }

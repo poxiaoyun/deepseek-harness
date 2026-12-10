@@ -4,7 +4,6 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
-import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import type { ConfigForms } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -12,14 +11,14 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  ACCOUNT_NS, AIROUTER_NS, BRAND_NS, IAM_NS, PLATFORM_NS, registerDictionaries,
+  ACCOUNT_NS, BRAND_NS, IAM_NS, PLATFORM_NS, registerDictionaries,
 } from './locales.ts'
 import { installRuneLogoStyles, installSettingsStyles, installTitle } from './styles.ts'
 import { hasDesktop } from './desktop.ts'
 import { HeroBrandMarkEntry, SidebarBrandMarkEntry } from './brand.tsx'
 import { IamSection } from './iam.tsx'
 import {
-  AirouterModelsEntry, BillingEntry, KeysEntry, VoiceComposer, VoiceEntry,
+  BillingEntry, KeysEntry, VoiceComposer, VoiceEntry,
 } from './account.tsx'
 import { PlatformSection, sectionIcon, type SectionIconKind } from './platform.tsx'
 
@@ -71,7 +70,6 @@ export function apply(ctx: Context): void {
     'xiaoshi: dictionaries',
   )
   const iamT = ctx.locale.bind(IAM_NS)
-  const airouterT = ctx.locale.bind(AIROUTER_NS)
   const accountT = ctx.locale.bind(ACCOUNT_NS)
   const platformT = ctx.locale.bind(PLATFORM_NS)
   const connection = ctx.get('connection') as ConnectionHandle | undefined
@@ -112,15 +110,6 @@ export function apply(ctx: Context): void {
     locale: IAM_NS,
     inject: () => ({ connection }),
   }, IamSection))
-
-  ctx.slots.inject('settings.section', () => ctx.slots.register({
-    name: 'settings.section',
-    id: 'models',
-    order: 7,
-    label: () => airouterT('models'),
-    locale: AIROUTER_NS,
-    inject: () => ({ connection, resolveText: (text: LocalizedText) => ctx.locale.resolveText(text) }),
-  }, AirouterModelsEntry))
 
   ctx.slots.inject('conversation.input.activity', () => ctx.slots.register({
     name: 'conversation.input.activity',

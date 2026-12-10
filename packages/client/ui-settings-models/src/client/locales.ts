@@ -2,6 +2,13 @@
 
 /** English strings (the key-set source of truth for this pair). */
 export const en = {
+  customModelsTitle: 'Custom models',
+  customModelsIntro: 'Connect to an OpenAI-compatible endpoint with its own API key.',
+  addCustomModel: 'Add model',
+  customConnected: 'Connected. Select a model or enter its ID.',
+  customTestConnection: 'Test connection',
+  customModelIdPlaceholder: 'Enter the model ID used by the provider',
+  customSave: 'Save',
   nav: 'Models',
   deepSeekAccount: 'DeepSeek Account',
   title: 'Models',
@@ -181,6 +188,13 @@ export type ModelsKey = keyof typeof en
 
 /** Chinese strings (same keys as {@link en}). */
 export const zh: { [Key in keyof typeof en]: string } = {
+  customModelsTitle: '自定义模型',
+  customModelsIntro: '通过 OpenAI 兼容 API 接入自定义模型，每个模型使用单独配置的 API Key。',
+  addCustomModel: '添加模型',
+  customConnected: '连接成功。请选择模型或输入模型 ID。',
+  customTestConnection: '测试连接',
+  customModelIdPlaceholder: '输入供应商提供的模型 ID',
+  customSave: '保存',
   nav: '模型',
   deepSeekAccount: 'DeepSeek 账号',
   title: '模型',
@@ -357,6 +371,13 @@ export const zh: { [Key in keyof typeof en]: string } = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
+  customModelsTitle: 'カスタムモデル',
+  customModelsIntro: 'OpenAI 互換のエンドポイントに専用の API キーで接続します。',
+  addCustomModel: 'モデルを追加',
+  customConnected: '接続しました。モデルを選ぶか ID を入力してください。',
+  customTestConnection: '接続をテスト',
+  customModelIdPlaceholder: 'プロバイダーのモデル ID を入力',
+  customSave: '保存',
   'nav': 'モデル',
   'deepSeekAccount': 'DeepSeekアカウント',
   'title': 'モデル',
@@ -533,6 +554,13 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
+  customModelsTitle: 'Modelos personalizados',
+  customModelsIntro: 'Conecta un endpoint compatible con OpenAI con su propia clave API.',
+  addCustomModel: 'Añadir modelo',
+  customConnected: 'Conexión correcta. Selecciona un modelo o introduce su ID.',
+  customTestConnection: 'Probar conexión',
+  customModelIdPlaceholder: 'Introduce el ID que usa el proveedor',
+  customSave: 'Guardar',
   nav: 'Modelos',
   deepSeekAccount: 'Cuenta DeepSeek',
   title: 'Modelos',
@@ -709,6 +737,13 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
+  customModelsTitle: 'Modèles personnalisés',
+  customModelsIntro: 'Connectez un endpoint compatible avec OpenAI en utilisant sa propre clé API.',
+  addCustomModel: 'Ajouter un modèle',
+  customConnected: 'Connexion établie. Sélectionnez un modèle ou saisissez son ID.',
+  customTestConnection: 'Tester la connexion',
+  customModelIdPlaceholder: 'Saisissez l’identifiant utilisé par le fournisseur',
+  customSave: 'Enregistrer',
   nav: 'Modèles',
   deepSeekAccount: 'Compte DeepSeek',
   title: 'Modèles',
@@ -885,6 +920,13 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
+  customModelsTitle: 'Benutzerdefinierte Modelle',
+  customModelsIntro: 'Verbinde einen OpenAI-kompatiblen Endpunkt mit seinem eigenen API-Schlüssel.',
+  addCustomModel: 'Modell hinzufügen',
+  customConnected: 'Verbindung hergestellt. Wähle ein Modell oder gib seine ID ein.',
+  customTestConnection: 'Verbindung testen',
+  customModelIdPlaceholder: 'Modell-ID des Anbieters eingeben',
+  customSave: 'Speichern',
   nav: 'Modelle',
   deepSeekAccount: 'DeepSeek-Konto',
   title: 'Modelle',
@@ -1061,6 +1103,13 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
+  customModelsTitle: 'Пользовательские модели',
+  customModelsIntro: 'Подключите совместимый с OpenAI API со своим ключом.',
+  addCustomModel: 'Добавить модель',
+  customConnected: 'Подключено. Выберите модель или введите её ID.',
+  customTestConnection: 'Проверить подключение',
+  customModelIdPlaceholder: 'Введите ID модели у поставщика',
+  customSave: 'Сохранить',
   nav: 'Модели',
   deepSeekAccount: 'DeepSeek Аккаунт',
   title: 'Модели',
@@ -1237,6 +1286,13 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
+  customModelsTitle: 'Modelos personalizados',
+  customModelsIntro: 'Conecte um endpoint compatível com OpenAI com a própria chave de API.',
+  addCustomModel: 'Adicionar modelo',
+  customConnected: 'Conexão estabelecida. Selecione um modelo ou informe seu ID.',
+  customTestConnection: 'Testar conexão',
+  customModelIdPlaceholder: 'Informe o ID usado pelo provedor',
+  customSave: 'Salvar',
   nav: 'Modelos',
   deepSeekAccount: 'DeepSeek Conta',
   title: 'Modelos',

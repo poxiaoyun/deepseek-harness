@@ -25,14 +25,16 @@
  * offers each model those levels.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { ReactNode } from 'react'
+import type { LlmDiscoveredModel } from '@deepseek-ai/dsh-api-remotes/client'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { apiKeyFailure } from './apiKey.ts'
 import { ApiKeyInput } from './ApiKeyInput.tsx'
 import { EditorFooter } from './EditorFooter.tsx'
 import { validateDeepSeekModels } from './DeepSeekModelsEditor.tsx'
-import { ModelListEditor } from './ModelListEditor.tsx'
+import { adopt, ModelListEditor } from './ModelListEditor.tsx'
 import type { ModelDraft } from './ModelListEditor.tsx'
 import { validateReasoningEfforts } from './ModelReasoningEfforts.tsx'
 import { deriveKeyRef } from './store.ts'
@@ -80,6 +82,8 @@ type Requirement = 'route' | 'baseURL' | 'models' | 'key'
 
 /** Props of {@link CustomProviderCard}. */
 export interface CustomProviderCardProps {
+  /** Assign a route automatically and show the fields for one OpenAI-compatible model. */
+  simple?: boolean
   /** Route ids already declared, so the card refuses to shadow one. */
   taken: readonly string[]
   /** Wire protocols the adapter can serve, in the order it reports them. */
@@ -113,15 +117,18 @@ export interface CustomProviderCardProps {
  * @returns the creation card.
  */
 export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
-  const { taken, protocols, reasoningLevels, operations, t, onBusyChange } = props
+  const { taken, protocols, reasoningLevels, operations, t, onBusyChange, simple = false } = props
   // The write is checked against the revision on which this draft was opened.
   const [openedAt] = useState(() => props.revision)
-  const [route, setRoute] = useState('')
+  const [route, setRoute] = useState(() => simple ? `rune-custom-${globalThis.crypto.randomUUID()}` : '')
   const [displayName, setDisplayName] = useState('')
   const [baseURL, setBaseURL] = useState('')
   const [protocol, setProtocol] = useState(protocols[0] ?? '')
   const [keyDraft, setKeyDraft] = useState('')
-  const [models, setModels] = useState<readonly ModelDraft[]>([])
+  const [advancedModels, setModels] = useState<readonly ModelDraft[]>([])
+  const [modelId, setModelId] = useState('')
+  const candidateList = useId()
+  const [discovery, setDiscovery] = useState<{ models: readonly LlmDiscoveredModel[]; message: string; ok: boolean }>()
   const [busy, setBusy] = useState(false)
   const [listBusy, setListBusy] = useState(false)
   useEffect(() => { onBusyChange?.(busy || listBusy) }, [busy, listBusy, onBusyChange])
@@ -135,7 +142,7 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
   /** Refused creates so far, and the requirements the last one found unmet. */
   const [refused, setRefused] = useState<{ attempt: number; unmet: ReadonlySet<Requirement> }>({ attempt: 0, unmet: new Set() })
   const card = useInvalidFocus(refused.attempt)
-  const disabled = props.readOnly || busy
+  const disabled = props.readOnly || busy || (simple && listBusy)
   /** Everything but the key stops being editable once the provider exists. */
   const profileDisabled = disabled || committed
 
@@ -143,6 +150,10 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
   const routeTaken = taken.includes(route)
   const normalizedBaseURL = baseURL.trim()
   const baseUrlInvalid = baseURL.length > 0 && !isHttpUrl(normalizedBaseURL)
+  const selected = discovery?.models.find(model => model.id === modelId.trim())
+  const models = simple
+    ? modelId.trim() === '' ? [] : [selected === undefined ? { id: modelId.trim() } : adopt(selected)]
+    : advancedModels
   // Rows are checked by the same per-row validator the editor cards use, so a
   // bad row is named by its position here too. Capacities have route-level
   // fallbacks; what a route cannot default is at least one model. Every row of
@@ -151,12 +162,14 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
   const modelFailure = validateDeepSeekModels(models)
     ?? validateReasoningEfforts(models, reasoning.levelsOnly ? reasoning.levels : undefined)
   // A blank key is a legal choice only where the protocol can authenticate without one.
-  const keyMissing = protocolNeedsKey(protocol) && keyDraft.trim().length === 0
+  const requiresKey = simple || protocolNeedsKey(protocol)
+  const keyMissing = requiresKey && keyDraft.trim().length === 0
   const keyFailure = keyMissing ? 'keyRequired' as const : apiKeyFailure(keyDraft)
   // The typed key with paste whitespace removed. A blank field yields an empty
   // string, which the create path reads as "no key supplied" — a route may
   // legitimately authenticate through the provider's own ambient discovery.
   const keyValue = keyDraft.trim()
+  const probe = { settingsNs: NS, baseURL: normalizedBaseURL, api: protocol, ...keyValue === '' ? {} : { apiKey: keyValue } }
   /** The requirements a blank or untouched field leaves unmet, which only a refused create reports. */
   const unmet = new Set<Requirement>([
     ...route.length === 0 ? ['route' as const] : [],
@@ -169,13 +182,37 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
   /** Whether the last refused create found this requirement unmet and it still is. */
   const reported = (requirement: Requirement): boolean => refused.unmet.has(requirement) && unmet.has(requirement)
 
+  const testConnection = async (): Promise<void> => {
+    setListBusy(true)
+    setDiscovery(undefined)
+    try {
+      const { settingsNs, ...request } = probe
+      const answer = await operations.discoverModels(settingsNs, request)
+      if (answer.kind === 'refused') {
+        setDiscovery({ models: [], message: answer.message, ok: false })
+        return
+      }
+      const candidates = [...new Map(answer.models.map(model => [model.id, model])).values()]
+      const [only] = candidates
+      if (modelId.trim() === '' && candidates.length === 1 && only !== undefined) setModelId(only.id)
+      setDiscovery({
+        models: candidates,
+        message: t(candidates.length === 0 ? 'fetchEmpty' : 'customConnected'),
+        ok: true,
+      })
+    } finally {
+      setListBusy(false)
+    }
+  }
+
   /** Perform the create, returning a failure message or undefined. */
   const createOnce = async (): Promise<string | undefined> => {
     const keyRef = deriveKeyRef(route)
     const storesKey = keyValue.length > 0
     if (!committed) {
+      const name = simple ? selected?.name ?? modelId.trim() : displayName
       const profile = {
-        ...displayName.length === 0 ? {} : { displayName },
+        ...name.length === 0 ? {} : { displayName: name },
         // The profile names the conventional reference only when this card is
         // about to store a key, matching the editor: a route declared with the
         // key left blank keeps its provider-native auth path (a credential
@@ -227,10 +264,10 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
   }
 
   return (
-    <div ref={card} className={styles['editor']}>
+    <div ref={card} className={simple ? styles['customEditor'] : styles['editor']}>
       {/* The two names of the route sit side by side, as do the protocol and
           the endpoint whose example it decides; a narrow card stacks each pair. */}
-      <div className={styles['fieldPair']}>
+      {!simple && <div className={styles['fieldPair']}>
         <div className={styles['field']}>
           <span className={styles['fieldLabel']}>{t('customRoute')}</span>
           <input
@@ -262,9 +299,9 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
             onChange={(event) => { setDisplayName(event.target.value) }}
           />
         </div>
-      </div>
-      <div className={styles['fieldPair']}>
-        <div className={styles['field']}>
+      </div>}
+      <div className={simple ? undefined : styles['fieldPair']}>
+        {!simple && <div className={styles['field']}>
           <span className={styles['fieldLabel']}>{t('customApi')}</span>
           <select
             className={`${styles['input']} ${styles['selectInput']}`}
@@ -275,7 +312,7 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
           >
             {protocols.map(choice => <option key={choice} value={choice}>{protocolLabel(t, choice)}</option>)}
           </select>
-        </div>
+        </div>}
         <div className={styles['field']}>
           <span className={styles['fieldLabel']}>{t('baseUrl')}</span>
           <input
@@ -286,7 +323,11 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
             aria-label={t('baseUrl')}
             aria-invalid={baseUrlInvalid || reported('baseURL')}
             disabled={profileDisabled}
-            onChange={(event) => { setBaseURL(event.target.value) }}
+            data-modal-autofocus={simple || undefined}
+            onChange={(event) => {
+              setBaseURL(event.target.value)
+              setDiscovery(undefined)
+            }}
           />
           {baseUrlInvalid ? <p className={styles['error']}>{t('customBaseUrlInvalid')}</p> : null}
           {/* An address of spaces alone is already reported as no valid URL. */}
@@ -295,54 +336,85 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
       </div>
       <div className={styles['field']}>
         <span className={styles['fieldLabel']}>{t('keyInput')}</span>
-        <ApiKeyInput
-          t={t}
-          value={keyDraft}
-          placeholder={t('keyPlaceholder')}
-          aria-label={t('keyInput')}
-          invalid={keyFailure !== undefined && (!keyMissing || reported('key'))}
-          required={protocolNeedsKey(protocol)}
-          disabled={disabled}
-          onChange={(event) => { setKeyDraft(event.target.value) }}
-        />
+        <div className={simple ? styles['customKeyRow'] : undefined}>
+          <ApiKeyInput
+            t={t}
+            value={keyDraft}
+            placeholder={t('keyPlaceholder')}
+            aria-label={t('keyInput')}
+            invalid={keyFailure !== undefined && (!keyMissing || reported('key'))}
+            required={requiresKey}
+            disabled={disabled}
+            onChange={(event) => {
+              setKeyDraft(event.target.value)
+              setDiscovery(undefined)
+            }}
+          />
+          {simple && (
+            <Button
+              variant="outline" disabled={disabled || normalizedBaseURL === '' || baseUrlInvalid || keyFailure !== undefined}
+              onClick={() => { void testConnection() }}
+            >
+              {t(listBusy ? 'fetching' : 'customTestConnection')}
+            </Button>
+          )}
+        </div>
         {/* A create card has no stored key to keep, so the blank case says
             what a blank field means here instead: this route may authenticate
             through the provider's own ambient discovery or OAuth. A key the
             protocol requires is a requirement still to meet, and a fault once
             a create was refused for it. */}
-        {keyFailure === undefined
+        {keyFailure === undefined || (simple && keyMissing && !reported('key'))
           ? null
           : <p className={styles[keyMissing && !reported('key') ? 'advancedHint' : 'error']}>{t(keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure)}</p>}
       </div>
-      <ModelListEditor
-        models={models}
-        onChange={setModels}
-        collapsible={false}
-        attempt={refused.attempt}
-        listFailure={reported('models') ? t('customNeedsModels') : undefined}
-        reasoningLevels={reasoning.levels}
-        reasoningLevelsOnly={reasoning.levelsOnly}
-        probe={{
-          settingsNs: NS,
-          baseURL: normalizedBaseURL,
-          api: protocol,
-          ...keyValue.length === 0 ? {} : { apiKey: keyValue },
-        }}
-        probeBlocked={baseUrlInvalid
-          ? 'customBaseUrlInvalid'
-          : keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure}
-        operations={operations}
-        t={t}
-        disabled={profileDisabled}
-        onBusyChange={setListBusy}
-      />
+      {simple
+        ? (
+          <div className={styles['field']}>
+            <span className={styles['fieldLabel']}>{t('modelId')}</span>
+            <input
+              type="text" className={styles['input']} value={modelId} aria-label={t('modelId')}
+              placeholder={t('customModelIdPlaceholder')} aria-invalid={reported('models') || modelFailure !== undefined}
+              list={discovery?.models.length ? candidateList : undefined} disabled={profileDisabled}
+              onChange={(event) => { setModelId(event.target.value) }}
+            />
+            <datalist id={candidateList}>
+              {discovery?.models.map(model => <option key={model.id} value={model.id} label={model.name} />)}
+            </datalist>
+            {reported('models') || modelFailure !== undefined
+              ? <p className={styles['error']}>{t('modelIdRequired')}</p>
+              : null}
+            {discovery !== undefined && (
+              <p className={styles[discovery.ok ? 'savedNotice' : 'error']} role={discovery.ok ? 'status' : 'alert'}>
+                {discovery.message}
+              </p>
+            )}
+          </div>
+        )
+        : <ModelListEditor
+          models={models}
+          onChange={setModels}
+          collapsible={false}
+          attempt={refused.attempt}
+          listFailure={reported('models') ? t('customNeedsModels') : undefined}
+          reasoningLevels={reasoning.levels}
+          reasoningLevelsOnly={reasoning.levelsOnly}
+          probe={probe}
+          probeBlocked={baseUrlInvalid
+            ? 'customBaseUrlInvalid'
+            : keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure}
+          operations={operations}
+          t={t}
+          disabled={profileDisabled}
+          onBusyChange={setListBusy}
+        />}
       <EditorFooter
         t={t}
         busy={busy}
-        sticky
+        sticky={!simple}
         submitDisabled={disabled}
-        submitLabelKey="create"
-        submitBusyLabelKey="creating"
+        submitLabelKey={simple ? 'customSave' : 'create'}
+        submitBusyLabelKey={simple ? 'applying' : 'creating'}
         onCancel={() => { props.onClose(committed) }}
         onSubmit={() => {
           if (ready) void create()

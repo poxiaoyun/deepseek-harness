@@ -146,7 +146,7 @@ export function ModelSelect(
     : choices.findIndex(c => c.selection.provider === state.current?.provider && c.selection.model === state.current.model)
   const currentChoice = choices[selectedIndex]
   const airouterList = state.current?.provider === 'xiaoshi-airouter'
-    || (groups.length === 1 && groups[0]?.id === 'xiaoshi-airouter')
+    || groups.some(group => group.id === 'xiaoshi-airouter')
   const highlightedModel = visibleModels[activeModelIndex]
   const preview = airouterList && highlightedModel !== undefined
     ? filteredGroups.find(group => group.id === highlightedModel.provider)?.models.find(model => model.id === highlightedModel.model)

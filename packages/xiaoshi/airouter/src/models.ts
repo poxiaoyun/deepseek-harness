@@ -513,7 +513,11 @@ export function mountAirouterModels(
     cached = undefined
   }, { global: true })
 
+  const servesOtherProvider = (provider: string): boolean =>
+    provider !== AIROUTER_PROVIDER && llm.listProviders().some(entry => entry.id === provider)
+
   ctx.effect(() => defaults.registerResolver((configured) => {
+    if (servesOtherProvider(configured.provider)) return configured
     const catalog = cached?.session === getSession() ? cached : undefined
     if (configured.provider === AIROUTER_PROVIDER) {
       const selected = lookup(catalog, configured.model)
@@ -526,6 +530,7 @@ export function mountAirouterModels(
 
   ctx.on('agent/created', async ({ agent }): Promise<undefined> => {
     const current = agent.model.current()
+    if (current !== undefined && servesOtherProvider(current.provider)) return undefined
     if (current?.provider === AIROUTER_PROVIDER && current.model !== '') {
       if (current.model.startsWith('route:')) return undefined
       const catalog = await snapshot().catch(() => undefined)

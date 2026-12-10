@@ -1,0 +1,16 @@
+- dialog "添加模型":
+  - heading "添加模型" [level=2]
+  - button "关闭"
+  - paragraph: OpenAI Chat Completions
+  - text: API 地址
+  - textbox "API 地址":
+    - /placeholder: https://gateway.example/v1
+  - text: API 密钥
+  - textbox "API 密钥":
+    - /placeholder: 输入 API 密钥
+  - button "测试连接" [disabled]
+  - text: 模型 ID
+  - textbox "模型 ID":
+    - /placeholder: 输入供应商提供的模型 ID
+  - button "取消"
+  - button "保存"

@@ -1,11 +1,9 @@
 /** The AIRouter account pages and the tenant scope wrapper. */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ComponentType, JSX, ReactNode } from 'react'
-import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import type { InjectFace, PropsLocale, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { AirouterModelsSection } from './airouter.tsx'
 import { BillingSettings } from './billing.tsx'
 import { desktopBridge } from './desktop.ts'
 import {
@@ -26,12 +24,6 @@ import {
 export interface AccountInjected {
   /** Connection whose RPC carrier reaches the AIRouter channel. */
   readonly connection: ChannelConnection
-}
-
-/** Business face of the model catalogue entry, which resolves catalogue text. */
-export interface ResolveInjected {
-  /** Resolve one catalogue text through the active language. */
-  readonly resolveText: (text: LocalizedText) => string
 }
 
 /** Props of a settings-section entry rendering one tenant-scoped account page. */
@@ -675,18 +667,6 @@ export function AccountSection<E extends object>({
       {...(extra ?? {})}
     />}
   </div>
-}
-
-/** Props of {@link AirouterModelsEntry}. */
-export type AirouterModelsEntryProps = AccountEntryProps<'xiaoshiAirouter', AccountInjected & ResolveInjected>
-
-/**
- * Settings entry rendering the tenant model catalogue.
- * @param props - the shell's runtime share, the locale seat, the connection and the text resolver.
- * @returns the page element.
- */
-export function AirouterModelsEntry({ t, connection, resolveText }: AirouterModelsEntryProps): JSX.Element {
-  return <AccountSection t={t} connection={connection} view={AirouterModelsSection} extra={{ resolveText }} />
 }
 
 /** Props of {@link BillingEntry}. */
