@@ -54,6 +54,7 @@ export class AgentPresetRegistry extends TypertRemoteService {
   static inject = ['loader', 'sessionProjections', 'agents']
   static Config = z.object({
     default: z.string(),
+    retiredPresets: z.array(z.string()),
     selectedDefault: z.string().volatile(),
   })
   private agentPresetProjectionHandle!: ProjectionHandle<string | null>
@@ -78,7 +79,15 @@ export class AgentPresetRegistry extends TypertRemoteService {
   }
 
   /** Default preset for a subsequently created session; undefined when the deployment configures none. */
-  get defaultId(): string | undefined { return this.config.selectedDefault.get() ?? this.config.default }
+  get defaultId(): string | undefined {
+    const selected = this.config.selectedDefault.get()
+    return selected === undefined ? this.config.default : this.resolveRetired(selected)
+  }
+
+  private resolveRetired(id: string): string {
+    if (this.definitions.has(id) || this.config.retiredPresets?.includes(id) !== true) return id
+    return this.config.default ?? id
+  }
 
   /** The requested preset, or the default for a caller that names none. */
   private requested(id: string | undefined): string {
@@ -88,7 +97,7 @@ export class AgentPresetRegistry extends TypertRemoteService {
         available: [...this.definitions.keys()],
       })
     }
-    return wanted
+    return this.resolveRetired(wanted)
   }
 
   /**

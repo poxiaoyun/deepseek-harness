@@ -247,7 +247,7 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
           question: title,
           options: [{ label: approve }, { label: '取消操作' }],
           detail: approvalDetails(title, steps),
-          intent: { kind: 'plan-review', approve },
+          intent: { kind: 'plan-review', approve, presentation: 'inline' },
         }])
         const answer = answers.find(item => item.id === 'confirm-platform-operation')
         if (answer?.custom !== undefined || answer?.selected?.length !== 1 || answer.selected[0] !== approve) {
@@ -262,6 +262,7 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
         const results: SubmittedStep[] = []
         for (const step of steps) {
           try {
+            if (!config.allowWrites()) throw new Error('该插件配置已禁用写入')
             assertBusinessOperation(step.request, session.identity)
             const response = await request(session, step.request)
             results.push({ step: step.name, ...response })
@@ -340,7 +341,7 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
           `确认 ${entry.method} ${entry.path}`)
       }),
     registeredTool('xiaoshi_workflow',
-      'Start a guided Rune workflow. For an app, call start with id apps.instance.create and put the chart name or reference in fields.application (for example system/golang). The workflow uses the current deployment scope, collects the instance name, and generates its ID. For status, use the reference returned by a submitted workflow or a known existing resource. Also supports datasets and batch jobs.',
+      'Start a guided Rune workflow. For an app, call start with id apps.instance.create and pass the requested chart name or reference (for example ubuntu or system/golang) in fields.application. Set fields.name only when the user named the instance. The workflow collects scope and required settings, shows an inline plan, and submits after the user approves. For status, use the returned reference after submission or a known existing resource. Also supports datasets and batch jobs.',
       {
         action: { type: 'string', enum: ['start', 'status'] },
         id: str('Workflow ID, such as moha.dataset.create, apps.instance.create, batch.job.submit.'),

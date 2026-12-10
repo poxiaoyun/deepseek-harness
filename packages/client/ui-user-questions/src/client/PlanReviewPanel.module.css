@@ -61,9 +61,26 @@
   gap: 8px;
 }
 
-.summary {
+.summary,
+.inlinePlan {
   min-width: 0;
   padding: 14px 16px 12px;
+}
+
+.inlinePlan {
+  max-block-size: min(320px, 42dvh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+.inlinePlan:focus-visible {
+  outline-offset: -2px;
+}
+
+.inlinePlan > [data-markdown-variant="compact"] {
+  color: var(--dsw-alias-label-primary);
 }
 
 .title {

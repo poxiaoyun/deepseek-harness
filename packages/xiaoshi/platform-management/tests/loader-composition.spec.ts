@@ -271,6 +271,11 @@ it('shows the key used for inference and submits Chart values only after confirm
       prompts.push(question.id)
       if (question.intent?.kind === 'plan-review') {
         expect(writes).toHaveLength(0)
+        expect(question.intent).toMatchObject({ presentation: 'inline' })
+        expect(question.detail).toContain('Go Demo')
+        expect(question.detail).toContain('小型 CPU')
+        expect(question.detail).toContain('工作空间')
+        expect(question.detail).not.toContain('```')
         expect(question.detail).toContain('system/golang:1.4.1')
         return { id: question.id, selected: [approve ? '确认执行' : '取消操作'] }
       }

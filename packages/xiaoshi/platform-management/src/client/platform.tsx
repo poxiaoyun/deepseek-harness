@@ -1,20 +1,18 @@
 /** The platform connection page and the settings rail glyphs. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { JSX } from 'react'
-import type { ConnectionRpcResult } from '@deepseek-ai/dsh-client-connection/client'
 import type { InjectFace, PropsLocale, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   ConfigFormSnapshot, ConfigForms, SettingsSectionIconOwnerProps,
 } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import { Detail, SettingsGroup, SettingsPage, SettingsState, ScopeSelect, Tag, action, loadStatus } from './primitives.tsx'
+import { Detail, SettingsGroup, SettingsPage, SettingsState, Tag, action, loadStatus } from './primitives.tsx'
 import { accountErrorStyle } from './styles.ts'
 import { formatNumber } from './format.ts'
-import { desktopBridge, type DesktopIdentity } from './desktop.ts'
+import { desktopBridge } from './desktop.ts'
 import {
-  IAM_CHANNEL, PLATFORM_CHANNEL, callChannel, useChannel, type ChannelConnection, type ChannelState,
-  type Coverage, type GatewayProbe, type IamStatus, type PlatformOverview, type PlatformScopeValue,
-  type ScopeFailure,
+  PLATFORM_CHANNEL, callChannel, useChannel, type ChannelConnection, type ChannelState,
+  type Coverage, type GatewayProbe, type PlatformOverview,
 } from './wire.ts'
 
 /** Host plugin entry whose configuration form carries the write switch. */
@@ -38,13 +36,6 @@ const PLATFORM_TOOLS: readonly { readonly id: string; readonly titleKey: string;
   { id: 'xiaoshi_call', titleKey: 'toolCall', hintKey: 'toolCallHint' },
   { id: 'xiaoshi_workflow', titleKey: 'toolWorkflow', hintKey: 'toolWorkflowHint' },
 ]
-
-/** Dictionary key of each guided workflow the gateway publishes. */
-const PLATFORM_WORKFLOWS: Readonly<Record<string, string>> = {
-  'moha.dataset.create': 'wfDataset',
-  'apps.instance.create': 'wfInstance',
-  'batch.job.submit': 'wfBatch',
-}
 
 /** Glyph families the settings rail can show for a XiaoShi section. */
 export type SectionIconKind =
@@ -109,177 +100,6 @@ export function sectionIcon(kind: SectionIconKind): (props: SettingsSectionIconO
   return function SectionIconEntry(props: SettingsSectionIconOwnerProps): JSX.Element {
     return <SectionIcon kind={kind} size={props.size} />
   }
-}
-
-/**
- * Read the HTTP status of a failed transport call.
- * @param reason - the rejection value.
- * @returns the three-digit status text, or undefined for a transport failure.
- */
-function transportStatus(reason: unknown): string | undefined {
-  const message = reason instanceof Error ? reason.message : String(reason ?? '')
-  return /transport failure .*: HTTP (\d{3})$/.exec(message)?.[1]
-}
-
-/**
- * Project one failed scope call onto the page's failure shape.
- * @param result - the failed result envelope.
- * @param target - level the call was reading.
- * @returns the failure the page labels.
- */
-function scopeFailureFrom(result: ConnectionRpcResult<unknown>, target: string): ScopeFailure {
-  if (result.ok) return { scope: target }
-  const details = result.error.details as Record<string, unknown>
-  const scope = typeof details['scope'] === 'string' ? details['scope'] : target
-  const status = typeof details['status'] === 'number' ? details['status'] : undefined
-  return {
-    code: result.error.code,
-    scope,
-    ...(status === undefined ? {} : { details: { status } }),
-  }
-}
-
-/**
- * The failure of a rejected transport call.
- * @param target - level the call was reading.
- * @param reason - the rejection value.
- * @returns the failure the page labels.
- */
-function transportFailure(target: string, reason: unknown): ScopeFailure {
-  const status = transportStatus(reason)
-  return { scope: target, code: status === undefined ? 'host-unreachable' : 'host-http', status }
-}
-
-/**
- * Label one scope failure through the scope namespace.
- * @param t - translate function of the scope namespace.
- * @param failure - the failure, when one exists.
- * @returns the localized failure text, or undefined without a failure.
- */
-export function scopeFailureLabel(t: Translate, failure: ScopeFailure | null | undefined): string | undefined {
-  if (failure === undefined || failure === null) return undefined
-  switch (failure.code) {
-    case 'xiaoshi-iam/cloud-authentication': return t('cloudAuthentication')
-    case 'xiaoshi-iam/cloud-permission': return t('cloudPermission')
-    case 'xiaoshi-iam/cloud-unreachable': return t('cloudUnreachable')
-    case 'xiaoshi-iam/cloud-response': return t('cloudResponse')
-    case 'xiaoshi-iam/cloud-http': return t('cloudHttp', { status: failure.details?.status ?? failure.status })
-    case 'xiaoshi-iam/unknown-endpoint': return t('updateHost')
-    case 'host-http': return t('hostHttp', { status: failure.status })
-    case 'host-unreachable': return t('hostUnreachable')
-    default: return t('unavailable')
-  }
-}
-
-/**
- * Cluster and workspace selection within the account's active tenant.
- * @param props - translate function and the connection.
- * @returns the scope form, or the signed-out state.
- */
-export function ScopeSettings({ t, connection }: {
-  readonly t: Translate
-  readonly connection: ChannelConnection
-}): JSX.Element {
-  const [scope, setScope] = useState<PlatformScopeValue | null>(null)
-  const [tenantId, setTenantId] = useState<string | null>(null)
-  const [signedIn, setSignedIn] = useState(true)
-  const [busy, setBusy] = useState(true)
-  const [error, setError] = useState<ScopeFailure | null>(null)
-  const calls = useRef(new Map<string, AbortController>())
-  const scoped = (endpoint: string): boolean => endpoint === 'platformScope' || endpoint === 'setPlatformScope'
-
-  const call = useCallback((
-    endpoint: string, payload: unknown, target: string, apply: (value: unknown) => void,
-  ): Promise<void> => {
-    calls.current.get(endpoint)?.abort()
-    const controller = new AbortController()
-    calls.current.set(endpoint, controller)
-    if (scoped(endpoint)) {
-      setBusy(true)
-      setError(null)
-    }
-    return connection.rpc.call(IAM_CHANNEL, endpoint, payload, controller.signal).then(
-      (result) => {
-        if (controller.signal.aborted) return
-        if (result.ok) apply(result.value)
-        else if (scoped(endpoint)) setError(scopeFailureFrom(result, target))
-      },
-      (reason: unknown) => {
-        if (controller.signal.aborted || !scoped(endpoint)) return
-        setError(transportFailure(target, reason))
-      },
-    ).finally(() => {
-      if (!controller.signal.aborted && scoped(endpoint)) setBusy(false)
-    })
-  }, [connection])
-
-  const readScope = useCallback(
-    () => call('platformScope', {}, 'cluster', (value) => { setScope(value as PlatformScopeValue) }),
-    [call],
-  )
-  useEffect(() => {
-    const applyIdentity = (active: boolean, tenant: string | undefined): void => {
-      for (const controller of calls.current.values()) controller.abort()
-      setScope(null)
-      setError(null)
-      setSignedIn(active)
-      setTenantId(tenant ?? null)
-      if (tenant === undefined) setBusy(false)
-      else void readScope()
-    }
-    const desktop = desktopBridge()
-    const receive = (identity: DesktopIdentity | undefined): void => {
-      applyIdentity(identity !== undefined, identity?.tenant?.id)
-    }
-    const dispose = desktop?.subscribeXiaoshiIdentity?.(receive)
-    if (dispose === undefined) {
-      void call('status', {}, 'tenant', (value) => {
-        const status = value as IamStatus
-        applyIdentity(status.signedIn === true, status.tenant?.id)
-      })
-    } else {
-      receive(desktop?.xiaoshiIdentity?.())
-    }
-    return () => {
-      dispose?.()
-      for (const controller of calls.current.values()) controller.abort()
-    }
-  }, [call, readScope])
-
-  if (!signedIn) return <SettingsState>{t('signedOut')}</SettingsState>
-  if (!busy && tenantId === null) return <SettingsState>{t('selectTenantInAccount')}</SettingsState>
-  const failure = scopeFailureLabel(t, error?.scope === 'workspace' ? error : scope?.workspaceError ?? error)
-  return <div className="xs-content">
-    <ScopeSelect
-      label={t('cluster')}
-      value={scope?.cluster}
-      options={scope?.clusters ?? []}
-      emptyLabel={t('noClusters')}
-      disabled={busy}
-      onChange={(cluster) => {
-        void call('setPlatformScope', cluster === '' ? {} : { cluster }, 'cluster', (value) => {
-          setScope(value as PlatformScopeValue)
-        })
-      }}
-    />
-    <ScopeSelect
-      label={t('workspace')}
-      value={scope?.workspace}
-      options={scope?.workspaces ?? []}
-      emptyLabel={scope?.cluster === undefined ? t('pickClusterFirst') : t('noWorkspaces')}
-      disabled={busy || scope?.cluster === undefined}
-      onChange={(workspace) => {
-        void call(
-          'setPlatformScope',
-          { cluster: scope?.cluster, ...(workspace === '' ? {} : { workspace }) },
-          'workspace',
-          (value) => { setScope(value as PlatformScopeValue) },
-        )
-      }}
-    />
-    {busy ? <p role="status" className="xs-subtext">{t('loading')}</p> : null}
-    {failure === undefined ? null : <p role="alert" style={accountErrorStyle}>{failure}</p>}
-  </div>
 }
 
 /** Props of {@link GatewaySettings}. */
@@ -440,7 +260,7 @@ export function WriteSettings({ t, forms, overview, refresh }: WriteSettingsProp
 }
 
 /**
- * Platform connection: gateway, scope, write switch, capabilities and tools.
+ * Platform connection: gateway, write switch, capabilities and tools.
  * @param props - the shell's runtime share, the locale seat, the connection and the forms.
  * @returns the page element.
  */
@@ -463,9 +283,6 @@ export function PlatformSection({ t, connection, forms }: PlatformSectionProps):
     {loadStatus(t, overview, reload)}
     {overview.data === undefined && desktopBridge()?.openStartupSettings === undefined ? null
       : <GatewaySettings t={t} connection={connection} overview={overview} refresh={reload} />}
-    <SettingsGroup title={t('scope')} note={t('scopeHint')}>
-      <ScopeSettings t={t} connection={connection} />
-    </SettingsGroup>
     {overview.data === undefined ? null : <WriteSettings t={t} forms={forms} overview={overview} refresh={reload} />}
     <SettingsGroup title={t('capabilities')} note={t('capabilitiesHint')}>
       {loadStatus(t, coverageState, reload)}
@@ -509,12 +326,6 @@ export function PlatformSection({ t, connection, forms }: PlatformSectionProps):
           <span className="xs-subtext">{t(tool.hintKey)}</span>
           <span className="xs-tool-id">{tool.id}</span>
         </div>)}
-      </div>
-      <div className="xs-inline">
-        <span className="xs-subtext">{t('workflows')}</span>
-        {(overview.data.workflows ?? []).map(item => <Tag key={item.id}>
-          {PLATFORM_WORKFLOWS[item.id] === undefined ? item.title : t(PLATFORM_WORKFLOWS[item.id] ?? item.id)}
-        </Tag>)}
       </div>
     </SettingsGroup>}
   </SettingsPage>

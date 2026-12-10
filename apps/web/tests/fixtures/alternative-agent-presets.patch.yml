@@ -1,0 +1,7 @@
+# Exercise the upstream presets in tests that cover their tools and authoring flows.
+- id: preset-cordis
+  disabled: false
+- id: preset-ptc
+  disabled: false
+- id: preset-minimal
+  disabled: false

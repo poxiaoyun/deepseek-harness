@@ -62,7 +62,7 @@ export function apply(ctx: Context, config: Config): void {
         'Use the signed-in IAM user’s permission and the selected business tenant. For supported writes, explain that the Host asks for confirmation before submitting.',
         'Call Rune business tools from the main conversation. Pass only values provided by the user or established by the current scope or verified platform data. Omit missing values so the Host opens a question card. End a cancelled operation without retrying it. Use compact instance lists and follow the returned pagination when more rows are needed.',
         ...(available.includes('xiaoshi_workflow') && settings.allowWrites() ? [
-          'For deployment requests, start apps.instance.create directly. Put the chart owner in fields.application when known (such as system/golang) and use the current deployment tenant. The workflow resolves scope and chart details. Query status only for a known existing instance or a reference returned after submission.',
+          'For deployment requests, start apps.instance.create directly. Pass the requested application in fields.application (such as ubuntu or system/golang) and set fields.name only when the user gave an instance name. The Host collects the scope and required settings, shows a plan in the conversation, and writes after the user approves it. Do not create a plan file or issue a second create call after approval. Query status only for a known existing instance or a reference returned after submission.',
         ] : []),
         ...(available.includes('ask_user_question') ? [
           'If a Rune business decision is needed before you can choose a tool or workflow, ask with an ask_user_question card and wait for the answer.',

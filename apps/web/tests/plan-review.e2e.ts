@@ -26,6 +26,7 @@ import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './suppor
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/plan-review', import.meta.url))
 const FIXTURE = join(SNAPSHOT_DIR, 'session.v3.jsonl')
+const FRESH_SESSION_FIXTURE = fileURLToPath(new URL('../../../snapshots/web/fresh-round-trip/session.v3.jsonl', import.meta.url))
 // The waiting golden owns the decision card; the approved golden owns the
 // transcript the approval leaves behind — the state the card cannot see.
 const REVIEW_EXPECTED = join(SNAPSHOT_DIR, 'review.expected.md')
@@ -34,6 +35,7 @@ const PREVIEW_EXPECTED = join(SNAPSHOT_DIR, 'preview.expected.md')
 const APPROVED_EXPECTED = join(SNAPSHOT_DIR, 'approved.expected.md')
 const APPROVED_EXPANDED_EXPECTED = join(SNAPSHOT_DIR, 'approved-expanded.expected.md')
 const TEMPORARY_EXPECTED = fileURLToPath(new URL('./expected/plan-review/temporary.expected.md', import.meta.url))
+const INLINE_EXPECTED = fileURLToPath(new URL('./expected/plan-review/inline.expected.md', import.meta.url))
 const MODE = webSnapshotMode()
 
 // One command line: /plan enters plan mode and submits the rest as the turn's
@@ -276,7 +278,6 @@ describe('web e2e: plan review takeover round trip', () => {
 describe.skipIf(MODE === 'record')('web e2e: pending plan review across Sidebar seat changes', () => {
   // Two recorded Sessions seeded side by side; opening one in the page gives it
   // a live Agent, so a review can be delivered to it while it is off screen.
-  const OTHER_FIXTURE = fileURLToPath(new URL('../../../snapshots/web/fresh-round-trip/session.v3.jsonl', import.meta.url))
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page
@@ -350,7 +351,7 @@ describe.skipIf(MODE === 'record')('web e2e: pending plan review across Sidebar 
   beforeAll(async () => {
     scaffold = await launchWebScaffold({})
     planned = await seedSession(scaffold, await readFile(FIXTURE, 'utf8'), 'plan-review-seat-planned')
-    other = await seedSession(scaffold, await readFile(OTHER_FIXTURE, 'utf8'), 'plan-review-seat-other')
+    other = await seedSession(scaffold, await readFile(FRESH_SESSION_FIXTURE, 'utf8'), 'plan-review-seat-other')
     browser = await chromium.launch()
     page = await newEnglishPage(browser)
     tripwire = watchConsole(page)
@@ -396,6 +397,73 @@ describe.skipIf(MODE === 'record')('web e2e: pending plan review across Sidebar 
     })
   })
 })
+
+it.skipIf(MODE === 'record')('reviews a Rune deployment inline and approves without opening a document', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'rune-plan-review-'))
+  const patch = join(root, 'desktop.patch.yml')
+  await writeFile(patch, '- id: xiaoshi-iam-auth\n  config:\n    mode: desktop\n    apiserverUrl: http://127.0.0.1:1\n')
+  let scaffold: WebScaffold | undefined
+  let browser: Browser | undefined
+  const controller = new AbortController()
+  try {
+    scaffold = await launchWebScaffold({ deepSeekMissingCredential: true, extraOverlayPath: patch })
+    const session = await seedSession(scaffold, await readFile(FRESH_SESSION_FIXTURE, 'utf8'), 'rune-deployment-plan')
+    browser = await chromium.launch()
+    const page = await newEnglishPage(browser)
+    await page.addInitScript(() => {
+      Object.assign(window, { dshDesktop: { protocolVersion: 1, xiaoshiIdentity: () => ({ signedIn: false }) } })
+    })
+    onTestFailed(() => saveFailureShot(page, 'web-e2e-rune-inline-plan'))
+    await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+    const group = page.locator('[data-row-key^="workspace:"]').first()
+    await group.waitFor({ timeout: 15_000 })
+    if (await group.getAttribute('aria-expanded') !== 'true') await group.click()
+    const row = page.locator(`[data-row-key="session:${session}"]`)
+    await row.click()
+    await expect.poll(() => scaffold?.ctx.agents.get(session) !== undefined, { timeout: 10_000 }).toBe(true)
+    const agent = scaffold.ctx.agents.get(session)
+    if (agent === undefined) throw new Error('The reviewed Session has no active agent')
+    const detail = [
+      '**部署计划 · Ubuntu 开发环境**', '', '**1. 创建应用实例**', '',
+      '- **租户** · team',
+      '- **集群** · develop',
+      '- **工作空间** · lab',
+      '- **实例名称** · Ubuntu 开发环境',
+      '- **实例 ID** · ubuntu-kai-fa-huan-jing-e46b31f9',
+      '- **应用版本** · system/ubuntu:1.0.0',
+      '- **资源规格** · 小型 CPU（cpu-small）',
+      '- **应用配置 / storage / size** · 20Gi',
+      '- **应用配置 / runtime / version** · 24.04',
+    ].join('\n')
+    const asked = scaffold.ctx.userQuestions.ask({
+      agent, signal: controller.signal,
+      questions: [{
+        id: 'rune-deployment', question: '部署计划 · Ubuntu 开发环境', detail,
+        options: [{ label: '确认执行' }, { label: '取消操作' }],
+        intent: { kind: 'plan-review', approve: '确认执行', presentation: 'inline' },
+      }],
+    }).catch((error: unknown) => ({ error }))
+    const card = page.locator('[data-plan-review-key]')
+    const plan = card.locator('[data-plan-review-scroll]')
+    await plan.waitFor()
+    expect(await card.getByText('小型 CPU（cpu-small）', { exact: false }).isVisible()).toBe(true)
+    expect(await card.getByRole('button', { name: 'Open plan in sidebar' }).count()).toBe(0)
+    expect(await page.locator('[data-plan-preview]').count()).toBe(0)
+    expect(await page.locator('[data-plan-card]').count()).toBe(0)
+    await compareOrRefreshGolden(INLINE_EXPECTED, await captureStableAria(page, '[data-plan-review-key]', scaffold.workspaceCwd), MODE)
+    await page.setViewportSize({ width: 980, height: 580 })
+    expect(await plan.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true)
+    const confirm = card.getByRole('button', { name: '确认执行', exact: true })
+    await confirm.click()
+    expect(await asked).toEqual({ answers: [{ id: 'rune-deployment', selected: ['确认执行'] }] })
+    await card.waitFor({ state: 'detached' })
+  } finally {
+    controller.abort()
+    await browser?.close()
+    await scaffold?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+}, 60_000)
 
 describe('web e2e: dismissed plan history', () => {
   it.skipIf(MODE === 'record')('reopens the permanent plan card after dismissing its review', async () => {

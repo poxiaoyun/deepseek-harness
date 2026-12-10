@@ -1,6 +1,6 @@
 import {
   useEffect, useId, useMemo, useRef, useState,
-  type ChangeEvent, type FocusEvent, type KeyboardEvent,
+  type ChangeEvent, type ComponentProps, type FocusEvent, type KeyboardEvent,
 } from 'react'
 import clsx from 'clsx'
 import {
@@ -153,6 +153,11 @@ function AnswerField(props: AnswerFieldProps) {
 export function QuestionComposer(props: QuestionComposerProps) {
   const question = props.matched
   const review = useMemo(() => planReviewOf(question.questions), [question])
+  const { t } = props
+  const markdownLabels = useMemo(() => ({
+    code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: { codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap') } },
+    footnotes: t('markdown.footnotes'),
+  }), [t])
   return review === undefined
     ? (
       <QuestionFlow
@@ -162,24 +167,25 @@ export function QuestionComposer(props: QuestionComposerProps) {
         useStore={props.useStore}
         useQuestionCard={props.useQuestionCard}
         actions={props.actions}
+        markdownLabels={markdownLabels}
       />
     )
-    : <PlanReviewPanel key={question.key} pending={question} review={review} t={props.t} renderSlot={props.renderSlot} />
+    : <PlanReviewPanel
+      key={question.key} pending={question} review={review} t={t}
+      renderSlot={props.renderSlot} markdownLabels={markdownLabels}
+    />
 }
 
 type QuestionFlowProps =
   { pending: PendingQuestion } & Pick<QuestionComposerProps, 't' | 'useStore' | 'useQuestionCard' | 'actions'>
+  & { markdownLabels: ComponentProps<typeof MarkdownText>['labels'] }
 
-function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: QuestionFlowProps) {
+function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdownLabels }: QuestionFlowProps) {
   const descriptionIdPrefix = useId()
   const questions = pending.questions
   // A read-only card built from a settled call's transcript: the same panel
   // over the recorded answers, with nothing left to submit.
   const review = pending.review
-  const markdownLabels = useMemo(() => ({
-    code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: { codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap') } },
-    footnotes: t('markdown.footnotes'),
-  }), [t])
   const initialDrafts = useMemo<QuestionDraftAnswer[]>(() => {
     // Recorded answers echo the question ids rather than their order.
     const recorded = new Map((review ?? []).map(answer => [answer.id, answer]))

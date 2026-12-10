@@ -2,7 +2,7 @@
 import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { allowAllAccess } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
@@ -230,6 +230,27 @@ describe('planReviewOf', () => {
 })
 
 describe('PlanReviewPanel', () => {
+  it.each(['确认执行', '取消操作'])('shows the inline plan and sends %s directly to the workflow', async (label) => {
+    const question = questions()[0]!
+    const { carrier, answer, cancel } = wait([{
+      ...question,
+      detail: '**部署计划 · Ubuntu 开发环境**\n\n- 集群 · 开发集群\n- 资源规格 · 小型 CPU',
+      options: [{ label: '确认执行' }, { label: '取消操作' }],
+      intent: { kind: 'plan-review', approve: '确认执行', presentation: 'inline' },
+    }])
+    const renderSlot = vi.fn(() => null)
+    render(<QuestionComposer matched={carrier} {...kit} renderSlot={renderSlot} />)
+
+    expect(screen.getByRole('region', { name: zh['plan.header'] })).toBeTruthy()
+    expect(screen.getByText('部署计划 · Ubuntu 开发环境')).toBeTruthy()
+    expect(screen.getByText('资源规格 · 小型 CPU')).toBeTruthy()
+    expect(renderSlot).not.toHaveBeenCalled()
+    expect(answer).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: label })) })
+    expect(answer).toHaveBeenCalledExactlyOnceWith(decision(label))
+    expect(cancel).not.toHaveBeenCalled()
+  })
+
   it('passes distinct pending request identities to the preview action for unlogged reviews', () => {
     const rendered = vi.fn<(key: string, owner: unknown) => void>()
     const renderSlot: QuestionComposerProps['renderSlot'] = (key, owner) => { rendered(key, owner); return null }

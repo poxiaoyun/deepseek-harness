@@ -413,40 +413,6 @@ export interface TenantPage {
   readonly signedIn?: boolean
 }
 
-/** One cluster or workspace the platform tools may scope to. */
-export interface ScopeOption {
-  /** Resource identity. */
-  readonly id: string
-  /** Display name. */
-  readonly name?: string
-}
-
-/** A failure the scope read attached to one level. */
-export interface ScopeFailure {
-  /** Failure code. */
-  readonly code?: string | undefined
-  /** Failure details, carrying the upstream status. */
-  readonly details?: { readonly status?: number } | undefined
-  /** Upstream status of a transport failure. */
-  readonly status?: string | undefined
-  /** Level the failure belongs to. */
-  readonly scope?: string | undefined
-}
-
-/** Answer of the IAM `platformScope` and `setPlatformScope` endpoints. */
-export interface PlatformScopeValue {
-  /** Selected cluster, when one is selected. */
-  readonly cluster?: string
-  /** Selected workspace, when one is selected. */
-  readonly workspace?: string
-  /** Clusters the tenant may scope to. */
-  readonly clusters?: readonly ScopeOption[]
-  /** Workspaces of the selected cluster. */
-  readonly workspaces?: readonly ScopeOption[]
-  /** Failure of the workspace level, when it could not be read. */
-  readonly workspaceError?: ScopeFailure
-}
-
 /** Answer of the IAM `status`, `login`, `logout` and `updateProfile` endpoints. */
 export interface IamStatus {
   /** Whether a user is signed in. */
@@ -483,14 +449,6 @@ export interface Coverage {
   readonly signedIn?: boolean
 }
 
-/** One guided workflow the gateway publishes. */
-export interface WorkflowRow {
-  /** Workflow identity. */
-  readonly id: string
-  /** Gateway-supplied title. */
-  readonly title: string
-}
-
 /** Answer of the platform `overview` endpoint. */
 export interface PlatformOverview {
   /** APIServer address the Host uses. */
@@ -499,8 +457,6 @@ export interface PlatformOverview {
   readonly apiserverSource?: string
   /** Whether platform writes are allowed. */
   readonly allowWrites?: boolean
-  /** Guided workflows the gateway publishes. */
-  readonly workflows?: readonly WorkflowRow[]
 }
 
 /** Answer of the platform `check` endpoint. */

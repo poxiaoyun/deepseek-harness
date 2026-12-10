@@ -1,7 +1,7 @@
 /** Presentational building blocks shared by every XiaoShi settings page. */
 import type { JSX, ReactNode } from 'react'
-import { accountStackStyle, buttonStyle, cardStyle, inputStyle, sectionTitleStyle, statLabelStyle } from './styles.ts'
-import type { ChannelState, ScopeOption } from './wire.ts'
+import { buttonStyle, cardStyle, inputStyle, sectionTitleStyle } from './styles.ts'
+import type { ChannelState } from './wire.ts'
 
 /** One metric cell of a {@link Metrics} grid. */
 export type MetricRow = readonly [label: string, value: ReactNode, key?: string]
@@ -385,41 +385,4 @@ export function pagination(
     <span className="xs-subtext" aria-live="polite">{page}</span>
     {action(t('next'), () => { setPage(page + 1) }, { disabled: !hasNext || loading })}
   </div>
-}
-
-/** Props of {@link ScopeSelect}. */
-export interface ScopeSelectProps {
-  /** Visible label of the select. */
-  readonly label: string
-  /** Selected option id, when one is selected. */
-  readonly value: string | undefined
-  /** Options the reader may pick. */
-  readonly options: readonly ScopeOption[]
-  /** Text of the explicit empty choice. */
-  readonly emptyLabel: string
-  /** Whether the select refuses interaction. */
-  readonly disabled: boolean
-  /** Called with the picked id, or an empty string to clear it. */
-  readonly onChange: (id: string) => void
-}
-
-/**
- * One select bound to a `{ id, name }` option list, with an explicit empty
- * choice.
- * @param props - label, options, current value and change callback.
- * @returns the labelled select element.
- */
-export function ScopeSelect({ label, value, options, emptyLabel, disabled, onChange }: ScopeSelectProps): JSX.Element {
-  return <label style={accountStackStyle}>
-    <span style={statLabelStyle}>{label}</span>
-    <select
-      style={inputStyle}
-      value={value ?? ''}
-      disabled={disabled}
-      onChange={(event) => { onChange(event.target.value) }}
-    >
-      <option key="__none" value="">{emptyLabel}</option>
-      {options.map(option => <option key={option.id} value={option.id}>{option.name ?? option.id}</option>)}
-    </select>
-  </label>
 }

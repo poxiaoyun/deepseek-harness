@@ -12,6 +12,7 @@ const CUSTOMIZATION_INTENT = 'You help the user customize DeepSeek Harness itsel
 
 it('sends the Creator customization intent without taking actions for an ordinary request', async () => {
   const scaffold = await launchWebScaffold({
+    extraOverlayPath: fileURLToPath(new URL('./fixtures/alternative-agent-presets.patch.yml', import.meta.url)),
     replayFixture: FIXTURE, compareReplaySession: true, paceMs: 10,
     actionCards: true, agentPresets: { default: 'cordis' },
   })

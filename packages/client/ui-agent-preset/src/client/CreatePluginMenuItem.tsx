@@ -22,7 +22,7 @@ type CreatePluginMenuItemProps = PropsRuntime<'plugins.add.actions'>
 /**
  * Close the Add plugin menu before opening Creator without sending a message.
  * @param props - locale, roster, dismissal and navigation callbacks.
- * @returns a stable menu item that explains why Creator is unavailable.
+ * @returns the Creator entry while its availability is known or still being checked.
  */
 export function CreatePluginMenuItem({
   t, useAgentPresets, load, onDismiss, startCreatorDraft,
@@ -32,9 +32,9 @@ export function CreatePluginMenuItem({
   useEffect(() => { void load() }, [load])
 
   let description = t('createPluginDescription')
+  if (roster.status === 'ready' && !enabled) return null
   if (roster.status === 'idle' || roster.status === 'loading') description = t('createPluginChecking')
   else if (roster.status === 'error' || roster.status === 'unavailable') description = t('createPluginUnavailable')
-  else if (!enabled) description = t('createPluginMissing')
 
   return (
     <MenuItemButton icon={<IconAgentPresetOutlineRegular size={14} />} disabled={!enabled} onSelect={() => {

@@ -1,6 +1,6 @@
 /** Resolve a Console application and collect its Chart values before planning an instance create. */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { GatewayError, isBusinessTenant, isObject } from '@xiaoshiai/dsh-gateway'
 import { pinyin } from 'pinyin-pro'
 import { chartValues } from './deployment-values.ts'
@@ -164,17 +164,19 @@ export async function planDeployment(runtime: WorkflowRuntime, input: Record<str
   const hint = text(input.application ?? known.application)
   const chart = await findChart(runtime, pathParams.tenant, hint)
   const { reference, schema } = await readVersion(runtime, chart, text(input.version), hint)
-  const suppliedId = text(input.instanceId ?? known.id)
-  const name = text(input.name ?? known.name) ?? suppliedId
-    ?? text((await runtime.collect([{ id: 'instance-name', question: '输入实例名称' }]))['instance-name'])
-  if (name === undefined) throw new Error('请输入实例名称')
-  const id = suppliedId ?? instanceIdFor(name)
+  const suppliedId = text(input.instanceId) ?? text(known.id)
+  const suppliedName = text(input.name) ?? text(known.name)
+  const name = suppliedName ?? suppliedId ?? chart.name
+  const slug = instanceIdFor(name)
+  const id = suppliedId ?? (suppliedName === undefined
+    ? `${slug.slice(0, 54).replace(/-+$/, '')}-${randomUUID().slice(0, 8)}`
+    : slug)
   if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(id)) throw new Error('实例 ID 格式无效')
   const description = text(input.description ?? known.description)
   const values = await chartValues(runtime, schema, pathParams, input.values ?? known.values)
   const body = { ...known, id, name, ...(description === undefined ? {} : { description }), application: reference, values }
   return {
-    title: `确认部署 ${chart.name} · ${name}`,
+    title: `部署计划 · ${name}`,
     steps: [{ route: create, input: { ...operation, body }, name: '创建应用实例' }],
     reference: { ...pathParams, name: id, instanceId: id },
   }

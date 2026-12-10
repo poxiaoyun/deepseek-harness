@@ -27,6 +27,22 @@
 - id: ui-account-notifications
   disabled: true
 
+# New conversations use Standard. Earlier preset IDs resolve to the
+# deployment default so saved sessions and schedules can still run.
+- id: agent-preset-registry
+  config:
+    default: standard
+    retiredPresets: [cordis, ptc, minimal]
+
+- id: preset-cordis
+  disabled: true
+
+- id: preset-ptc
+  disabled: true
+
+- id: preset-minimal
+  disabled: true
+
 # ── the Rune stack ──────────────────────────────────────────────────────────
 #
 # `xiaoshi-brand` rewrites the served index document; `xiaoshi-iam-auth` owns

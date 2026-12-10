@@ -58,6 +58,8 @@ export interface PlanReview {
   question: string
   /** The plan markdown under review. */
   plan: string
+  /** Display the full body and the caller's decisions in the composer. */
+  presentation?: 'inline'
   /** Logged tool invocation used to reopen this plan. */
   callId?: ToolCallId
   /** The option that approves the plan. */
@@ -94,6 +96,7 @@ export function planReviewOf(questions: readonly QuestionItem[]): PlanReview | u
     id: question.id,
     question: question.question,
     plan: question.detail,
+    ...(intent.presentation === 'inline' ? { presentation: intent.presentation } : {}),
     ...(intent.callId === undefined ? {} : { callId: intent.callId }),
     approve,
     ...(decline === undefined ? {} : { decline }),

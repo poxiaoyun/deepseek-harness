@@ -29,7 +29,7 @@ Plans and billing shows AIRouter subscription and balance cards above quota, con
 
 Platform Connection opens Desktop's APIServer settings form. The form groups the address, `DSH_HOME`, and the Rune logo and saves environment changes through **Save and restart**.
 
-The application workflow uses the tenant from Account settings and reuses the cluster and workspace from Platform Connection or the last confirmed operation. It searches the Apps catalog and reads the selected Chart version's `values.schema.json` from its owning tenant. The conversation card asks for the instance name and key Chart settings. It generates the resource ID from the name, transliterates Chinese into pinyin, and uses a stable fallback if the name has no usable letters. Optional settings use Chart defaults. Apps receives the selected version reference and the completed values only after the user confirms.
+The application workflow uses the current tenant. It asks for the cluster and workspace when needed and can reuse the last confirmed selection. It searches the Apps catalog and reads the selected Chart version's `values.schema.json` from its owning tenant. It collects required Chart settings such as the resource flavor and applies Chart defaults to optional settings. The instance takes the name supplied in the request or the name of the selected application. The workflow generates the resource ID and adds a suffix for unnamed deployments. The conversation shows the target, instance, application version, and configuration for review. Approval submits the reviewed request to Apps and cancellation ends the workflow.
 
 ## Model Experience
 
@@ -59,7 +59,7 @@ Each tool carries one `xiaoshi:rune-business-capabilities` guidance section. It 
 On the first greeting and when asked what you can do, explicitly name the Rune platform (“Rune 平台” in Chinese) and briefly mention real business capabilities from this list: discover available Console business operations; query the current tenant’s clusters, workspaces, and resources.
 Use the signed-in IAM user’s permission and the selected business tenant. For supported writes, explain that the Host asks for confirmation before submitting.
 Call Rune business tools from the main conversation. Pass only values provided by the user or established by the current scope or verified platform data. Omit missing values so the Host opens a question card. End a cancelled operation without retrying it. Use compact instance lists and follow the returned pagination when more rows are needed.
-For deployment requests, start apps.instance.create directly. Put the chart owner in fields.application when known (such as system/golang) and use the current deployment tenant. The workflow resolves scope and chart details. Query status only for a known existing instance or a reference returned after submission.
+For deployment requests, start apps.instance.create directly. Pass the requested application in fields.application (such as ubuntu or system/golang) and set fields.name only when the user gave an instance name. The Host collects the scope and required settings, shows a plan in the conversation, and writes after the user approves it. Do not create a plan file or issue a second create call after approval. Query status only for a known existing instance or a reference returned after submission.
 Only offer Console business operations. BOSS and platform administration are outside the supported scope. Do not use alternative tools to perform those operations.
 ```
 

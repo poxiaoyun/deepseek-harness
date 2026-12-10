@@ -231,6 +231,21 @@ it('resolves the saved default over the deployment default, and drops a removed 
   expect(ctx.agentPresets.defaultId).toBe('standard')
 })
 
+it('uses Standard for retired preset IDs without listing them as choices', async () => {
+  const ctx = await harness({ live: true })
+  contexts.push(ctx)
+  const live = liveRegistries.get(ctx)!
+  await live.replace({ default: 'standard', retiredPresets: ['cordis', 'ptc', 'minimal'], selectedDefault: 'cordis' })
+  await declare(ctx, contribution('standard'))
+
+  expect((await ctx.agentPresets.remoteExportList()).presets).toEqual([{ id: 'standard', isDefault: true }])
+  for (const id of ['cordis', 'ptc', 'minimal']) {
+    expect(await ctx.agentPresets.resolve(id)).toEqual({ id: 'standard' })
+    expect(await currentKey(ctx, id)).toEqual(await currentKey(ctx, 'standard'))
+  }
+  await expect(ctx.agentPresets.resolve('unknown')).rejects.toMatchObject({ code: 'agent-preset/not-found' })
+})
+
 it('ignores a retired modeSelectionEnabled field in the user patch', async () => {
   const ctx = await harness({ live: true })
   contexts.push(ctx)

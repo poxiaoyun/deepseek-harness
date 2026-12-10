@@ -1,6 +1,7 @@
 /** Result bounding and the plan-review card text. */
 
-import { isObject, redact, secretField, type PreparedRequest } from '@xiaoshiai/dsh-gateway'
+import { isObject, redact, secretField, workspaceInstancesRoute, type PreparedRequest } from '@xiaoshiai/dsh-gateway'
+import type { PlannedStep } from './workflows.ts'
 
 /**
  * Refuse a value that carries a plaintext credential.
@@ -62,11 +63,50 @@ export function safeResult(value: unknown): unknown {
 }
 
 /** One planned step of a write plan shown in the confirmation card. */
-export interface ApprovalStep {
-  /** Step name shown to the user. */
-  readonly name: string
+export interface ApprovalStep extends PlannedStep {
   /** The exact request this step will send. */
   readonly request: PreparedRequest
+}
+
+const scopeLabels = new Map([['tenant', '租户'], ['cluster', '集群'], ['workspace', '工作空间']])
+const deploymentLabels = new Map([
+  ['id', '实例 ID'], ['name', '实例名称'], ['application', '应用版本'], ['description', '描述'], ['values', '应用配置'],
+])
+
+function inlineText(value: string): string {
+  return value.replace(/[\r\n\t]/g, char => JSON.stringify(char).slice(1, -1))
+    .replace(/[\\&<>`\[\]*_~|$]/g, '\\$&')
+}
+
+function appendField(lines: string[], label: string, value: unknown): void {
+  if (value === undefined) return
+  if (isObject(value) || Array.isArray(value)) {
+    const entries: [string, unknown][] = Object.entries(value)
+    if (entries.length > 0) {
+      for (const [key, child] of entries) appendField(lines, `${label} / ${key}`, child)
+      return
+    }
+  }
+  const display = typeof value === 'string' && value !== '' ? value : JSON.stringify(value)
+  lines.push(`- **${inlineText(label)}** · ${inlineText(display ?? '')}`)
+}
+
+function appendDeployment(lines: string[], body: Record<string, unknown>): void {
+  for (const [key, value] of Object.entries(body)) {
+    if (key !== 'values' || !isObject(value) || !Object.hasOwn(value, 'flavor')) {
+      appendField(lines, deploymentLabels.get(key) ?? key, value)
+      continue
+    }
+    const { flavor, ...settings } = value
+    if (isObject(flavor) && typeof flavor.name === 'string' && typeof flavor.id === 'string') {
+      const { name, id, ...details } = flavor
+      appendField(lines, '资源规格', `${name}（${id}）`)
+      if (Object.keys(details).length) appendField(lines, '资源规格', details)
+    } else {
+      appendField(lines, '资源规格', flavor)
+    }
+    if (Object.keys(settings).length) appendField(lines, '应用配置', settings)
+  }
 }
 
 /**
@@ -77,18 +117,23 @@ export interface ApprovalStep {
  * @throws When the plan is too large to confirm in a conversation.
  */
 export function approvalDetails(title: string, steps: readonly ApprovalStep[]): string {
-  const plan = steps.map(({ request, name }) => ({
-    step: name,
-    method: request.method,
-    target: request.path,
-    query: request.query,
-    headers: request.headers,
-    body: request.body,
-    ...(request.body !== undefined ? { mediaType: request.mediaType } : {}),
-  }))
-  const json = JSON.stringify(plan, null, 2)
-  if (Buffer.byteLength(json) > 18_000) throw new Error('操作计划过大，无法在对话中完整确认')
-  const fence = '`'.repeat(Math.max(3, 1 + Math.max(0, ...(json.match(/`+/g) ?? []).map(value => value.length))))
-  const heading = title.replace(/[\r\n]/g, ' ').replace(/[<>`[\]*_]/g, '\\$&')
-  return `${heading}\n\n${fence}json\n${json}\n${fence}`
+  const lines = [`**${inlineText(title)}**`]
+  steps.forEach(({ request, input, name, route }, index) => {
+    lines.push('', `**${index + 1}. ${inlineText(name)}**`, '')
+    for (const [key, value] of Object.entries(input.pathParams ?? {})) {
+      appendField(lines, scopeLabels.get(key) ?? key, value)
+    }
+    if (route.path === workspaceInstancesRoute && request.method === 'POST' && isObject(request.body)) {
+      appendDeployment(lines, request.body)
+    } else {
+      appendField(lines, '接口', `${request.method} ${request.path}`)
+      appendField(lines, '操作参数', request.body)
+      if (request.body !== undefined) appendField(lines, '请求格式', request.mediaType)
+    }
+    if (Object.keys(request.query).length) appendField(lines, '查询参数', request.query)
+    if (Object.keys(request.headers).length) appendField(lines, '请求标头', request.headers)
+  })
+  const plan = lines.join('\n')
+  if (Buffer.byteLength(plan) > 18_000) throw new Error('操作计划过大，无法在对话中完整确认')
+  return plan
 }

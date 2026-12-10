@@ -307,7 +307,8 @@ export class ApiSessionAgentController {
     if (hasApiSessionSubagentOwner({ header: observation.header })) {
       throw new ApiSessionSubagentOwnership(sessionId)
     }
-    const composition = await this.composeAgent(this.presetForObservation(observation))
+    const recordedPreset = this.presetForObservation(observation)
+    const composition = await this.composeAgent(recordedPreset)
     const published = this.ctx.sessions.get(sessionId)
     if (published !== undefined && hasApiSessionSubagentOwner(published)) {
       throw new ApiSessionSubagentOwnership(sessionId)
@@ -315,7 +316,15 @@ export class ApiSessionAgentController {
     return (await this.ctx.agents.resume({
       resumeSessionId: sessionId,
       agentOptions: this.agentOptions(),
-      setup: composition.setup,
+      setup: async (agentCtx, agent) => {
+        const commit = await composition.setup(agentCtx, agent)
+        const resolvedPreset = composition.agentPreset
+        if (recordedPreset !== undefined && resolvedPreset !== undefined && resolvedPreset !== recordedPreset
+          && this.presetForSession(agent.session) === recordedPreset) {
+          agent.session.append('agent-preset/selected', { agentPreset: resolvedPreset })
+        }
+        return commit
+      },
     })).agent
   }
 

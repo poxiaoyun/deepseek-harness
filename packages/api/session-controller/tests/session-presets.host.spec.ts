@@ -16,6 +16,7 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSessionTestRemote, testSessionPersistence } from './test-remote.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { ApiSessionAgentController } from '../src/agent.ts'
 
 /** Booted contexts and their temp roots, torn down after each test. */
 const contexts: Context[] = []
@@ -38,6 +39,7 @@ interface StoredSession {
 interface HarnessOptions {
   /** Declared presets; the first is the default. Omitted, no roster is composed. */
   readonly presets?: readonly string[]
+  readonly retiredPresets?: ReadonlySet<string>
   /** Stored Sessions keyed by id. */
   readonly stored?: ReadonlyMap<SessionId, StoredSession>
   /** Stored Sessions whose writer another owner holds. */
@@ -74,7 +76,7 @@ async function harness(options: HarnessOptions = {}) {
   const resumed: SessionId[] = []
   if (presets !== undefined) {
     const known = (id?: string): string => {
-      const wanted = id ?? presets[0] ?? ''
+      const wanted = (id === undefined || options.retiredPresets?.has(id) === true ? presets[0] : id) ?? ''
       if (!presets.includes(wanted)) {
         throw new RemoteError('agent-preset/not-found', `Unknown agent preset: ${wanted}`, {
           agentPreset: wanted, available: [...presets],
@@ -205,6 +207,21 @@ function completedTurn(seq: number): SessionEvent[] {
     { type: 'turn/end', seq: SessionSeq(seq + 1), time: 2, data: { turn: 1, reason: { kind: 'completed' } } },
   ]
 }
+
+it('resumes a started Creator conversation under Standard and records the effective preset', async () => {
+  const id = brandString<SessionId>('retired-preset')
+  const { ctx, resumed, presetOf, selectedEvents } = await harness({
+    presets: ['standard'],
+    retiredPresets: new Set(['cordis']),
+    stored: new Map([[id, { header: storedHeader(id, tmpdir(), { agentPreset: 'cordis' }), events: completedTurn(0) }]]),
+  })
+  const result = await new ApiSessionAgentController(ctx).resolveAgent(id)
+  if ('error' in result) throw result.error
+  expect(result).toHaveProperty('agent.id', id)
+  expect(resumed).toEqual([id])
+  expect(presetOf(id)).toBe('standard')
+  expect(selectedEvents(id)).toEqual([{ agentPreset: 'standard' }])
+})
 
 describe('session.create Agent preset identity', () => {
   it('records the canonical spelling of the requested project directory', async () => {

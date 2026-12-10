@@ -82,15 +82,11 @@ describe('Create plugin menu item', () => {
     expect(actions.calls).toEqual([])
   })
 
-  it('disables the same entry when Creator leaves the roster', () => {
+  it('removes the entry when Creator leaves the roster', () => {
     const actions = view()
-    const original = item()
+    expect(item()).toBeTruthy()
     act(() => { actions.agentPresets.set({ status: 'ready', error: null, options: [{ id: 'standard' }] }) })
-    expect(item()).toBe(original)
-    expect(item()).toHaveProperty('disabled', true)
-    expect(item().textContent).toContain(en.createPluginMissing)
-    fireEvent.click(item())
-    expect(actions.calls).toEqual([])
+    expect(screen.queryByRole('menuitem', { name: /Let the agent create a plugin/u })).toBeNull()
   })
 
   it('keeps the same second menu item through ready, loading, and ready states', () => {

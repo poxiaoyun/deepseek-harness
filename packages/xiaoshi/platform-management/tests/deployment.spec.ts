@@ -33,11 +33,12 @@ it('reads the selected chart and renders deployment choices before preparing an 
   const services = { ...runtime, readMirrorEndpoints: vi.fn() } satisfies WorkflowRuntime
   await runWorkflow(services, { id: 'apps.instance.create', fields: { application: 'golang' } }, ['team'])
   expect(runtime.collect.mock.calls.flatMap(([questions]) => questions.map(question => question.id))).toEqual([
-    'chart', 'chart-version', 'instance-name', 'values/flavor', 'values/runtime/version',
+    'chart', 'chart-version', 'values/flavor', 'values/runtime/version',
   ])
   expect(runtime.read).toHaveBeenCalledWith(expect.objectContaining({ path: expect.stringMatching(/workspaces\/\{workspace\}\/flavors$/) }),
     expect.objectContaining({ pathParams: { tenant: 'team', cluster: 'develop', workspace: 'lab' } }))
   expect(runtime.submit).toHaveBeenCalledWith([expect.objectContaining({ input: expect.objectContaining({
-    body: { id: 'go-kai-fa-fu-wu', name: 'Go 开发服务', application: reference, values: { flavor: { id: 'cpu-small', name: '小型 CPU' }, runtime: { version: '1.24' } } },
+    body: { id: expect.stringMatching(/^go-kai-fa-huan-jing-[a-f0-9]{8}$/u), name: 'Go 开发环境',
+      application: reference, values: { flavor: { id: 'cpu-small', name: '小型 CPU' }, runtime: { version: '1.24' } } },
   }) })], expect.any(String))
 })

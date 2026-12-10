@@ -32,6 +32,8 @@ export type AskUserQuestionIntent = {
   approve: string
   /** Logged tool invocation whose arguments contain the reviewed plan. */
   callId?: ToolCallId
+  /** Show the complete decision in the conversation composer. */
+  presentation?: 'inline'
 } | {
   /** A blocking permission decision with fixed actions and no free-text answer. */
   kind: 'approval'

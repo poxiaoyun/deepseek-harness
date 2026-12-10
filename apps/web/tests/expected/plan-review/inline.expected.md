@@ -1,0 +1,38 @@
+- region "部署计划 · Ubuntu 开发环境":
+  - text: Plan review
+  - region "Plan review":
+    - paragraph:
+      - strong: 部署计划 · Ubuntu 开发环境
+    - paragraph:
+      - strong: 1. 创建应用实例
+    - list:
+      - listitem:
+        - strong: 租户
+        - text: · team
+      - listitem:
+        - strong: 集群
+        - text: · develop
+      - listitem:
+        - strong: 工作空间
+        - text: · lab
+      - listitem:
+        - strong: 实例名称
+        - text: · Ubuntu 开发环境
+      - listitem:
+        - strong: 实例 ID
+        - text: · ubuntu-kai-fa-huan-jing-e46b31f9
+      - listitem:
+        - strong: 应用版本
+        - text: · system/ubuntu:1.0.0
+      - listitem:
+        - strong: 资源规格
+        - text: · 小型 CPU（cpu-small）
+      - listitem:
+        - strong: 应用配置 / storage / size
+        - text: · 20Gi
+      - listitem:
+        - strong: 应用配置 / runtime / version
+        - text: · 24.04
+  - status
+  - button "取消操作"
+  - button "确认执行"

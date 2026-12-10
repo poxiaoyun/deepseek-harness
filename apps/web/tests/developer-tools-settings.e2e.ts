@@ -1,5 +1,6 @@
 /** Coding Tools persist while Standard, Creator, and custom presets remain selectable when disabled. */
 import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import { chromium } from 'playwright'
@@ -9,6 +10,7 @@ import { connectFreshWorkspace, openSettings, newEnglishPage } from './support.t
 
 it('persists Coding Tools and limits the built-in PTC and Minimal choices in sessions and Settings', async () => {
   const scaffold = await launchWebScaffold({
+    extraOverlayPath: fileURLToPath(new URL('./fixtures/alternative-agent-presets.patch.yml', import.meta.url)),
     agentPresets: { default: 'standard', definitions: [{ id: 'custom', name: 'Custom mode', plugins: [] }] },
   })
   onTestFinished(() => scaffold.close())
