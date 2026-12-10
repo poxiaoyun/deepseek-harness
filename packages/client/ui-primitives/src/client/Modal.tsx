@@ -9,6 +9,7 @@ import css from './Modal.module.css'
 interface ModalBaseProps {
   open: boolean
   onClose: () => void
+  closeDisabled?: boolean
   title: string
   tone?: 'warning'
   description?: string
@@ -33,6 +34,7 @@ type ModalProps = ModalBaseProps & (
  * dialog, Escape belongs to that menu first.
  * @param props.title - dialog heading (aria-label in every mode).
  * @param props.tone - warning adds an amber title icon and compact title-to-body spacing; ignored for headless dialogs.
+ * @param props.closeDisabled - suspend dismissal while an operation is in progress.
  * @param props.closeLabel - localized accessible close-button label.
  * @param props.description - optional supporting sentence under the title.
  * @param props.children - dialog body; mark its initial-focus control with
@@ -48,17 +50,18 @@ type ModalProps = ModalBaseProps & (
  * @returns null when closed; otherwise the overlay tree.
  */
 export function Modal({
-  open, onClose, title, closeLabel, description, children, footer, className, contentClassName,
+  open, onClose, closeDisabled = false, title, closeLabel, description, children, footer, className, contentClassName,
   onKeyDownCapture, headless = false, backdropBlur = true, shortcutModal, tone,
 }: ModalProps) {
   const dialog = useRef<HTMLDivElement>(null)
-  useModalLayer(dialog, open, onClose)
+  const dismiss = (): void => { if (!closeDisabled) onClose() }
+  useModalLayer(dialog, open, dismiss)
 
   if (!open) return null
 
   return createPortal((
     <div className={css.root} role="presentation" onKeyDownCapture={onKeyDownCapture}>
-      <div className={css.mask} style={backdropBlur ? undefined : { backdropFilter: 'none' }} aria-hidden="true" onClick={onClose} />
+      <div className={css.mask} style={backdropBlur ? undefined : { backdropFilter: 'none' }} aria-hidden="true" onClick={dismiss} />
       <div
         ref={dialog}
         tabIndex={-1}
@@ -78,7 +81,9 @@ export function Modal({
                     {tone === 'warning' && <IconWarningOutlineRegular size={18} className={css.warningIcon} aria-hidden="true" />}
                     {title}
                   </h2>
-                  <button type="button" className={css.close} aria-label={closeLabel} onClick={onClose}>
+                  <button
+                    type="button" className={css.close} aria-label={closeLabel} disabled={closeDisabled} onClick={dismiss}
+                  >
                     <IconCloseOutlineRegular size={14} />
                   </button>
                 </div>

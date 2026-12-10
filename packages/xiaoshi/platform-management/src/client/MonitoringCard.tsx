@@ -1,0 +1,168 @@
+/** Interactive resource trend shown alongside an assistant reply. */
+import { useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { isMonitoringReport, MONITORING_PRESENTATION, type MonitoringReading, type MonitoringReport } from '../monitoring-report.ts'
+import { PLATFORM_CHANNEL, useChannel, type ChannelConnection } from './wire.ts'
+import css from './MonitoringCard.module.css'
+
+/** RPC carrier used when the reader changes the chart. */
+export interface MonitoringCardInjected {
+  /** Connection to the owning Host. */
+  readonly connection: ChannelConnection
+}
+
+const defaultMetrics = ['cpu', 'memory', 'accelerator', 'acceleratorMemory']
+const extraMetrics = ['cpuCores', 'memoryBytes', 'networkRx', 'networkTx', 'storage']
+const presetMinutes = [15, 60, 360, 1440, 10_080]
+
+function rangeLabel(minutes: number, t: Translate): string {
+  if (minutes > 1440 && minutes % 1440 === 0) return t('days', { count: minutes / 1440 })
+  if (minutes % 60 === 0) return t('hours', { count: minutes / 60 })
+  return t('minutes', { count: minutes })
+}
+
+function formatValue(value: number, unit: string, t: Translate): string {
+  const locale = t('formatLocale')
+  if (unit === 'percent') return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(value / 100)
+  const formatted = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 2 }).format(value)
+  if (unit === 'bytes') return t('bytes', { value: formatted })
+  if (unit === 'bytes/s') return t('bytesPerSecond', { value: formatted })
+  if (unit === 'cores') return t('cores', { value: formatted })
+  return formatted
+}
+
+/** The fixed chart viewport scales horizontally with the conversation column. */
+const width = 1000
+const height = 148
+const inset = 6
+const ticks = [1, 0.75, 0.5, 0.25, 0]
+
+function MonitoringPlot({ metric, window, t }: {
+  metric: Extract<MonitoringReading, { status: 'ok' }>
+  window: MonitoringReport['window']
+  t: Translate
+}) {
+  const [selected, select] = useState<number | undefined>()
+  const start = Date.parse(window.start)
+  const end = Date.parse(window.end)
+  const span = end - start
+  const minimum = Math.min(0, metric.min)
+  const maximum = Math.max(metric.unit === 'percent' ? 100 : 1, metric.max)
+  const y = (value: number): number => height - inset - (value - minimum) / (maximum - minimum) * (height - 2 * inset)
+  const points = (metric.trend ?? []).map(([at, value]) => ({
+    at, value, x: inset + Math.max(0, Math.min(1, (Date.parse(at) - start) / span)) * (width - 2 * inset), y: y(value),
+  }))
+  const first = points[0]
+  const last = points.at(-1)
+  if (first === undefined || last === undefined) return <p className={css.state}>{t('empty')}</p>
+  const active = selected === undefined ? last : points[selected] ?? last
+  const time = new Intl.DateTimeFormat(t('formatLocale'), { dateStyle: 'short', timeStyle: 'short' })
+  const axisTime = span < 24 * 60 * 60_000
+    ? new Intl.DateTimeFormat(t('formatLocale'), { hour: '2-digit', minute: '2-digit' }) : time
+  const coordinates = points.map(point => `${point.x},${point.y}`).join(' ')
+  const inspect = (event: PointerEvent<HTMLDivElement>): void => {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const x = (event.clientX - bounds.left) / bounds.width * width
+    const nearest = points.reduce((best, point, index) =>
+      Math.abs(point.x - x) < Math.abs((points[best]?.x ?? x) - x) ? index : best, 0)
+    select(nearest)
+  }
+  const navigate = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const index = selected ?? points.length - 1
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? points.length - 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? index - 1
+        : event.key === 'ArrowRight' || event.key === 'ArrowUp' ? index + 1 : undefined
+    if (next === undefined) return
+    event.preventDefault()
+    select(Math.max(0, Math.min(points.length - 1, next)))
+  }
+  return <>
+    <div className={css.chart}>
+      <div className={css.axisY} aria-hidden="true">
+        {ticks.map(fraction => <span key={fraction}>{formatValue(minimum + fraction * (maximum - minimum), metric.unit, t)}</span>)}
+      </div>
+      <div
+        className={css.plot}
+        role="slider" tabIndex={0} aria-label={t('plot', { metric: t(metric.name) })}
+        aria-valuemin={1} aria-valuemax={points.length} aria-valuenow={(selected ?? points.length - 1) + 1}
+        aria-valuetext={time.format(new Date(active.at)) + ' · ' + formatValue(active.value, metric.unit, t)}
+        onPointerMove={inspect} onPointerDown={inspect} onPointerLeave={() => { select(undefined) }} onKeyDown={navigate}
+      >
+        <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+          {ticks.map((fraction) => {
+            const at = y(minimum + fraction * (maximum - minimum))
+            return <line key={fraction} className={css.gridLine} x1={0} x2={width} y1={at} y2={at} vectorEffect="non-scaling-stroke" />
+          })}
+          {points.length > 1 && <>
+            <polygon className={css.area} points={`${first.x},${y(minimum)} ${coordinates} ${last.x},${y(minimum)}`} />
+            <polyline className={css.trace} points={coordinates} vectorEffect="non-scaling-stroke" />
+          </>}
+          <line className={css.cursor} x1={active.x} x2={active.x} y1={inset} y2={height - inset} vectorEffect="non-scaling-stroke" />
+        </svg>
+        <span className={css.dot} style={{ left: `${active.x / width * 100}%`, top: `${active.y / height * 100}%` }} />
+      </div>
+      <div className={css.axisX} aria-hidden="true">
+        {[start, start + span / 2, end].map(at => <span key={at}>{axisTime.format(at)}</span>)}
+      </div>
+    </div>
+    <div className={css.sample}>
+      <time dateTime={active.at}>{time.format(new Date(active.at))}</time>
+      <strong>{formatValue(active.value, metric.unit, t)}</strong>
+    </div>
+  </>
+}
+
+/** Render and update one monitoring result in Chat. */
+export function MonitoringCard({ node, connection, t }:
+PropsRuntime<'conversation.chat.node', typeof MONITORING_PRESENTATION> & PropsLocale<'xiaoshiMonitoring'> & InjectFace<MonitoringCardInjected>) {
+  const initial = node.data
+  const { scope } = initial
+  const metrics = [...defaultMetrics, ...extraMetrics.filter(name => name !== 'storage' || scope.instance === undefined)]
+  const initialMetric = initial.metrics[0]?.name ?? 'cpu'
+  const [metric, selectMetric] = useState(metrics.includes(initialMetric) ? initialMetric : 'cpu')
+  const [range, selectRange] = useState({ minutes: initial.window.minutes, fromHistory: true })
+  const { minutes } = range
+  const [retry, setRetry] = useState<{ key: string; revision: number }>()
+  const key = `${minutes}:${metric}`
+  const recorded = !range.fromHistory || retry?.key === key ? undefined
+    : initial.metrics.find(value => value.name === metric)
+  const fresh = useChannel<unknown>(connection, PLATFORM_CHANNEL, recorded === undefined ? 'monitoring' : null,
+    JSON.stringify({ scope, rangeMinutes: minutes, metrics: [metric] }), retry?.key === key ? retry.revision : 0, t('failed'))
+  const report = recorded !== undefined ? initial : isMonitoringReport(fresh.data) ? fresh.data : undefined
+  const reading = recorded ?? report?.metrics.find(value => value.name === metric)
+  const available = reading?.status === 'ok' && report !== undefined
+  const identityError = fresh.error?.code === 'xiaoshi-platform/monitoring-login' ? 'login'
+    : fresh.error?.code === 'xiaoshi-platform/monitoring-tenant' ? 'tenant' : undefined
+  const ranges = [...new Set([...presetMinutes, initial.window.minutes])].sort((a, b) => a - b)
+
+  return <section className={css.card} aria-label={t('title')} data-rune-monitoring>
+    <header className={css.header}>
+      <div className={css.titleGroup}>
+        <h3>{t('title')}</h3>
+        <p>{[scope.tenant, scope.cluster, scope.workspace, scope.instance].filter(Boolean).join(' / ')}</p>
+      </div>
+      <select className={css.range} aria-label={t('range')} value={minutes}
+        onChange={(event) => { selectRange({ minutes: Number(event.target.value), fromHistory: false }) }}>
+        {ranges.map(range => <option key={range} value={range}>{rangeLabel(range, t)}</option>)}
+      </select>
+    </header>
+    <div className={css.metrics} role="group" aria-label={t('metrics')}>
+      {metrics.map(name => <Button key={name} size="sm" variant={name === metric ? 'primary' : 'ghost'}
+        aria-pressed={name === metric} onClick={() => { selectMetric(name) }}>{t(name)}</Button>)}
+    </div>
+    {available ? <div className={css.body}>
+      <dl className={css.stats}>
+        {([['latest', reading.latest], ['average', reading.average], ['peak', reading.max]] as const).map(([label, value]) =>
+          <div key={label}><dt>{t(label)}</dt><dd>{formatValue(value, reading.unit, t)}</dd></div>)}
+      </dl>
+      <MonitoringPlot key={`${metric}:${report.window.end}`} metric={reading} window={report.window} t={t} />
+    </div> : fresh.loading && recorded === undefined ? <p className={css.state} role="status">{t('loading')}</p>
+      : reading?.status === 'no_data' ? <p className={css.state}>{t('empty')}</p>
+        : <div className={css.state} role="alert">
+          <span>{t(identityError ?? 'failed')}</span>
+          <Button variant="outline" size="sm"
+            onClick={() => { setRetry(current => ({ key, revision: (current?.revision ?? 0) + 1 })) }}>{t('retry')}</Button>
+        </div>}
+  </section>
+}

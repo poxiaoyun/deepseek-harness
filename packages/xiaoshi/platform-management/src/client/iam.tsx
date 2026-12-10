@@ -4,7 +4,8 @@ import type { CSSProperties, FormEvent, JSX } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { SettingsPage, Skeleton, action } from './primitives.tsx'
-import { buttonStyle, inputStyle } from './styles.ts'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { inputStyle, selectStyle } from './styles.ts'
 import { desktopBridge } from './desktop.ts'
 import { IAM_CHANNEL, useChannel, type ChannelConnection, type IamStatus, type TenantPage } from './wire.ts'
 
@@ -263,9 +264,9 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
               />
             </label>
             <div className="xs-inline">
-              <button type="submit" style={buttonStyle(true)} disabled={busy || displayName.trim() === ''}>
+              <Button type="submit" variant="primary" disabled={busy || displayName.trim() === ''}>
                 {t('saveProfile')}
-              </button>
+              </Button>
               {action(t('cancelEdit'), () => { setDisplayName(null); setError(null) }, { disabled: busy })}
             </div>
           </form>}
@@ -282,7 +283,7 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
           <label className="xs-iam-field">
             <span id={tenantHeading} className="xs-iam-title">{t('tenant')}</span>
             <select
-              style={inputStyle}
+              style={selectStyle}
               value={currentTenant?.id ?? ''}
               disabled={busy || tenantList.loading || tenants.length === 0}
               onChange={(event) => { void selectTenant(event.target.value) }}
@@ -298,11 +299,11 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
             <dd><code>{currentTenant.id}</code></dd>
           </dl>}
           {tenantList.error === null ? null : <div className="xs-inline">
-            <span role="alert" className="xs-iam-error xs-failure">{t('tenantLoadFailed')}</span>
+            <span role="alert" className="xs-field-error">{t('tenantLoadFailed')}</span>
             {action(t('retry'), () => { reloadTenants(value => value + 1) }, { disabled: busy })}
           </div>}
         </section>
-        {error === null ? null : <p role="alert" className="xs-iam-error xs-failure">{error}</p>}
+        {error === null ? null : <p role="alert" className="xs-field-error">{error}</p>}
       </div>
     </SettingsPage>
   }
@@ -314,7 +315,7 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
           <p className="xs-iam-signin">{t('hint')}</p>
           {action(t('signIn'), () => { void signIn() }, { disabled: busy, primary: true })}
         </div>
-        {error === null ? null : <p role="alert" className="xs-iam-error xs-failure">{error}</p>}
+        {error === null ? null : <p role="alert" className="xs-field-error">{error}</p>}
       </div>
     </div>
   </SettingsPage>

@@ -1,20 +1,17 @@
 /** The AIRouter account pages and the tenant scope wrapper. */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { ComponentType, JSX, ReactNode } from 'react'
+import type { ComponentType, JSX } from 'react'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { BillingSettings } from './billing.tsx'
 import { desktopBridge } from './desktop.ts'
 import {
-  CellTitle, Records, SettingsPage, SettingsState, Tag, action,
-  loadStatus, pagination, section,
+  CellTitle, Choices, Records, SettingsPage, SettingsState, Tag, action, loadStatus, pagination,
 } from './primitives.tsx'
 import { activityNumber, timestamp } from './format.ts'
-import {
-  accountErrorStyle, accountRowStyle, accountStackStyle, accountValueStyle, buttonStyle, cardStyle, inputStyle,
-  rangeButtonStyle, statLabelStyle,
-} from './styles.ts'
+import { accountRowStyle, inputStyle, selectStyle } from './styles.ts'
 import {
   AIROUTER_CHANNEL, callChannel, useChannel, type AccountScope, type ChannelConnection,
   ChannelError, type KeyPage, type KeyRow, type VoiceModel, type VoiceResult,
@@ -46,6 +43,8 @@ export interface AccountSectionProps<E extends object> {
   readonly t: Translate
   /** Connection whose RPC carrier reads the scope and the page's endpoints. */
   readonly connection: ChannelConnection
+  /** Page heading shown before tenant data is available, when outside a dialog. */
+  readonly title?: string | undefined
   /** The page component. */
   readonly view: ComponentType<AccountViewProps & E>
   /** Extra props handed to the page. */
@@ -66,20 +65,16 @@ export interface AccountConfirmationProps {
   readonly t: Translate
   /** Dialog heading. */
   readonly title: string
-  /** Dialog body. */
-  readonly body?: ReactNode | undefined
+  /** Name of the affected key. */
+  readonly description: string
   /** Whether an operation is in flight. */
   readonly busy: boolean
   /** Failure of the last attempt. */
   readonly error: ChannelError | null
-  /** Whether the confirm action refuses interaction. */
-  readonly disabled: boolean
   /** Confirm action. */
   readonly confirm: () => void
   /** Dismiss action. */
   readonly close: () => void
-  /** Extra controls between the body and the actions. */
-  readonly children?: ReactNode | undefined
 }
 
 /** The key-confirmation heading each key operation maps onto. */
@@ -153,52 +148,25 @@ function keyLimit(row: KeyRow, key: string): number | undefined {
  * @returns the dialog element.
  */
 export function AccountConfirmation({
-  t, title, body, busy, error, disabled, confirm, close, children,
+  t, title, description, busy, error, confirm, close,
 }: AccountConfirmationProps): JSX.Element {
-  const heading = useId()
-  const dialog = useRef<HTMLDialogElement>(null)
-  const backButton = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    const element = dialog.current
-    if (element === null) return
-    element.showModal()
-    backButton.current?.focus()
-    return () => { if (element.open) element.close() }
-  }, [])
-  return <dialog
-    ref={dialog}
-    className="xs-dialog"
-    aria-labelledby={heading}
-    aria-busy={busy}
-    onCancel={(event) => {
-      event.preventDefault()
-      event.stopPropagation()
-      if (!busy) close()
-    }}
-    onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation() }}
+  return <Modal
+    open
+    title={title}
+    description={description}
+    closeLabel={t('close')}
+    closeDisabled={busy}
+    onClose={close}
+    className="xs-modal xs-confirmation"
+    footer={<>
+      <Button variant="outline" data-modal-autofocus onClick={close} disabled={busy}>{t('cancel')}</Button>
+      <Button variant="primary" onClick={confirm} disabled={busy}>{t(busy ? 'loading' : 'confirm')}</Button>
+    </>}
   >
-    <form className="xs-content" onSubmit={(event) => {
-      event.preventDefault()
-      if (!busy && !disabled) confirm()
-    }}>
-      <h3 id={heading}>{title}</h3>
-      {body}
-      {children}
-      {error === null
-        ? null
-        : <p role="alert" className="xs-subtext xs-failure">
-          {error.status === 402 ? t('insufficient') : error.message}
-        </p>}
-      <div className="xs-dialog-actions">
-        <button type="button" ref={backButton} onClick={close} disabled={busy} style={buttonStyle(false)}>
-          {t('back')}
-        </button>
-        <button type="submit" disabled={busy || disabled} style={buttonStyle(true)}>
-          {t(busy ? 'loading' : 'confirm')}
-        </button>
-      </div>
-    </form>
-  </dialog>
+    {error === null ? undefined : <p role="alert" className="xs-field-error">
+      {t(error.status === 402 ? 'insufficient' : 'keyActionFailed')}
+    </p>}
+  </Modal>
 }
 
 /**
@@ -296,6 +264,7 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
                   t(row.enabled === true ? 'disableShort' : 'enableShort'),
                   () => { start({ kind: row.enabled === true ? 'disable' : 'enable', key: row }) },
                   {
+                    compact: true,
                     disabled: row.disabledBy === 'admin' || keys.loading || intent !== null,
                     accessibleName: `${t(row.enabled === true ? 'disableKey' : 'enableKey')} · ${row.name ?? ''}`,
                   },
@@ -314,8 +283,7 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
       error={error}
       confirm={() => { void apply() }}
       close={() => { start(null) }}
-      disabled={false}
-      body={<strong>{intent.key.name ?? intent.key.id}</strong>}
+      description={intent.key.name ?? String(intent.key.id)}
     />}
   </SettingsPage>
 }
@@ -327,9 +295,12 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
  */
 export function VoiceSettings({ t, connection, scope, inputActions, locked }: VoiceViewProps): JSX.Element {
   const [revision, refresh] = useState(0)
-  const [kind, setKind] = useState('transcribe')
+  const [kind, setKind] = useState<'transcribe' | 'speech'>('transcribe')
   const [model, selectModel] = useState('')
+  const fileInput = useRef<HTMLInputElement>(null)
   const [file, chooseFile] = useState<File | null>(null)
+  const [fileInvalid, setFileInvalid] = useState(false)
+  const fileError = useId()
   const [text, setText] = useState('')
   const [voice, setVoice] = useState('')
   const [result, setResult] = useState<VoiceResult | null>(null)
@@ -371,6 +342,7 @@ export function VoiceSettings({ t, connection, scope, inputActions, locked }: Vo
     const capture: Capture = {}
     active.current = capture
     setRecording('opening')
+    setFileInvalid(false)
     setError(null)
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
@@ -426,6 +398,7 @@ export function VoiceSettings({ t, connection, scope, inputActions, locked }: Vo
     const controller = new AbortController()
     op.current = controller
     setBusy(true)
+    setFileInvalid(false)
     setError(null)
     setResult(null)
     try {
@@ -437,7 +410,8 @@ export function VoiceSettings({ t, connection, scope, inputActions, locked }: Vo
           ? type
           : (extension === undefined ? undefined : VOICE_TYPES[extension])
         if (file === null || mime === undefined || file.size === 0 || file.size > MAX_AUDIO_BYTES) {
-          throw new Error(t('voiceFileLimit'))
+          setFileInvalid(true)
+          return
         }
         payload['mime'] = mime
         payload['data'] = await encodeAudio(file)
@@ -450,9 +424,9 @@ export function VoiceSettings({ t, connection, scope, inputActions, locked }: Vo
         connection, AIROUTER_CHANNEL, `voice.${kind}`, payload, controller.signal, t('failed'),
       )
       if (!controller.signal.aborted) setResult(value)
-    } catch (caught) {
+    } catch (failure) {
       if (!controller.signal.aborted) {
-        setError(caught instanceof Error ? caught.message : t('failed'))
+        setError(t(failure instanceof ChannelError && failure.status === 402 ? 'insufficient' : 'voiceRunFailed'))
       }
     } finally {
       op.current = null
@@ -461,29 +435,14 @@ export function VoiceSettings({ t, connection, scope, inputActions, locked }: Vo
   }
   const processing = busy || recording !== 'idle'
   const transcriptText = result?.text
-  return section(t('voice'),
-    <p key="billed" style={statLabelStyle}>{t('voiceBilled')}</p>,
-    inputActions !== undefined ? null : <div key="modes" style={accountRowStyle}>
-      {['transcribe', 'speech'].map(mode => <button
-        key={mode}
-        type="button"
-        style={rangeButtonStyle(kind === mode)}
-        aria-pressed={kind === mode}
-        disabled={processing}
-        onClick={() => {
-          setKind(mode)
-          setResult(null)
-          setError(null)
-        }}
-      >{t(mode)}</button>)}
-    </div>,
-    loadStatus(t, models, () => { refresh(value => value + 1) }),
-    !models.loading && models.error === null && available.length === 0
-      ? <p key="noModels" style={statLabelStyle}>{t('voiceNoModels')}</p> : null,
-    available.length === 0 || route === undefined ? null : <label key="model" style={accountStackStyle}>
+  const fields = <div className="xs-content xs-voice">
+    {loadStatus(t, models, () => { refresh(value => value + 1) })}
+    {!models.loading && models.error === null && route === undefined
+      ? <p className="xs-subtext">{t('voiceNoModels')}</p> : null}
+    {route === undefined ? null : <label className="xs-field">
       {t('model')}
       <select
-        style={inputStyle}
+        style={selectStyle}
         value={route.id}
         disabled={processing}
         onChange={(event) => { selectModel(event.target.value) }}
@@ -492,29 +451,47 @@ export function VoiceSettings({ t, connection, scope, inputActions, locked }: Vo
           {[item.name, item.channel].filter(Boolean).join(' · ')}
         </option>)}
       </select>
-    </label>,
-    kind === 'transcribe' && route !== undefined ? <div key="file" style={accountStackStyle}>
-      <label style={accountStackStyle}>
-        {t('voiceFile')}
-        <input
-          type="file"
-          disabled={processing}
-          accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm,.flac,.aac"
-          onChange={(event) => { chooseFile(event.target.files?.[0] ?? null) }}
-        />
-      </label>
+    </label>}
+    {kind === 'transcribe' && route !== undefined ? <div className="xs-field">
+      <span>{t('voiceFile')}</span>
+      <input
+        ref={fileInput}
+        type="file"
+        hidden
+        disabled={processing}
+        accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm,.flac,.aac"
+        onChange={(event) => {
+          const selected = event.currentTarget.files?.[0]
+          if (selected !== undefined) {
+            chooseFile(selected)
+            setFileInvalid(false)
+            setError(null)
+          }
+          event.currentTarget.value = ''
+        }}
+      />
       <div style={accountRowStyle}>
+        <Button
+          variant="outline"
+          disabled={processing}
+          aria-invalid={fileInvalid}
+          aria-describedby={fileInvalid ? fileError : undefined}
+          onClick={() => { fileInput.current?.click() }}
+        >{t('voiceChooseFile')}</Button>
+        <span className="xs-file-name" aria-live="polite">{file?.name ?? t('voiceNoFile')}</span>
+      </div>
+      {fileInvalid ? <p id={fileError} role="alert" className="xs-field-error">{t('voiceFileLimit')}</p> : null}
+      <div className="xs-inline xs-recording">
         {recording === 'idle' && navigator.mediaDevices?.getUserMedia !== undefined && typeof MediaRecorder !== 'undefined'
           ? action(t('voiceRecord'), () => { void beginCapture() }, { disabled: busy }) : null}
         {recording === 'capturing'
           ? action(t('voiceStop'), () => { active.current?.recorder?.stop() }, { primary: true }) : null}
         {recording !== 'idle'
-          ? action(t('back'), () => { stopCapture(); setRecording('idle') }) : null}
-        {file === null ? null : <span style={accountValueStyle}>{file.name}</span>}
+          ? action(t('cancel'), () => { stopCapture(); setRecording('idle') }) : null}
       </div>
-    </div> : null,
-    kind === 'speech' && route !== undefined ? <div key="speech" style={accountStackStyle}>
-      <label style={accountStackStyle}>
+    </div> : null}
+    {kind === 'speech' && route !== undefined ? <div className="xs-content">
+      <label className="xs-field">
         {t('voiceText')}
         <textarea
           rows={4}
@@ -522,10 +499,10 @@ export function VoiceSettings({ t, connection, scope, inputActions, locked }: Vo
           disabled={processing}
           value={text}
           onChange={(event) => { setText(event.target.value) }}
-          style={{ ...inputStyle, minHeight: 90, resize: 'vertical' }}
+          style={{ ...inputStyle, height: 'auto', resize: 'vertical' }}
         />
       </label>
-      <label style={accountStackStyle}>
+      <label className="xs-field">
         {t('voiceName')}
         <input
           style={inputStyle}
@@ -535,33 +512,51 @@ export function VoiceSettings({ t, connection, scope, inputActions, locked }: Vo
           onChange={(event) => { setVoice(event.target.value) }}
         />
       </label>
-    </div> : null,
-    route === undefined ? null : <div key="run" style={accountRowStyle}>
+    </div> : null}
+    {route === undefined ? null : <div style={accountRowStyle}>
       {action(t(busy ? 'loading' : kind), () => { void run() }, {
         primary: true,
         disabled: processing || (kind === 'transcribe' ? file === null : text.trim() === ''),
       })}
-    </div>,
-    error === null ? null : <p key="error" role="alert" style={accountErrorStyle}>{error}</p>,
-    mediaUrl === null ? null : <audio key="audio" controls={true} src={mediaUrl} style={{ width: '100%' }} />,
-    typeof transcriptText === 'string'
-      ? <div key="transcript" style={accountStackStyle}>
-        <label style={accountStackStyle}>
+    </div>}
+    {error === null ? null : <p role="alert" className="xs-field-error">{error}</p>}
+    {mediaUrl === null ? null : <audio controls={true} src={mediaUrl} style={{ width: '100%' }} />}
+    {typeof transcriptText === 'string'
+      ? <div className="xs-content">
+        <label className="xs-field">
           {t('transcript')}
           <textarea
             readOnly={true}
             value={transcriptText}
             rows={4}
-            style={{ ...inputStyle, minHeight: 90 }}
+            style={{ ...inputStyle, height: 'auto', resize: 'vertical' }}
           />
         </label>
-        {inputActions === undefined ? null : action(t('insertDraft'), () => {
-          if (inputActions.insertText(transcriptText, inputActions.captureInsertion())) setResult(null)
-          else setError(t('voiceDraftError'))
-        }, { disabled: locked === true || transcriptText === '' })}
+        {inputActions === undefined ? null : <div style={accountRowStyle}>
+          {action(t('insertDraft'), () => {
+            if (inputActions.insertText(transcriptText, inputActions.captureInsertion())) setResult(null)
+            else setError(t('voiceDraftError'))
+          }, { disabled: locked === true || transcriptText === '' })}
+        </div>}
       </div>
-      : null,
-  )
+      : null}
+  </div>
+  return inputActions !== undefined ? fields : <SettingsPage title={t('voice')} subtitle={t('voiceBilled')}>
+    <div className="xs-box xs-voice-card">
+      <Choices
+        label={t('voice')}
+        options={[['transcribe', t('transcribe')], ['speech', t('speech')]]}
+        value={kind}
+        disabled={processing}
+        change={(mode) => {
+          setKind(mode === 'speech' ? 'speech' : 'transcribe')
+          setResult(null)
+          setFileInvalid(false)
+          setError(null)
+        }}
+      >{fields}</Choices>
+    </div>
+  </SettingsPage>
 }
 
 /**
@@ -573,38 +568,20 @@ export function VoiceComposer({
   t, connection, inputActions, locked,
 }: PropsRuntime<'conversation.input.activity'> & PropsLocale<'xiaoshiAirouterAccount'> & InjectFace<AccountInjected>): JSX.Element {
   const [open, setOpen] = useState(false)
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const element = dialog.current
-    if (open && element !== null && !element.open) element.showModal()
-  }, [open])
+  const close = (): void => { setOpen(false) }
   return <>
-    {action(t('voice'), () => { setOpen(true) }, { disabled: locked })}
-    {open
-      ? <dialog
-        ref={dialog}
-        aria-label={t('voice')}
-        onClose={() => { setOpen(false) }}
-        style={{
-          ...cardStyle,
-          background: 'var(--dsw-alias-bg-base)',
-          color: 'var(--dsw-alias-label-primary)',
-          width: 'min(480px, calc(100vw - 48px))',
-          maxHeight: 'calc(100dvh - 48px)',
-          overflow: 'auto',
-        }}
-      >
-        <div style={accountStackStyle}>
-          {action(t('back'), () => { dialog.current?.close() })}
-          <AccountSection
-            t={t}
-            connection={connection}
-            view={VoiceSettings}
-            extra={{ inputActions, locked }}
-          />
-        </div>
-      </dialog>
-      : null}
+    {action(t('voice'), () => { setOpen(true) }, { compact: true, disabled: locked })}
+    <Modal
+      open={open}
+      onClose={close}
+      title={t('voice')}
+      description={t('voiceBilled')}
+      closeLabel={t('close')}
+      className="xs-modal xs-voice-dialog"
+      contentClassName="xs-modal-content"
+    >
+      {open ? <AccountSection t={t} connection={connection} view={VoiceSettings} extra={{ inputActions, locked }} /> : null}
+    </Modal>
   </>
 }
 
@@ -615,7 +592,7 @@ export function VoiceComposer({
  * @returns the wrapper element.
  */
 export function AccountSection<E extends object>({
-  t, connection, view: View, extra,
+  t, connection, title, view: View, extra,
 }: AccountSectionProps<E>): JSX.Element {
   const [revision, refresh] = useState(0)
   const [openingBrowser, setOpeningBrowser] = useState(false)
@@ -646,27 +623,29 @@ export function AccountSection<E extends object>({
       setOpeningBrowser(false)
     }
   }
-  if (state.error?.code === 'xiaoshi-airouter/no-credential') {
-    return <div className="xs-box xs-state xs-toolbar">
-      <span role="status">{t('signInRequired')}</span>
-      {openSignIn !== undefined ? action(t('signIn'), () => { void signIn() }, { disabled: openingBrowser }) : null}
-      {browserFailed ? <span role="alert" className="xs-failure">{t('openSignInFailed')}</span> : null}
-    </div>
-  }
-  if (state.error?.code === 'xiaoshi-airouter/no-tenant') return <SettingsState>{t('tenantRequired')}</SettingsState>
   // The extras reach the page through the spread; the component's own
   // signature is checked at the call site, where the extras are declared.
   const Page = View as ComponentType<AccountViewProps>
-  return <div style={accountStackStyle}>
-    {loadStatus(t, state, () => { refresh(value => value + 1) })}
-    {scope === undefined ? null : <Page
+  if (scope !== undefined) {
+    return <Page
       key={JSON.stringify([scope.tenantId, scope.username])}
       t={t}
       connection={scoped}
       scope={scope}
       {...(extra ?? {})}
-    />}
-  </div>
+    />
+  }
+
+  const status = state.error?.code === 'xiaoshi-airouter/no-credential'
+    ? <div className="xs-box xs-state xs-toolbar">
+      <span role="status">{t('signInRequired')}</span>
+      {openSignIn !== undefined ? action(t('signIn'), () => { void signIn() }, { disabled: openingBrowser, primary: true }) : null}
+      {browserFailed ? <p role="alert" className="xs-field-error">{t('openSignInFailed')}</p> : null}
+    </div>
+    : state.error?.code === 'xiaoshi-airouter/no-tenant'
+      ? <SettingsState>{t('tenantRequired')}</SettingsState>
+      : loadStatus(t, state, () => { refresh(value => value + 1) })
+  return title === undefined ? <>{status}</> : <SettingsPage title={title}>{status}</SettingsPage>
 }
 
 /** Props of {@link BillingEntry}. */
@@ -678,7 +657,7 @@ export type BillingEntryProps = AccountEntryProps<'xiaoshiAirouterAccount'>
  * @returns the page element.
  */
 export function BillingEntry({ t, connection }: BillingEntryProps): JSX.Element {
-  return <AccountSection t={t} connection={connection} view={BillingSettings} />
+  return <AccountSection t={t} connection={connection} title={t('plans')} view={BillingSettings} />
 }
 
 /**
@@ -687,7 +666,7 @@ export function BillingEntry({ t, connection }: BillingEntryProps): JSX.Element 
  * @returns the page element.
  */
 export function KeysEntry({ t, connection }: BillingEntryProps): JSX.Element {
-  return <AccountSection t={t} connection={connection} view={KeySettings} />
+  return <AccountSection t={t} connection={connection} title={t('keys')} view={KeySettings} />
 }
 
 /**
@@ -696,5 +675,5 @@ export function KeysEntry({ t, connection }: BillingEntryProps): JSX.Element {
  * @returns the page element.
  */
 export function VoiceEntry({ t, connection }: BillingEntryProps): JSX.Element {
-  return <AccountSection t={t} connection={connection} view={VoiceSettings} />
+  return <AccountSection t={t} connection={connection} title={t('voice')} view={VoiceSettings} />
 }

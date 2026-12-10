@@ -14,6 +14,7 @@ body {
   --dsw-alias-border-l2: #0000001a;
   --dsw-alias-border-l4: #00000029;
   --dsw-alias-label-caption: #adb2b8;
+  --startup-error-color: #bb1b1b;
   --welcome-tint: var(--dsw-desktop-window-tint);
   --ds-transition-duration: 0.2s;
   --ds-transition-duration-slow: 0.3s;
@@ -34,6 +35,7 @@ body {
     --dsw-alias-border-l2: #ffffff1f;
     --dsw-alias-border-l4: #ffffff33;
     --dsw-alias-label-caption: #81858c;
+    --startup-error-color: #ff8b8b;
   }
 }
 
@@ -495,12 +497,12 @@ body {
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: 22px;
+  padding: 22px 24px 24px;
   overflow: auto;
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-button-elevated-fill);
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 20px;
+  border-radius: 28px;
   font: 400 13px/1.5 var(--dsw-font-family);
 }
 
@@ -522,12 +524,12 @@ body {
   margin: 0;
   padding: 8px 12px 12px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
+  border-radius: 16px;
 }
 
 .startup-logo legend {
   padding-inline: 4px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .startup-logo-preview {
@@ -544,12 +546,14 @@ body {
 }
 
 .startup-logo-actions button {
-  padding: 5px 10px;
+  min-height: 28px;
+  padding: 0 10px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -560,19 +564,20 @@ body {
 
 .startup-environment h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
+  line-height: 24px;
   font-weight: 500;
   app-region: drag;
 }
 
 .startup-hint {
-  margin: -6px 0 0;
+  margin: 0;
   color: var(--dsw-alias-label-secondary);
 }
 
 .startup-field {
   display: grid;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -580,18 +585,31 @@ body {
 .startup-field input {
   width: 100%;
   min-width: 0;
-  height: 36px;
-  padding: 0 10px;
+  height: 32px;
+  padding: 0 12px;
   color: var(--dsw-alias-label-primary);
   background: var(--welcome-tint);
   border: 1px solid var(--dsw-alias-border-l4);
   border-radius: 12px;
   font: inherit;
+  font-size: 14px;
   user-select: text;
 }
 
 .startup-field input::placeholder {
   color: var(--dsw-alias-label-secondary);
+}
+
+.startup-field input[aria-invalid='true'] {
+  border-color: var(--startup-error-color);
+}
+
+.startup-error {
+  margin: 0;
+  color: var(--startup-error-color);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
 }
 
 .startup-actions {
@@ -609,6 +627,7 @@ body {
   border: 1px solid transparent;
   border-radius: 12px;
   font: inherit;
+  font-size: 14px;
   cursor: pointer;
 }
 

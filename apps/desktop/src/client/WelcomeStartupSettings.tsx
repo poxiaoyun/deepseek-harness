@@ -153,11 +153,11 @@ export function WelcomeStartupSettings({ api, logo, onLogoChange, close }: Start
           <button className="startup-cancel" type="button" disabled={logo?.customized !== true || logoBusy || busy || restarting}
             onClick={() => { void changeLogo(true) }}>{copy.resetLogo}</button>
         </div>
-        {logoError !== '' && <p className="iam-error" role="alert">{logoError}</p>}
+        {logoError !== '' && <p className="startup-error" role="alert">{logoError}</p>}
       </fieldset>
       <p className="startup-hint">{copy.hint}</p>
-      {snapshot !== undefined ? WELCOME_ENV_KEYS.map(key => <label className="startup-field" key={key} htmlFor={`startup-${key}`}>
-        <span>{key}</span>
+      {snapshot !== undefined ? WELCOME_ENV_KEYS.map(key => <div className="startup-field" key={key}>
+        <label htmlFor={`startup-${key}`}>{key}</label>
         <input id={`startup-${key}`} type="text" value={values[key] ?? ''} placeholder={snapshot.inherited[key]}
           autoComplete="off" autoCapitalize="off" spellCheck={false} disabled={busy || restarting} maxLength={4096}
           aria-invalid={invalidField === key} aria-describedby={invalidField === key ? 'startup-error' : undefined}
@@ -167,8 +167,9 @@ export function WelcomeStartupSettings({ api, logo, onLogoChange, close }: Start
             setInvalidField(undefined)
             setError('')
           }} />
-      </label>) : error === '' ? <p role="status">{copy.loading}</p> : null}
-      {error !== '' && <p id="startup-error" className="iam-error" role="alert">{error}</p>}
+        {error !== '' && invalidField === key && <p id="startup-error" className="startup-error" role="alert">{error}</p>}
+      </div>) : error === '' ? <p role="status">{copy.loading}</p> : null}
+      {error !== '' && invalidField === undefined && <p className="startup-error" role="alert">{error}</p>}
       <div className="startup-actions">
         <button className="startup-cancel" type="button" disabled={busy || restarting || logoBusy} onClick={close}>
           {api.messages.welcomeAuthCancel}

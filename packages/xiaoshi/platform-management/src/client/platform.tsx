@@ -7,7 +7,6 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { Detail, SettingsGroup, SettingsPage, SettingsState, Tag, action, loadStatus } from './primitives.tsx'
-import { accountErrorStyle } from './styles.ts'
 import { formatNumber } from './format.ts'
 import { desktopBridge } from './desktop.ts'
 import {
@@ -30,10 +29,11 @@ export interface PlatformInjected {
 export type PlatformSectionProps =
   PropsRuntime<'settings.section'> & PropsLocale<'xiaoshiPlatform'> & InjectFace<PlatformInjected>
 
-/** The three conversation tools, in the order a request usually needs them. */
+/** The platform tools available in conversation. */
 const PLATFORM_TOOLS: readonly { readonly id: string; readonly titleKey: string; readonly hintKey: string }[] = [
   { id: 'xiaoshi_catalog', titleKey: 'toolCatalog', hintKey: 'toolCatalogHint' },
   { id: 'xiaoshi_call', titleKey: 'toolCall', hintKey: 'toolCallHint' },
+  { id: 'xiaoshi_monitor', titleKey: 'toolMonitor', hintKey: 'toolMonitorHint' },
   { id: 'xiaoshi_workflow', titleKey: 'toolWorkflow', hintKey: 'toolWorkflowHint' },
 ]
 
@@ -110,16 +110,14 @@ export interface GatewaySettingsProps {
   readonly connection: ChannelConnection
   /** The overview read this group belongs to. */
   readonly overview: ChannelState<PlatformOverview>
-  /** Reload the overview. */
-  readonly refresh: () => void
 }
 
 /**
  * Display the active APIServer, its connection probe, and the Desktop settings entry.
- * @param props - translate function, connection, overview state and reload.
+ * @param props - translate function, connection and overview state.
  * @returns the group element.
  */
-export function GatewaySettings({ t, connection, overview, refresh }: GatewaySettingsProps): JSX.Element {
+export function GatewaySettings({ t, connection, overview }: GatewaySettingsProps): JSX.Element {
   const [probe, setProbe] = useState<GatewayProbe | null>(null)
   const [probing, setProbing] = useState(false)
   const [opening, setOpening] = useState(false)
@@ -173,16 +171,16 @@ export function GatewaySettings({ t, connection, overview, refresh }: GatewaySet
         {action(probing ? t('checking') : t('check'), () => { void run() }, {
           primary: openSettings === undefined, disabled: probing || overview.data === undefined,
         })}
-        {action(t('refresh'), refresh, { disabled: overview.loading })}
       </div>
-      {settingsFailed ? <p role="alert" style={accountErrorStyle}>{t('gatewaySettingsFailed')}</p> : null}
+      {settingsFailed ? <p role="alert" className="xs-field-error">{t('gatewaySettingsFailed')}</p> : null}
       {probe === null ? null : <div className="xs-content" style={{ gap: 4 }}>
         <Detail label={t('health')}>
           <span className="xs-inline">
             <Tag tone={probe.ok === true ? 'positive' : 'negative'}>
               {t(probe.ok === true ? 'reachable' : 'unreachable')}
             </Tag>
-            <span>{healthLine}</span>
+            <span role={probe.ok === true ? undefined : 'alert'}
+              className={probe.ok === true ? undefined : 'xs-field-error'}>{healthLine}</span>
           </span>
         </Detail>
         <Detail label={t('latency')}>{`${formatNumber(probe.latencyMs)} ${t('milliseconds')}`}</Detail>
@@ -254,7 +252,7 @@ export function WriteSettings({ t, forms, overview, refresh }: WriteSettingsProp
       </label>
       <p className="xs-subtext">{t('writesHint')}</p>
       {writable ? null : <p className="xs-subtext">{t('writesReadonly')}</p>}
-      {failed ? <p role="alert" style={accountErrorStyle}>{t('writesFailed')}</p> : null}
+      {failed ? <p role="alert" className="xs-field-error">{t('writesFailed')}</p> : null}
     </div>
   </SettingsGroup>
 }
@@ -278,14 +276,14 @@ export function PlatformSection({ t, connection, forms }: PlatformSectionProps):
   const billing = coverageState.data?.billing
   return <SettingsPage
     title={t('title')}
-    controls={action(t('refresh'), reload, { disabled: overview.loading })}
+    controls={action(t('refresh'), reload, { disabled: overview.loading || coverageState.loading })}
   >
-    {loadStatus(t, overview, reload)}
+    {loadStatus(t, overview)}
     {overview.data === undefined && desktopBridge()?.openStartupSettings === undefined ? null
-      : <GatewaySettings t={t} connection={connection} overview={overview} refresh={reload} />}
+      : <GatewaySettings t={t} connection={connection} overview={overview} />}
     {overview.data === undefined ? null : <WriteSettings t={t} forms={forms} overview={overview} refresh={reload} />}
     <SettingsGroup title={t('capabilities')} note={t('capabilitiesHint')}>
-      {loadStatus(t, coverageState, reload)}
+      {loadStatus(t, coverageState)}
       {services.length === 0
         ? coverageState.data?.signedIn === false ? <SettingsState>{t('capabilitiesSignedOut')}</SettingsState> : null
         : <div className="xs-content">
@@ -296,7 +294,7 @@ export function PlatformSection({ t, connection, forms }: PlatformSectionProps):
           </p>
           {billing?.error === undefined || billing.error === ''
             ? null
-            : <p role="alert" className="xs-subtext xs-failure">{t('billingFallback')}</p>}
+            : <p role="alert" className="xs-field-error">{t('billingFallback')}</p>}
           <div className="xs-box xs-capability-list">
             {services.map(row => <div className="xs-capability" key={row.service}>
               <div className="xs-capability-main">

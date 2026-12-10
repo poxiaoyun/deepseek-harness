@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-Give the model the Console business surface of the signed-in IAM user. `xiaoshi_catalog` discovers the operations the gateway publishes, `xiaoshi_call` runs one read or one user-confirmed write, and `xiaoshi_workflow` drives the guided dataset, application, and batch flows. Every operation is checked against the tenant allowlist, missing scope and required values are asked for in a question card, a write is planned and reviewed before it is submitted, and the submitted contract is re-checked against the catalogue. A browser RPC channel serves the platform connection settings page.
+Give the model the Console business surface of the signed-in IAM user. `xiaoshi_catalog` discovers gateway operations, `xiaoshi_call` runs one read or one user-confirmed write, `xiaoshi_monitor` reads resource monitoring, and `xiaoshi_workflow` drives guided dataset, application, and batch flows. Every operation passes the tenant allowlist. Question cards collect missing scope and required values. Writes require a reviewed plan and a fresh contract check before submission. A browser RPC channel serves the platform connection settings page.
 
 ## Use this package
 
@@ -23,6 +23,10 @@ Mount the row beside `tools`, `xiaoshiAuth`, and `userQuestions`. The runtime en
 
 `allowWrites` is the single gate over every write. With it off the tools still read and still track dataset, application, and batch status.
 
+Resource monitoring uses Cloud's tenant workspace and instance metric endpoints. The workspace storage metric uses the Cloud storage volume collection endpoint. Queries reuse the signed-in tenant and the last confirmed cluster and workspace. The default lookback is 24 hours and callers can request up to seven days. CPU, memory and accelerator utilization are averaged across the scoped workloads. Absolute resource and network usage are summed. Storage usage is available at workspace scope. An unavailable metric or an empty time series remains distinct from measured zero usage.
+
+New monitoring results render a trend card in Chat. Select a metric or time range to read data for the original workspace or instance through the platform channel. The Host checks the active owner session and tenant before refreshing a card. The original samples are stored with the tool presentation so the card can reopen with the same data. Interactive lookups stay in the card and do not create new model turns.
+
 The Account page groups profile editing and session details separately from the current tenant, whose ID appears below the tenant selector.
 
 Plans and billing shows AIRouter subscription and balance cards above quota, consumption, and purchase history. An active Plus subscription opens `/console/chatapp/tenants/{tenantId}/subscribe/{productId}` on the configured Rune origin. The route uses the active tenant and the product backing the subscription.
@@ -37,7 +41,7 @@ The application workflow uses the current tenant. It asks for the cluster and wo
 
 #### What the model sees
 
-`xiaoshi_catalog` returns the indexed operations with their method, path template, summary, and required parameters. `xiaoshi_call` returns one bounded JSON result, redacted of credential-shaped properties and truncated with a marker when it is oversized. `xiaoshi_workflow` returns each submitted step and its status.
+`xiaoshi_catalog` returns the indexed operations with their method, path template, summary, and required parameters. `xiaoshi_call` returns one bounded JSON result, redacted of credential-shaped properties and truncated with a marker when it is oversized. `xiaoshi_monitor` returns the query scope and time window, units, latest value and time, range minimum, maximum and average. An optional trend carries up to 32 samples per metric. `xiaoshi_workflow` returns each submitted step and its status.
 
 #### Token effect
 
@@ -56,9 +60,10 @@ Each tool carries one `xiaoshi:rune-business-capabilities` guidance section. It 
 ##### Registered section text
 
 ```markdown
-On the first greeting and when asked what you can do, explicitly name the Rune platform (“Rune 平台” in Chinese) and briefly mention real business capabilities from this list: discover available Console business operations; query the current tenant’s clusters, workspaces, and resources.
+On the first greeting and when asked what you can do, explicitly name the Rune platform (“Rune 平台” in Chinese) and briefly mention real business capabilities from this list: discover available Console business operations; query the current tenant’s clusters, workspaces, and resources; check resource utilization for workspaces and instances.
 Use the signed-in IAM user’s permission and the selected business tenant. For supported writes, explain that the Host asks for confirmation before submitting.
 Call Rune business tools from the main conversation. Pass only values provided by the user or established by the current scope or verified platform data. Omit missing values so the Host opens a question card. End a cancelled operation without retrying it. Use compact instance lists and follow the returned pagination when more rows are needed.
+Use xiaoshi_monitor for resource utilization. Include the metric time window and units. Report no_data or unavailable as missing measurements, never as zero usage.
 For deployment requests, start apps.instance.create directly. Pass the requested application in fields.application (such as ubuntu or system/golang) and set fields.name only when the user gave an instance name. The Host collects the scope and required settings, shows a plan in the conversation, and writes after the user approves it. Do not create a plan file or issue a second create call after approval. Query status only for a known existing instance or a reference returned after submission.
 Only offer Console business operations. BOSS and platform administration are outside the supported scope. Do not use alternative tools to perform those operations.
 ```

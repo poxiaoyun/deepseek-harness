@@ -241,9 +241,9 @@ export function providerTargetLabel(target: ProviderIdentity): string {
     : `${target.displayName} (${target.provider})`
 }
 
-/** Replace the one provider placeholder in localized destructive-action copy. */
-export function providerCopy(template: string, target: ProviderIdentity): string {
-  return template.replace('{provider}', () => providerTargetLabel(target))
+/** Replace the provider placeholder using the identity shown on this page. */
+export function providerCopy(template: string, target: ProviderIdentity, displayOnly = false): string {
+  return template.replace('{provider}', () => displayOnly ? target.displayName : providerTargetLabel(target))
 }
 
 /**
@@ -450,7 +450,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   )
 
   return (
-    <div className={styles['section']}>
+    <div className={customOnly ? `${styles['section']} ${styles['customSettings']}` : styles['section']}>
       {customOnly ? (
         <div className={styles['customHeader']}>
           <div>
@@ -480,7 +480,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
         ? null
         : (
           <p className={styles['savedNotice']} role="status" aria-live="polite">
-            {providerCopy(t('savedProvider'), savedIdentity)}
+            {providerCopy(t('savedProvider'), savedIdentity, customOnly)}
           </p>
         )}
       <ul className={styles['rows']}>
@@ -576,7 +576,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                       <button
                         type="button"
                         className={styles['secondaryButton']}
-                        aria-label={providerCopy(t('editProvider'), target)}
+                        aria-label={providerCopy(t('editProvider'), target, customOnly)}
                         disabled={state.status !== 'ready'}
                         onClick={() => {
                           if (controller.store.getSnapshot().status !== 'ready') return
@@ -596,7 +596,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                       <button
                         type="button"
                         className={styles['dangerButton']}
-                        aria-label={providerCopy(t('removeProvider'), target)}
+                        aria-label={providerCopy(t('removeProvider'), target, customOnly)}
                         disabled={!state.writable || state.status !== 'ready'}
                         onClick={() => {
                           if (controller.store.getSnapshot().status !== 'ready') return
@@ -642,7 +642,8 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
       {customOnly && (
         <Modal
           open={addOpen}
-          onClose={() => { if (!customBusy) closeAdd() }}
+          onClose={closeAdd}
+          closeDisabled={customBusy}
           title={t('addCustomModel')}
           description={t('protocolOpenAiCompletions')}
           closeLabel={t('close')}
@@ -794,16 +795,10 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
       <Modal
         open={deleteTarget !== undefined}
         onClose={closeDelete}
-        title={deleteTarget === undefined ? '' : providerCopy(t('deleteTitle'), deleteTarget)}
+        closeDisabled={deleting}
+        title={deleteTarget === undefined ? '' : providerCopy(t('deleteTitle'), deleteTarget, customOnly)}
         closeLabel={t('close')}
-        description={deleteTarget === undefined
-          ? ''
-          : providerCopy(
-            deleteTarget.credentialRef === undefined
-              ? t('deleteDescription')
-              : t('deleteDescriptionWithCredential'),
-            deleteTarget,
-          )}
+        description={t(deleteTarget?.credentialRef === undefined ? 'deleteDescription' : 'deleteDescriptionWithCredential')}
         className={styles['deleteDialog'] as string}
         footer={(
           <>
@@ -816,14 +811,12 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
               disabled={deleting}
               onClick={confirmDelete}
             >
-              {deleteTarget === undefined
-                ? ''
-                : providerCopy(deleting ? t('deleting') : t('deleteConfirm'), deleteTarget)}
+              {t(deleting ? 'deleting' : 'deleteConfirm')}
             </Button>
           </>
         )}
       >
-        {deleteFailure === undefined ? null : <p className={styles['error']}>{deleteFailure}</p>}
+        {deleteFailure === undefined ? null : <p role="alert" className={styles['error']}>{deleteFailure}</p>}
       </Modal>
     </div>
   )

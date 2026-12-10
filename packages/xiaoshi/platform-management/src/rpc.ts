@@ -15,6 +15,7 @@ import {
 } from '@xiaoshiai/dsh-gateway'
 import type {} from '@xiaoshiai/dsh-iam-auth'
 import type { PlatformConfig } from './config.ts'
+import { refreshResourceMonitoring } from './monitoring.ts'
 import { wrapSession } from './session.ts'
 import { workflowList } from './workflows.ts'
 
@@ -35,7 +36,7 @@ export function platformOverview(config: PlatformConfig, billing: BillingStatus 
     billingOpenApiPath: config.billingOpenApiPath ?? null,
     billing,
     components,
-    tools: ['xiaoshi_catalog', 'xiaoshi_call', 'xiaoshi_workflow'],
+    tools: ['xiaoshi_catalog', 'xiaoshi_call', 'xiaoshi_monitor', 'xiaoshi_workflow'],
     workflows: workflowList,
   }
 }
@@ -129,8 +130,9 @@ export type PlatformRpcHandler = (
  * @returns the channel handler.
  */
 export function createPlatformRpc(ctx: Context, config: PlatformConfig, fetchImpl: typeof fetch = fetch): PlatformRpcHandler {
-  const catalog = createCatalog(config, createTransport(config, fetchImpl))
-  return async function handlePlatformRpc(endpoint, payload, signal): Promise<ConnectionRpcHandlerResult> {
+  const request = createTransport(config, fetchImpl)
+  const catalog = createCatalog(config, request)
+  return async function handlePlatformRpc(endpoint, payload, signal, peer): Promise<ConnectionRpcHandlerResult> {
     try {
       switch (endpoint) {
         case 'overview':
@@ -154,6 +156,18 @@ export function createPlatformRpc(ctx: Context, config: PlatformConfig, fetchImp
         }
         case 'check':
           return { ok: true, value: await probeGateway(config, fetchImpl, signal) }
+        case 'monitoring': {
+          const auth = ctx.get('xiaoshiAuth')
+          const session = auth?.surface === 'desktop' ? auth.currentSession() : undefined
+          if (peer?.principal.kind !== 'owner' || !session?.token || !isBusinessTenant(session.tenant?.id)) {
+            return { ok: false, error: { code: 'xiaoshi-platform/monitoring-login', message: 'Rune owner session required.', details: {} } }
+          }
+          const args = isObject(payload) ? payload : {}
+          if (isObject(args.scope) && args.scope.tenant !== session.tenant.id) {
+            return { ok: false, error: { code: 'xiaoshi-platform/monitoring-tenant', message: 'Rune tenant changed.', details: {} } }
+          }
+          return { ok: true, value: await refreshResourceMonitoring(args, wrapSession(session, signal), request) }
+        }
         default:
           return {
             ok: false,

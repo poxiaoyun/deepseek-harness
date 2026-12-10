@@ -1,4 +1,4 @@
-/** The three Rune business tools: catalogue discovery, one confirmed call, and the guided workflows. */
+/** Rune business tools: catalogue discovery, guarded calls, resource monitoring, and guided workflows. */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
@@ -28,6 +28,8 @@ import {
   type RouteSelector,
 } from '@xiaoshiai/dsh-gateway'
 import { resolveConfig, type Config } from './config.ts'
+import { monitoringParameters, readResourceMonitoring } from './monitoring.ts'
+import { isMonitoringReport, MONITORING_PRESENTATION } from './monitoring-report.ts'
 import { createScopeInput } from './operation-scope.ts'
 import { collectRequired, type CollectOptions, type CollectedInput, type QuestionCard } from './questions.ts'
 import { hasReadProjection, prepareRead, projectRead } from './read-results.ts'
@@ -129,6 +131,7 @@ function select(routes: Map<string, CatalogRoute>, binding: RouteBinding): Catal
  * @param properties - JSON Schema properties.
  * @param required - required property names.
  * @param execute - the tool body.
+ * @param presentation - specialized model and Client output projections, when needed.
  * @returns the registered tool definition.
  */
 function registeredTool(
@@ -137,6 +140,7 @@ function registeredTool(
   properties: Record<string, unknown>,
   required: string[],
   execute: (args: Record<string, unknown>, exec: ToolRunContext) => Promise<unknown>,
+  presentation?: Omit<ToolDefinition['output'], 'schema'>,
 ): ToolDefinition {
   return {
     name,
@@ -145,6 +149,7 @@ function registeredTool(
     output: {
       schema: jsonObject,
       render: (_args, result) => [{ type: 'text', text: JSON.stringify(result) }],
+      ...presentation,
     },
     async execute(args: unknown, exec: ToolRunContext): Promise<unknown> {
       try {
@@ -285,6 +290,28 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
   }
 
   return [
+    registeredTool('xiaoshi_monitor',
+      'Read CPU, memory, accelerator, network, or workspace storage monitoring in the current Rune tenant. '
+      + 'Returns the latest, average and peak measurements with units and optional trend points. '
+      + 'Use this for resource utilization questions. Omit unknown scope IDs so the Host can ask the user.',
+      monitoringParameters, [], async (args, exec) => {
+        const session = sessionFor(ctx, exec)
+        return readResourceMonitoring(args, {
+          session, agent: exec.agent, resolveScope: scopeInput, collect: runtime(session, exec).collect, request,
+        })
+      }, {
+        render: (args, result) => {
+          const value = isMonitoringReport(result) && !(isObject(args) && args.includeTrend === true)
+            ? { scope: result.scope, window: result.window, metrics: result.metrics.map((metric) => {
+              if (metric.status !== 'ok') return metric
+              const { trend: _trend, ...summary } = metric
+              return summary
+            }) }
+            : result
+          return [{ type: 'text', text: JSON.stringify(value) }]
+        },
+        presentationMeta: (_args, report) => isMonitoringReport(report) ? { kind: MONITORING_PRESENTATION, report } : null,
+      }),
     registeredTool('xiaoshi_catalog',
       'Discover Console business operations and guided workflows for the Rune platform. Use service/search to browse or method+path for schemas. Use service installer to find Apps instance operations.',
       {

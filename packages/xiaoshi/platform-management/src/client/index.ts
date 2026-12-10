@@ -11,7 +11,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  ACCOUNT_NS, BRAND_NS, IAM_NS, PLATFORM_NS, registerDictionaries,
+  ACCOUNT_NS, BRAND_NS, IAM_NS, MONITORING_NS, PLATFORM_NS, registerDictionaries,
 } from './locales.ts'
 import { installRuneLogoStyles, installSettingsStyles, installTitle } from './styles.ts'
 import { hasDesktop } from './desktop.ts'
@@ -21,9 +21,12 @@ import {
   BillingEntry, KeysEntry, VoiceComposer, VoiceEntry,
 } from './account.tsx'
 import { PlatformSection, sectionIcon, type SectionIconKind } from './platform.tsx'
+import { MonitoringCard } from './MonitoringCard.tsx'
+import { monitoringDefinition } from './monitoring-definition.ts'
+import { MONITORING_PRESENTATION } from '../monitoring-report.ts'
 
 /** Services the XiaoShi surfaces read: the slot registry, the locale runtime, and the RPC carrier. */
-export const inject = ['slots', 'locale', 'connection']
+export const inject = ['slots', 'locale', 'connection', 'uiConversation']
 
 /**
  * Settings-section ids whose rail glyph this package draws, paired with the
@@ -77,6 +80,14 @@ export function apply(ctx: Context): void {
   // Optional: a composition without the settings forms keeps the page but
   // shows the write switch read-only.
   const forms: ConfigForms | undefined = ctx.get('configForms')
+
+  ctx.effect(() => ctx.uiConversation.events.register(monitoringDefinition), 'rune: monitoring conversation definition')
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node',
+    key: MONITORING_PRESENTATION,
+    locale: MONITORING_NS,
+    inject: () => ({ connection }),
+  }, MonitoringCard))
 
   ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({
     name: 'sidebar.brand.mark',

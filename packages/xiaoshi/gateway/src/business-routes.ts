@@ -5,6 +5,7 @@ import { gatewayPath, type GatewaySession } from './transport.ts'
 const apps = '/api/apps'
 const cloud = '/api/cloud/tenants/{tenant}'
 const workspace = '/clusters/{cluster}/workspaces'
+const cloudWorkspace = cloud + workspace + '/{workspace}'
 const instances = apps + '/tenants/{tenant}' + workspace + '/{workspace}/instances'
 const alerts = '/api/alerting/tenants/{tenant}' + workspace + '/{workspace}/instances/{instance}/alertrules'
 const jobs = '/api/batch/tenants/{tenant}' + workspace + '/{workspace}/jobs'
@@ -14,6 +15,34 @@ const billing = '/api/billing/organizations/{tenant}'
 
 /** The workspace instance collection route, shared with the workflow and read projections. */
 export const workspaceInstancesRoute = instances
+
+/** Cloud's workspace dashboard scope, also used to resolve monitoring queries. */
+export const workspaceOverviewRoute = cloudWorkspace + '/overview'
+
+/** The tenant-scoped Cloud routes available to the resource monitoring tool. */
+export const resourceMonitoringRoutes = {
+  workspace: cloudWorkspace + '/metrics/',
+  instance: cloudWorkspace + '/instances/{instance}/metrics/',
+  storage: cloudWorkspace + '/apis/ai.xiaoshiai.cn/v1/storagevolumes/metrics/',
+}
+
+/** Resource metric names, units and aggregation from the Cloud business API. */
+export const resourceMonitoringMetrics = {
+  cpu: { id: 'pod_cpu_used_percentage', unit: 'percent', aggregate: 'avg' },
+  cpuCores: { id: 'pod_cpu_used_cores', unit: 'cores', aggregate: 'sum' },
+  memory: { id: 'pod_memory_used_percentage', unit: 'percent', aggregate: 'avg' },
+  memoryBytes: { id: 'pod_memory_used_bytes', unit: 'bytes', aggregate: 'sum' },
+  accelerator: { id: 'accelerator_core_utilization_percentage', unit: 'percent', aggregate: 'avg' },
+  acceleratorMemory: { id: 'accelerator_memory_utilization_percentage', unit: 'percent', aggregate: 'avg' },
+  networkRx: { id: 'pod_network_receive_bytes_per_second', unit: 'bytes/s', aggregate: 'sum' },
+  networkTx: { id: 'pod_network_send_bytes_per_second', unit: 'bytes/s', aggregate: 'sum' },
+  storage: { id: 'storage_volume_used_bytes', unit: 'bytes', aggregate: 'sum', workspaceStorage: true },
+} satisfies Record<string, { id: string; unit: string; aggregate: 'avg' | 'sum'; workspaceStorage?: true }>
+
+const monitoringPaths = Object.values(resourceMonitoringMetrics).flatMap(metric =>
+  'workspaceStorage' in metric
+    ? [resourceMonitoringRoutes.storage + metric.id]
+    : [resourceMonitoringRoutes.workspace + metric.id, resourceMonitoringRoutes.instance + metric.id])
 
 /** Billing Console reads, used to build the supplement for deployments without a published catalogue. */
 export const billingReadPaths = [
@@ -26,9 +55,10 @@ export const billingReadPaths = [
 const operations = [
   ['GET', '/api/iam/current/profile', '/api/iam/current/tenants'],
   ['GET', cloud + '/clustermetadatas', cloud + '/clustermetadatas/{cluster}'],
-  ['GET', cloud + workspace, cloud + workspace + '/{workspace}', cloud + workspace + '/{workspace}/overview',
+  ['GET', cloud + workspace, cloudWorkspace, workspaceOverviewRoute,
     cloud + workspace + '/{workspace}/flavor-selector', cloud + workspace + '/{workspace}/flavors',
     cloud + workspace + '/{workspace}/quotaresources'],
+  ['GET', ...monitoringPaths],
   ['GET', apps + '/applications', apps + '/applications:summary',
     apps + '/tenants/{tenant}/applications', apps + '/tenants/{tenant}/applications/{application}',
     apps + '/tenants/{tenant}/applications/{application}/versions',

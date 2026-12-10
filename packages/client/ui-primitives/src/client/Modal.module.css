@@ -114,8 +114,13 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+.close:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
 @media (hover: hover) {
-  .close:hover {
+  .close:hover:not(:disabled) {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }

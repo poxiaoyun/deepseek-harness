@@ -205,20 +205,21 @@ export function BillingSettings({ t, connection, scope }: AccountViewProps): JSX
         </section> : null}
       </div> : null}
       <SettingsGroup title={t('billingDetails')}>
-        <div className="xs-toolbar"><Choices label={t('billingDetails')} value={pane} change={setPane} options={[
+        <Choices label={t('billingDetails')} value={pane} change={setPane} options={[
           ['overview', t('quotaOverview')], ['usage', t('consumption')], ['orders', t('orders')],
-        ]} /></div>
-        {pane === 'overview' && data !== undefined ? <>
-          {credits.limit === undefined && limits.length === 0 && data.incomplete !== true
-            ? <SettingsState>{t('noQuota')}</SettingsState> : null}
-          {credits.limit !== undefined || limits.length > 0 ? <div className="xs-box xs-billing-card xs-billing-quota">
-            {credits.limit === undefined ? null : <QuotaRow t={t} label={t('subscriptionCredits')} {...credits} />}
-            {limits.map(limit => <QuotaRow key={`${limit.planId ?? ''}:${limit.metric}`} t={t}
-              label={accountStatus(t, limit.metric)} remaining={limit.remaining} limit={limit.limit} />)}
-          </div> : null}
-        </> : null}
-        {pane === 'usage' ? <UsageLedger {...ledger} /> : null}
-        {pane === 'orders' ? <PurchaseLedger {...ledger} /> : null}
+        ]}>
+          {pane === 'overview' && data !== undefined ? <>
+            {credits.limit === undefined && limits.length === 0 && data.incomplete !== true
+              ? <SettingsState>{t('noQuota')}</SettingsState> : null}
+            {credits.limit !== undefined || limits.length > 0 ? <div className="xs-box xs-billing-card xs-billing-quota">
+              {credits.limit === undefined ? null : <QuotaRow t={t} label={t('subscriptionCredits')} {...credits} />}
+              {limits.map(limit => <QuotaRow key={`${limit.planId ?? ''}:${limit.metric}`} t={t}
+                label={accountStatus(t, limit.metric)} remaining={limit.remaining} limit={limit.limit} />)}
+            </div> : null}
+          </> : null}
+          {pane === 'usage' ? <UsageLedger {...ledger} /> : null}
+          {pane === 'orders' ? <PurchaseLedger {...ledger} /> : null}
+        </Choices>
       </SettingsGroup>
     </div>
   </SettingsPage>

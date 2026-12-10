@@ -18,6 +18,7 @@
  * @module dsh-client-ui-settings-models/client/EditorFooter
  */
 
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ReactNode } from 'react'
 import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
@@ -57,22 +58,20 @@ export function EditorFooter(props: EditorFooterProps): ReactNode {
     <div className={`${styles['editorFooter']} ${props.sticky === true ? styles['editorFooterSticky'] : ''}`}>
       <div className={styles['editorNotes']}>{props.children}</div>
       <div className={styles['editorActions']}>
-        <button
-          type="button"
-          className={styles['secondaryButton']}
+        <Button
+          variant="outline"
           disabled={props.busy}
           onClick={props.onCancel}
         >
           {t(props.cancelLabelKey ?? 'cancel')}
-        </button>
-        <button
-          type="button"
-          className={styles['primaryButton']}
+        </Button>
+        <Button
+          variant="primary"
           disabled={props.submitDisabled}
           onClick={props.onSubmit}
         >
           {props.busy ? t(props.submitBusyLabelKey) : t(props.submitLabelKey)}
-        </button>
+        </Button>
       </div>
     </div>
   )

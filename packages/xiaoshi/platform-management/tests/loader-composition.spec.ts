@@ -18,11 +18,12 @@ import * as NativeRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import Tools from '@deepseek-ai/dsh-tools'
 import UserQuestions from '@deepseek-ai/dsh-user-questions'
 import * as Airouter from '@xiaoshiai/dsh-airouter'
+import { isBusinessOperation } from '@xiaoshiai/dsh-gateway'
 import * as IAM from '@xiaoshiai/dsh-iam-auth'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import * as Platform from '../src/index.ts'
 
-it('shows the key used for inference and submits Chart values only after confirmation', async () => {
+it('uses the selected tenant for inference, monitoring and confirmed deployment', async () => {
   const ctx = new Context()
   const profileDir = await mkdtemp(join(tmpdir(), 'rune-tenant-profile-'))
   ctx.provide('profileContext', {
@@ -45,6 +46,7 @@ it('shows the key used for inference and submits Chart values only after confirm
   const instancePath = '/api/apps/tenants/{tenant}/clusters/{cluster}/workspaces/{workspace}/instances'
   const clusterPath = '/api/cloud/tenants/{tenant}/clustermetadatas'
   const flavorPath = '/api/cloud/tenants/{tenant}/clusters/{cluster}/workspaces/{workspace}/flavors'
+  const lab = '/api/cloud/tenants/team/clusters/develop/workspaces/lab'
   const schema = Buffer.from(JSON.stringify({
     type: 'object',
     required: ['flavor'],
@@ -68,6 +70,29 @@ it('shows the key used for inference and submits Chart values only after confirm
     if (url.pathname === '/api/cloud/tenants/team/clustermetadatas') return reply({ items: [{ id: 'develop' }] })
     if (url.pathname === '/api/cloud/tenants/member/clustermetadatas') return reply({ items: [{ id: 'personal-cluster' }] })
     if (url.pathname === '/api/cloud/tenants/team/clusters/develop/workspaces') return reply({ items: [{ id: 'lab' }] })
+    if (url.pathname.startsWith(lab + '/') && url.pathname.includes('/metrics/')) {
+      expect(init?.method).toBe('GET')
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer fixture')
+      expect([...url.searchParams.keys()]).toEqual(['start', 'end', 'step', 'aggregate'])
+      expect(Date.parse(url.searchParams.get('end') ?? '')).toBeGreaterThan(Date.parse(url.searchParams.get('start') ?? ''))
+      if (url.pathname === lab + '/metrics/pod_cpu_used_percentage') {
+        expect(url.searchParams.get('aggregate')).toBe('avg')
+        expect(url.searchParams.get('step')).toBe('900s')
+        return reply({ resultType: 'matrix', result: [{
+          values: Array.from({ length: 97 }, (_, index) => [1700000000 + index * 60, String(index)]),
+        }] })
+      }
+      if (url.pathname === lab + '/metrics/pod_memory_used_percentage') return reply({ resultType: 'matrix', result: [] })
+      if (url.pathname === lab + '/metrics/accelerator_core_utilization_percentage') return new Response(null, { status: 503 })
+      if (url.pathname === lab + '/apis/ai.xiaoshiai.cn/v1/storagevolumes/metrics/storage_volume_used_bytes') {
+        expect(url.searchParams.get('aggregate')).toBe('sum')
+        return reply({ resultType: 'matrix', result: [{ values: [[1700000000, '0'], [1700000060, 'NaN']] }] })
+      }
+      if (url.pathname === lab + '/instances/go-demo/metrics/pod_cpu_used_cores') {
+        expect(url.searchParams.get('aggregate')).toBe('sum')
+        return reply({ resultType: 'matrix', result: [{ values: [[1700000000, '1.25']] }] })
+      }
+    }
     const billingPath = '/api/airouter/v2/tenants/team/me/'
     if (url.pathname === billingPath + 'account') return new Response(null, { status: 503 })
     if (url.pathname === billingPath + 'subscription') return reply({ planName: 'Starter', status: 'active' })
@@ -279,25 +304,49 @@ it('shows the key used for inference and submits Chart values only after confirm
         expect(question.detail).toContain('system/golang:1.4.1')
         return { id: question.id, selected: [approve ? '确认执行' : '取消操作'] }
       }
+      if (question.id === 'instance') return { id: question.id, selected: [], custom: 'go-demo' }
       return { id: question.id, selected: [question.options?.[0]?.label ?? ''] }
     }),
   }))
-  const workflow = async (call: string, args: Record<string, unknown>): Promise<unknown> => {
+  const callTool = async (name: string, call: string, args: Record<string, unknown>): Promise<unknown> => {
     const batch = await ctx.tools.execute({ calls: [{
-      type: 'tool-call', id: brandString<ToolCallId>(call), name: 'xiaoshi_workflow',
+      type: 'tool-call', id: brandString<ToolCallId>(call), name,
       arguments: JSON.stringify(args),
     }], signal: new AbortController().signal, agent })
     const result = batch.results[0]?.result
     expect(result?.isError, JSON.stringify(result?.content)).toBe(false)
+    if (name === 'xiaoshi_monitor') {
+      expect(result?.meta).toMatchObject({ kind: 'rune-resource-monitoring', report: { metrics: expect.any(Array) } })
+      if (args.includeTrend !== true) expect(JSON.stringify(result?.content)).not.toContain('trend')
+    }
     return result?.value
   }
+  const workspaceMonitoring = await callTool('xiaoshi_monitor', 'monitor-workspace', { includeTrend: true })
+  expect(workspaceMonitoring).toMatchObject({
+    scope: { tenant: 'team', cluster: 'develop', workspace: 'lab' },
+    metrics: [
+      { name: 'cpu', unit: 'percent', status: 'ok', latest: 96, min: 0, max: 96, average: 48, sampleCount: 97 },
+      { name: 'memory', status: 'no_data', sampleCount: 0 },
+      { name: 'accelerator', status: 'unavailable', httpStatus: 503 },
+      { name: 'storage', unit: 'bytes', status: 'ok', latest: 0, sampleCount: 1 },
+    ],
+  })
+  const monitoringOutput = workspaceMonitoring as { metrics: { trend?: [string, number][] }[] }
+  const trend = monitoringOutput.metrics[0]?.trend ?? []
+  expect(trend.length).toBeLessThanOrEqual(32)
+  expect(trend[0]?.[1]).toBe(0)
+  expect(trend.at(-1)?.[1]).toBe(96)
+  expect(prompts).toEqual(['cluster', 'workspace'])
+  expect(writes).toHaveLength(0)
+  prompts.length = 0
+  const workflow = (call: string, args: Record<string, unknown>): Promise<unknown> => callTool('xiaoshi_workflow', call, args)
   const deploy = (call: string): Promise<unknown> => workflow(call, {
     action: 'start', id: 'apps.instance.create',
     fields: { application: 'system/golang', name: 'Go Demo',
       ...(call === 'confirm' ? { cluster: '开发集群', workspace: '工作区名称' } : {}) },
   })
   expect(await deploy('cancel')).toMatchObject({ outcome: 'cancelled' })
-  expect(prompts).toEqual(['cluster', 'workspace', 'chart', 'chart-version', 'values/flavor', 'values/runtime/version', 'confirm-platform-operation'])
+  expect(prompts).toEqual(['chart', 'chart-version', 'values/flavor', 'values/runtime/version', 'confirm-platform-operation'])
   expect(writes).toHaveLength(0)
   approve = true
   prompts.length = 0
@@ -315,7 +364,18 @@ it('shows the key used for inference and submits Chart values only after confirm
   })
   expect(await workflow('missing', { action: 'status', reference: { ...reference, instanceId: 'missing' } }))
     .toMatchObject({ status: { phase: 'not_found' } })
+  expect(await callTool('xiaoshi_monitor', 'monitor-instance', { instance: 'go-demo', metrics: ['cpuCores'], rangeMinutes: 30 }))
+    .toMatchObject({ scope: { tenant: 'team', cluster: 'develop', workspace: 'lab', instance: 'go-demo' },
+      metrics: [{ name: 'cpuCores', unit: 'cores', status: 'ok', latest: 1.25 }] })
   expect(prompts).toEqual([])
+  expect(await callTool('xiaoshi_monitor', 'choose-instance', { scope: 'instance', metrics: ['cpuCores'] }))
+    .toMatchObject({ scope: { instance: 'go-demo' }, metrics: [{ status: 'ok' }] })
+  expect(prompts).toEqual(['instance'])
+  prompts.length = 0
+  const scope = { tenant: 'team', cluster: 'develop', workspace: 'lab', instance: 'go-demo' }
+  expect(await rpc('/xiaoshi-platform', 'monitoring', { scope, metrics: ['cpuCores'], rangeMinutes: 60 })).toMatchObject({
+    result: { ok: true, value: { scope, window: { minutes: 60 }, metrics: [{ status: 'ok', trend: expect.any(Array) }] } },
+  })
 
   const readClusters = async (id: string) => {
     const batch = await ctx.tools.execute({ calls: [{
@@ -330,6 +390,20 @@ it('shows the key used for inference and submits Chart values only after confirm
   expect(await rpc('/xiaoshi-iam', 'selectTenant', { tenantId: 'member' })).toMatchObject({
     result: { ok: true, value: { tenant: { id: 'member' } } },
   })
+  expect(await rpc('/xiaoshi-platform', 'monitoring', { scope, metrics: ['cpuCores'], rangeMinutes: 60 })).toMatchObject({
+    result: { ok: false, error: { code: 'xiaoshi-platform/monitoring-tenant' } },
+  })
   expect(await readClusters('personal-clusters')).toMatchObject({ data: { items: [{ id: 'personal-cluster' }] } })
   expect(prompts).toEqual([])
+})
+
+it('only permits named read-only metrics within the selected business tenant', () => {
+  const session = { token: 'test', signal: new AbortController().signal, tenant: { id: 'team' } }
+  const workspace = '/api/cloud/tenants/team/clusters/develop/workspaces/lab'
+  const cpu = workspace + '/metrics/pod_cpu_used_percentage'
+  expect(isBusinessOperation({ method: 'GET', path: cpu }, { session })).toBe(true)
+  expect(isBusinessOperation({ method: 'POST', path: cpu }, { session })).toBe(false)
+  expect(isBusinessOperation({ method: 'GET', path: cpu.replace('/team/', '/other/') }, { session })).toBe(false)
+  expect(isBusinessOperation({ method: 'GET', path: workspace + '/metrics/node_cpu_used_percentage' }, { session })).toBe(false)
+  expect(isBusinessOperation({ method: 'GET', path: '/api/cloud/clusters/develop/prometheus/api/v1/query_range' }, { session })).toBe(false)
 })

@@ -355,7 +355,7 @@ function cardSeatCalls(
     ])
 }
 
-async function mountFace(scripted: ReturnType<typeof scriptedFace>) {
+async function mountFace(scripted: ReturnType<typeof scriptedFace>, customOnly = false) {
   const { face, update, mutate, set, unset } = scripted
   const ctx = ctxWith(face)
   const mirror = new SettingsDescribeMirror(ctx)
@@ -369,6 +369,7 @@ async function mountFace(scripted: ReturnType<typeof scriptedFace>) {
     schema: settingsSchema,
     t,
     renderSlot: renderSlot as unknown as ModelsSectionProps['renderSlot'],
+    customOnly,
   }
   const view = render(<ModelsSection {...injected} />)
   return { view, ctx, face, update, mutate, set, unset, controller, mirror, renderSlot }
@@ -1974,6 +1975,20 @@ describe('ModelsSection', () => {
     ])
   })
 
+  it('uses the display name and short action labels when removing a custom model', async () => {
+    const scripted = scriptedFace()
+    const directory = await scripted.face.llm.listConfigurableProviders()
+    scripted.face.llm.listConfigurableProviders.mockResolvedValue(remoteOk(directory.value.map(entry =>
+      entry.provider === 'openai' ? { ...entry, displayName: 'Local Chat' } : entry,
+    )))
+    await mountFace(scripted, true)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Local Chat' }))
+    const dialog = screen.getByRole('dialog', { name: 'Delete Local Chat?' })
+    expect(dialog.textContent).not.toContain('openai')
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBe(document.activeElement)
+  })
+
   it('blocks duplicate deletion while the confirmed removal is pending', async () => {
     let resolveRemoval!: (response: { ok: true; value: SettingsNamespaceView }) => void
     const mutate = vi.fn(() => new Promise<{ ok: true; value: SettingsNamespaceView }>((resolve) => {
@@ -1989,7 +2004,10 @@ describe('ModelsSection', () => {
     expect(confirm.disabled).toBe(true)
     expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: en.cancel }).disabled).toBe(true)
     expect(within(dialog).getByRole('button', { name: openaiCopy(en.deleting) })).toBe(confirm)
-    fireEvent.click(within(dialog).getByRole('button', { name: en.close }))
+    const close = within(dialog).getByRole<HTMLButtonElement>('button', { name: en.close })
+    expect(close.disabled).toBe(true)
+    fireEvent.click(close)
+    fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.getByRole('dialog', { name: openaiCopy(en.deleteTitle) })).toBe(dialog)
     expect(mutate).toHaveBeenCalledOnce()
     await act(async () => { resolveRemoval(remoteOk(wireNamespaces()[2]!)) })

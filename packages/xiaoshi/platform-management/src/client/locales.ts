@@ -16,6 +16,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     xiaoshiAirouterAccount: string
     /** Platform connection page copy. */
     xiaoshiPlatform: string
+    /** Conversational resource monitoring card. */
+    xiaoshiMonitoring: string
   }
 }
 
@@ -28,6 +30,8 @@ export const IAM_NS = 'xiaoshiIam'
 export const ACCOUNT_NS = 'xiaoshiAirouterAccount'
 /** Namespace of the platform connection page. */
 export const PLATFORM_NS = 'xiaoshiPlatform'
+/** Namespace of the resource monitoring card. */
+export const MONITORING_NS = 'xiaoshiMonitoring'
 
 /** One language's flat dictionary. */
 type Dict = Record<string, string>
@@ -110,7 +114,8 @@ const ACCOUNT_EN: Dict = {
   failed: 'Could not load AIRouter data.',
   empty: 'No records yet.',
   enabled: 'On', disabled: 'Off', purchase: 'Subscription purchase', upgrade: 'Upgrade', reset: 'New period',
-  confirm: 'Confirm', back: 'Back',
+  confirm: 'Confirm', cancel: 'Cancel', close: 'Close',
+  keyActionFailed: 'Could not update the API key. Try again.',
   amount: 'Amount', orders: 'Purchase history', payment: 'Payment', fulfillment: 'Activation', details: 'Details',
   previous: 'Previous', next: 'Next', cost: 'Cost', time: 'Time', status: 'Status', model: 'Model',
   requests: 'Requests', 'total-tokens': 'Total tokens',
@@ -127,7 +132,8 @@ const ACCOUNT_EN: Dict = {
   currentKeyUnavailable: 'Could not determine the current inference key.',
   concurrency: 'Concurrency', weeklyQuota: 'Weekly token quota', quotaDays: 'Quota period in days',
   voice: 'Voice', transcribe: 'Transcribe', speech: 'Read aloud', voiceFile: 'Audio file',
-  voiceRecord: 'Record',
+  voiceChooseFile: 'Choose audio file', voiceNoFile: 'No file selected', voiceRecord: 'Record',
+  voiceRunFailed: 'Could not process the audio or text. Try again.',
   voiceStop: 'Stop recording', voiceText: 'Text to read', voiceName: 'Voice name (optional)',
   transcript: 'Transcript',
   voiceNoModels: 'No matching voice model is available in this tenant.', insertDraft: 'Insert into draft',
@@ -155,7 +161,8 @@ const ACCOUNT_ZH: Dict = {
   tenant: '租户', refresh: '刷新', retry: '重试', loading: '加载中…', failed: '无法读取 AIRouter 数据。',
   empty: '暂无记录。',
   enabled: '开启', disabled: '关闭', purchase: '购买订阅', upgrade: '升级套餐', reset: '开启新周期',
-  confirm: '确认', back: '返回',
+  confirm: '确认', cancel: '取消', close: '关闭',
+  keyActionFailed: '无法更新 API Key，请重试',
   amount: '金额', orders: '购买记录', payment: '支付状态', fulfillment: '开通状态', details: '详情',
   previous: '上一页', next: '下一页', cost: '费用', time: '时间', status: '状态', model: '模型',
   requests: '请求次数', 'total-tokens': '总 Token',
@@ -170,12 +177,14 @@ const ACCOUNT_ZH: Dict = {
   keyInUse: 'AIRouter 当前使用', noCurrentKey: '当前租户没有可用的 AIRouter API Key。',
   currentKeyUnavailable: '暂时无法确认当前使用的推理 API Key。',
   concurrency: '并发数', weeklyQuota: '每周 Token 额度', quotaDays: '额度周期天数',
-  voice: '语音', transcribe: '语音转写', speech: '朗读', voiceFile: '音频文件', voiceRecord: '录音',
+  voice: '语音', transcribe: '语音转写', speech: '朗读', voiceFile: '音频文件',
+  voiceChooseFile: '选择音频文件', voiceNoFile: '未选择文件', voiceRecord: '录音',
+  voiceRunFailed: '无法处理音频或文本，请重试',
   voiceStop: '停止录音', voiceText: '要朗读的文本', voiceName: '音色名称（可选）', transcript: '转写结果',
   voiceNoModels: '当前租户没有可用于此功能的语音模型。', insertDraft: '插入草稿',
   voiceDraftError: '无法插入草稿，转写结果仍保留在这里。',
   voiceBilled: '需要转写的音频和需要朗读的文字会提交给所选 AIRouter 模型，可能产生费用。',
-  voiceFileLimit: '请选择不超过 8 MiB 的受支持音频。',
+  voiceFileLimit: '请选择不超过 8 MiB 的受支持音频',
   voiceRecordingFailed: '无法录音。请检查麦克风权限，或选择音频文件。',
 }
 
@@ -205,9 +214,10 @@ const PLATFORM: Record<'en' | 'zh', Dict> = {
     notPublished: 'Not published by the gateway', viaApps: 'Through app instances',
     billingFallback: 'The Billing catalogue could not be read, so only the built-in read-only routes are available.',
     toolGuide: 'What the assistant can do',
-    toolGuideHint: 'Three tools: browse the catalogue, call one operation (writes wait for your confirmation), and run a guided workflow.',
+    toolGuideHint: 'Discover operations, check monitoring, or run a guided workflow with confirmation for writes.',
     toolCatalog: 'Browse the catalogue', toolCatalogHint: 'List the available operations and their parameters',
     toolCall: 'Call an operation', toolCallHint: 'Read data; a write shows a confirmation card first',
+    toolMonitor: 'Read resource monitoring', toolMonitorHint: 'Check utilization and recent trends for a workspace or instance',
     toolWorkflow: 'Run a guided workflow',
     toolWorkflowHint: 'Create a dataset, deploy an app instance or submit a batch job step by step',
     svc_apps: 'App instances', svc_apps_hint: 'Deploy, start, stop and scale instances; read events and resources',
@@ -248,9 +258,10 @@ const PLATFORM: Record<'en' | 'zh', Dict> = {
     notPublished: '网关未发布该目录', viaApps: '通过应用实例提供',
     billingFallback: '未能读取 Billing 目录，当前仅提供内置的只读接口。',
     toolGuide: 'AI 在对话里能做什么',
-    toolGuideHint: '三类工具：查接口目录、调用接口（写操作先由你确认）、走引导式业务流程。',
+    toolGuideHint: '查询接口和资源监控，或通过引导式流程执行已确认的操作。',
     toolCatalog: '查询接口目录', toolCatalogHint: '列出当前可用的平台接口与参数',
     toolCall: '调用平台接口', toolCallHint: '读取数据；写操作会先弹出确认卡',
+    toolMonitor: '查询资源监控', toolMonitorHint: '查看工作空间或实例的资源使用情况与趋势',
     toolWorkflow: '引导式业务流程', toolWorkflowHint: '按步骤创建数据集、部署应用实例、提交批处理任务',
     svc_apps: '应用实例', svc_apps_hint: '部署、启停、扩缩容应用实例，查看事件与资源',
     svc_cloud: '集群与工作空间', svc_cloud_hint: '查询集群、工作空间、配额与规格',
@@ -266,12 +277,40 @@ const PLATFORM: Record<'en' | 'zh', Dict> = {
   },
 }
 
+const MONITORING: Record<'en' | 'zh', Dict> = {
+  en: {
+    title: 'Resource monitoring', range: 'Time range', metrics: 'Resource metrics', plot: '{metric} trend',
+    minutes: 'Last {count} min', hours: 'Last {count} hr', days: 'Last {count} d',
+    cpu: 'CPU', memory: 'Memory', accelerator: 'GPU / Accelerator', acceleratorMemory: 'Accelerator memory',
+    storage: 'Storage', cpuCores: 'CPU cores', memoryBytes: 'Memory used', networkRx: 'Network in', networkTx: 'Network out',
+    latest: 'Latest', average: 'Average', peak: 'Peak',
+    cores: '{value} cores', bytes: '{value} B', bytesPerSecond: '{value} B/s',
+    loading: 'Loading monitoring data…', empty: 'No measurements in this time range',
+    failed: 'Could not load monitoring data', retry: 'Retry',
+    login: 'Sign in to Rune to query a new time range', tenant: 'Switch to this card’s tenant to query a new time range',
+    formatLocale: 'en',
+  },
+  zh: {
+    title: '资源监控', range: '时间范围', metrics: '资源指标', plot: '{metric}趋势',
+    minutes: '最近 {count} 分钟', hours: '最近 {count} 小时', days: '最近 {count} 天',
+    cpu: 'CPU', memory: '内存', accelerator: 'GPU / 加速卡', acceleratorMemory: '加速卡显存',
+    storage: '存储', cpuCores: 'CPU 核数', memoryBytes: '内存用量', networkRx: '网络接收', networkTx: '网络发送',
+    latest: '最新', average: '平均', peak: '峰值',
+    cores: '{value} 核', bytes: '{value} B', bytesPerSecond: '{value} B/s',
+    loading: '正在加载监控数据…', empty: '该时间范围内暂无采样',
+    failed: '无法读取监控数据', retry: '重试',
+    login: '请先登录 Rune，再查询新的时间范围', tenant: '请切换到此卡片所属的租户，再查询新的时间范围',
+    formatLocale: 'zh-CN',
+  },
+}
+
 /** Every namespace with its two shipped dictionaries, in registration order. */
 const NAMESPACES: readonly (readonly [string, Record<'en' | 'zh', Dict>])[] = [
   [BRAND_NS, BRAND],
   [IAM_NS, IAM],
   [ACCOUNT_NS, { en: ACCOUNT_EN, zh: ACCOUNT_ZH }],
   [PLATFORM_NS, PLATFORM],
+  [MONITORING_NS, MONITORING],
 ]
 
 /**

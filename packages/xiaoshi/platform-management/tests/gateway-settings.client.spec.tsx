@@ -21,11 +21,11 @@ it('opens the Desktop settings form from the APIServer card and allows retry aft
     t={key => labels[key] ?? key}
     connection={{ rpc: { call: vi.fn() } }}
     overview={{ loading: false, error: null, data: { apiserverUrl: 'https://rune.test', apiserverSource: 'env' } }}
-    refresh={vi.fn()}
   />)
 
   expect(screen.getByText('https://rune.test')).toBeTruthy()
   expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.queryByRole('button', { name: '刷新' })).toBeNull()
   const settings = screen.getByRole('button', { name: 'APIServer 设置' })
   fireEvent.click(settings)
   expect(await screen.findByRole('alert')).toHaveProperty('textContent', labels['gatewaySettingsFailed'])

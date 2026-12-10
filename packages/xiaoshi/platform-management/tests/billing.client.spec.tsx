@@ -48,7 +48,7 @@ it('renders actual subscription credits, quotas, and money and sends plan decisi
   expect(screen.getByRole('progressbar', { name: '请求次数' })).toHaveProperty('value', 0.2)
   expect(call.mock.calls.map(([, endpoint]) => endpoint)).toEqual(['account.overview', 'account.plans'])
 
-  fireEvent.click(screen.getByRole('button', { name: '消耗明细' }))
+  fireEvent.click(screen.getByRole('tab', { name: '消耗明细' }))
   const usage = await screen.findByRole('table', { name: '消耗明细' })
   expect(within(usage).getByText('0.0123 CNY')).toBeTruthy()
   expect(within(usage).getByText('缺少费率')).toBeTruthy()
@@ -56,7 +56,7 @@ it('renders actual subscription credits, quotas, and money and sends plan decisi
   fireEvent.click(screen.getByRole('button', { name: '下一页' }))
   expect(call.mock.calls.at(-1)?.slice(1, 3)).toEqual(['account.usage', { page: 2 }])
 
-  fireEvent.click(screen.getByRole('button', { name: '购买记录' }))
+  fireEvent.click(screen.getByRole('tab', { name: '购买记录' }))
   const orders = await screen.findByRole('table', { name: '购买记录' })
   expect(within(orders).getByText('25.00 CNY')).toBeTruthy()
   expect(within(orders).getAllByRole('columnheader')).toHaveLength(4)

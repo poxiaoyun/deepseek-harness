@@ -66,7 +66,7 @@ export interface ScopeInputOptions {
 
 /** Resolve the tenant, organization, cluster, and workspace one operation runs in. */
 export type ScopeInput = (
-  entry: CatalogRoute,
+  entry: Pick<CatalogRoute, 'method' | 'path'>,
   input: CollectedInput,
   session: PlatformSession,
   agent: Agent | undefined,
@@ -112,7 +112,7 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
   }
 
   return async function scopeInput(
-    entry: CatalogRoute,
+    entry: Pick<CatalogRoute, 'method' | 'path'>,
     input: CollectedInput,
     session: PlatformSession,
     agent: Agent | undefined,

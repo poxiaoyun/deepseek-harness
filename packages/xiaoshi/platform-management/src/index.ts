@@ -1,9 +1,10 @@
 /**
  * Rune platform management, Host half.
  *
- * Three model-facing tools cover the Console business surface of the signed-in
+ * The model-facing tools cover the Console business surface of the signed-in
  * IAM user: `xiaoshi_catalog` discovers the operations the gateway publishes,
- * `xiaoshi_call` runs one read or one user-confirmed write, and
+ * `xiaoshi_call` runs one read or one user-confirmed write, `xiaoshi_monitor`
+ * reads resource utilization, and
  * `xiaoshi_workflow` drives the guided dataset, application, and batch flows.
  * A browser RPC channel serves the platform connection settings page.
  *
@@ -52,6 +53,7 @@ export function apply(ctx: Context, config: Config): void {
       const capabilities: string[] = []
       if (available.includes('xiaoshi_catalog')) capabilities.push('discover available Console business operations')
       if (available.includes('xiaoshi_call')) capabilities.push('query the current tenant’s clusters, workspaces, and resources')
+      if (available.includes('xiaoshi_monitor')) capabilities.push('check resource utilization for workspaces and instances')
       if (available.includes('xiaoshi_workflow')) {
         capabilities.push(settings.allowWrites()
           ? 'create or sync Moha datasets from configured mirrors, deploy Apps instances, and submit and track Batch jobs'
@@ -61,6 +63,9 @@ export function apply(ctx: Context, config: Config): void {
         `On the first greeting and when asked what you can do, explicitly name the Rune platform (“Rune 平台” in Chinese) and briefly mention real business capabilities from this list: ${capabilities.join('; ')}.`,
         'Use the signed-in IAM user’s permission and the selected business tenant. For supported writes, explain that the Host asks for confirmation before submitting.',
         'Call Rune business tools from the main conversation. Pass only values provided by the user or established by the current scope or verified platform data. Omit missing values so the Host opens a question card. End a cancelled operation without retrying it. Use compact instance lists and follow the returned pagination when more rows are needed.',
+        ...(available.includes('xiaoshi_monitor') ? [
+          'Use xiaoshi_monitor for resource utilization. Include the metric time window and units. Report no_data or unavailable as missing measurements, never as zero usage.',
+        ] : []),
         ...(available.includes('xiaoshi_workflow') && settings.allowWrites() ? [
           'For deployment requests, start apps.instance.create directly. Pass the requested application in fields.application (such as ubuntu or system/golang) and set fields.name only when the user gave an instance name. The Host collects the scope and required settings, shows a plan in the conversation, and writes after the user approves it. Do not create a plan file or issue a second create call after approval. Query status only for a known existing instance or a reference returned after submission.',
         ] : []),

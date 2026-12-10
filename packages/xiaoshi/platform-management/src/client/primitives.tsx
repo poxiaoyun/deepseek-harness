@@ -1,6 +1,8 @@
 /** Presentational building blocks shared by every XiaoShi settings page. */
 import type { JSX, ReactNode } from 'react'
-import { buttonStyle, cardStyle, inputStyle, sectionTitleStyle } from './styles.ts'
+import { Button, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { useId } from 'react'
+import { inputStyle } from './styles.ts'
 import type { ChannelState } from './wire.ts'
 
 /** One column of a {@link Records} table. */
@@ -27,6 +29,8 @@ export interface ActionOptions {
   readonly primary?: boolean | undefined
   /** Whether the button refuses interaction. */
   readonly disabled?: boolean | undefined
+  /** Compact control for a table row or composer toolbar. */
+  readonly compact?: boolean | undefined
   /** Accessible name, when the visible label is not descriptive enough. */
   readonly accessibleName?: string | undefined
 }
@@ -85,10 +89,14 @@ export interface ChoicesProps {
   readonly label: string
   /** Options as `[id, text]` pairs. */
   readonly options: readonly (readonly [id: string, text: string])[]
+  /** Whether the options refuse interaction. */
+  readonly disabled?: boolean | undefined
   /** Selected option id. */
   readonly value: string
   /** Called with the id the reader picked. */
   readonly change: (id: string) => void
+  /** Content of the selected panel. */
+  readonly children: ReactNode
 }
 
 /** Props of {@link SearchField}. */
@@ -108,7 +116,7 @@ export interface FailureProps {
   /** Failure text. */
   readonly message: string
   /** Retry action. */
-  readonly retry: () => void
+  readonly retry?: (() => void) | undefined
 }
 
 /** Props of {@link Detail}. */
@@ -233,14 +241,24 @@ export function Records({ label, columns, rows }: RecordsProps): JSX.Element {
  * @param props - accessible name, options, current value and change callback.
  * @returns the group element.
  */
-export function Choices({ label, options, value, change }: ChoicesProps): JSX.Element {
-  return <div className="xs-choice" role="group" aria-label={label}>
-    {options.map(([id, text]) => <button
-      key={id}
-      type="button"
-      aria-pressed={id === value}
-      onClick={() => { change(id) }}
-    >{text}</button>)}
+export function Choices({ label, options, value, change, disabled, children }: ChoicesProps): JSX.Element {
+  const id = useId()
+  return <div className="xs-content">
+    <SegmentedControl
+      className="xs-choice"
+      id={id}
+      label={label}
+      value={value}
+      options={options.map(([value, label]) => ({ value, label }))}
+      onChange={change}
+      disabled={disabled ?? false}
+    />
+    {options.map(([option]) => {
+      const tabId = id + '-' + option
+      return <div key={option} role="tabpanel" id={tabId + '-panel'} aria-labelledby={tabId} hidden={option !== value}>
+        {option === value ? children : null}
+      </div>
+    })}
   </div>
 }
 
@@ -270,7 +288,7 @@ export function SearchField({ label, value, change }: SearchFieldProps): JSX.Ele
 export function Failure({ t, message, retry }: FailureProps): JSX.Element {
   return <div className="xs-box xs-state xs-toolbar xs-failure" role="alert">
     <span>{message}</span>
-    {action(t('retry'), retry)}
+    {retry === undefined ? null : action(t('retry'), retry)}
   </div>
 }
 
@@ -294,34 +312,13 @@ export function Detail({ label, children }: DetailProps): JSX.Element {
  * @returns the button element.
  */
 export function action(label: string, onClick: () => void, options: ActionOptions = {}): JSX.Element {
-  const primary = options.primary ?? false
-  const disabled = options.disabled ?? false
-  return <button
-    type="button"
+  return <Button
+    variant={options.primary === true ? 'primary' : 'outline'}
+    size={options.compact === true ? 'sm' : 'md'}
     onClick={onClick}
-    disabled={disabled}
-    {...(options.accessibleName === undefined ? {} : { 'aria-label': options.accessibleName })}
-    style={{
-      ...buttonStyle(primary),
-      height: 'auto',
-      minHeight: 32,
-      opacity: disabled ? 0.56 : 1,
-      cursor: disabled ? 'default' : 'pointer',
-    }}
-  >{label}</button>
-}
-
-/**
- * One card section with an uppercase caption.
- * @param title - caption text.
- * @param children - section body.
- * @returns the section element.
- */
-export function section(title: string, ...children: ReactNode[]): JSX.Element {
-  return <section style={{ ...cardStyle, display: 'grid', gap: 12, minWidth: 0 }}>
-    <h3 style={{ ...sectionTitleStyle, margin: 0 }}>{title}</h3>
-    {children}
-  </section>
+    disabled={options.disabled}
+    aria-label={options.accessibleName}
+  >{label}</Button>
 }
 
 /**
@@ -334,9 +331,11 @@ export function section(title: string, ...children: ReactNode[]): JSX.Element {
 export function loadStatus(
   t: (key: string) => string,
   state: ChannelState<unknown>,
-  retry: () => void,
+  retry?: () => void,
 ): JSX.Element | null {
-  if (state.error !== null) return <Failure t={t} retry={retry} message={state.error.message === '' ? t('failed') : state.error.message} />
+  if (state.error !== null) {
+    return <Failure t={t} retry={retry} message={state.error.message.trim() || t('failed')} />
+  }
   return state.loading && state.data === undefined ? <Skeleton label={t('loading')} /> : null
 }
 

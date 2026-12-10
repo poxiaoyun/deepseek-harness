@@ -31,99 +31,26 @@ export function runeLogoBridge(): RuneLogoBridge | undefined {
   return (globalThis as { dshRuneLogo?: RuneLogoBridge }).dshRuneLogo
 }
 
-/** One box that groups related settings rows. */
-export const cardStyle: CSSProperties = {
-  background: 'var(--dsw-alias-bg-layer-1)',
-  border: '1px solid var(--dsw-alias-border-l1)',
-  borderRadius: 12,
-  padding: '14px 16px',
-  minWidth: 0,
-}
-
-/** Uppercase caption above a card's rows. */
-export const sectionTitleStyle: CSSProperties = {
-  fontSize: 12,
-  fontWeight: 600,
-  letterSpacing: '0.02em',
-  textTransform: 'uppercase',
-  color: 'var(--dsw-alias-label-secondary)',
-  margin: '0 0 10px',
-}
-
-/** Secondary caption under a control. */
-export const statLabelStyle: CSSProperties = {
-  fontSize: 12,
-  color: 'var(--dsw-alias-label-secondary)',
-  marginTop: 2,
-}
-
-/** Text input shared by every XiaoShi form. */
+/** Text field treatment shared by the Rune forms. */
 export const inputStyle: CSSProperties = {
-  height: 34,
-  padding: '0 10px',
+  height: 32,
+  padding: '0 12px',
   borderRadius: 'var(--dsw-radius-md)',
-  border: '1px solid var(--dsw-alias-border-l1)',
+  border: '1px solid var(--dsw-alias-border-l2)',
   background: 'var(--dsw-alias-bg-base)',
   color: 'var(--dsw-alias-label-primary)',
   font: 'inherit',
-  fontSize: 13,
+  fontSize: 14,
   width: '100%',
   boxSizing: 'border-box',
 }
 
-/**
- * Button chrome; the primary variant carries the product fill.
- * @param primary - whether the button is the page's main action.
- * @returns the inline style object.
- */
-export function buttonStyle(primary: boolean): CSSProperties {
-  return {
-    height: 32,
-    padding: '0 14px',
-    borderRadius: 'var(--dsw-radius-md)',
-    border: primary ? '0' : '1px solid var(--dsw-alias-border-l1)',
-    background: primary ? 'var(--dsw-alias-button-primary-fill)' : 'transparent',
-    color: primary ? 'var(--dsw-alias-label-primary-foreground)' : 'var(--dsw-alias-label-primary)',
-    font: 'inherit',
-    fontSize: 12.5,
-    fontWeight: primary ? 600 : 500,
-    cursor: 'pointer',
-  }
-}
-
-/**
- * Segmented range button chrome.
- * @param active - whether this option is the selected one.
- * @returns the inline style object.
- */
-export function rangeButtonStyle(active: boolean): CSSProperties {
-  return {
-    height: 26,
-    padding: '0 10px',
-    borderRadius: 999,
-    border: `1px solid ${active ? 'transparent' : 'var(--dsw-alias-border-l1)'}`,
-    background: active ? 'var(--dsw-alias-button-primary-fill)' : 'transparent',
-    color: active ? 'var(--dsw-alias-label-primary-foreground)' : 'var(--dsw-alias-label-secondary)',
-    font: 'inherit',
-    fontSize: 12,
-    cursor: 'pointer',
-  }
-}
-
-/** Vertical stack of account rows. */
-export const accountStackStyle: CSSProperties = { display: 'grid', gap: 12, minWidth: 0 }
+/** Single-line select control. */
+export const selectStyle: CSSProperties = { ...inputStyle, height: 36 }
 
 /** Wrapping row of account controls. */
 export const accountRowStyle: CSSProperties = {
   display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', minWidth: 0,
-}
-
-/** A value line inside an account panel. */
-export const accountValueStyle: CSSProperties = { margin: '3px 0', overflowWrap: 'anywhere' }
-
-/** Failure line inside an account panel. */
-export const accountErrorStyle: CSSProperties = {
-  color: 'var(--dsw-alias-state-error-primary)', fontSize: 12, overflowWrap: 'anywhere',
 }
 
 /** Product segment every build title is rewritten to. */
@@ -204,26 +131,27 @@ export function installSettingsStyles(): () => void {
 
 /** The XiaoShi settings layout, applied only to the XiaoShi pages. */
 const SETTINGS_CSS = `
-  .xs-settings { container: xs-settings / inline-size; display: grid; gap: 22px; min-width: 0; padding: 1px 1px 14px; }
+  .xs-settings { container: xs-settings / inline-size; display: grid; gap: 24px; min-width: 0; padding: 8px 0; color: var(--dsw-alias-label-primary); }
   .xs-heading, .xs-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap; }
-  .xs-heading h2 { font-size: 18px; line-height: 1.35; font-weight: 650; margin: 0; overflow-wrap: anywhere; }
+  .xs-heading h2 { font-size: 18px; line-height: 28px; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
   .xs-heading p, .xs-group-meta, .xs-subtext { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; }
-  .xs-heading p { margin: 3px 0 0; overflow-wrap: anywhere; }
+  .xs-heading p { margin: 4px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+  .xs-heading > div { flex: 1 1 220px; min-width: 0; }
   .xs-content, .xs-group { display: grid; gap: 12px; min-width: 0; }
   .xs-group { gap: 8px; }
-  .xs-group h3 { font-size: 14px; line-height: 1.45; font-weight: 600; margin: 0; }
+  .xs-group h3 { font-size: 14px; line-height: 1.45; font-weight: 500; margin: 0; }
   .xs-group-meta { margin: 0; }
-  .xs-box { min-width: 0; border-radius: var(--dsw-radius-xl); background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); }
+  .xs-box { min-width: 0; border-radius: var(--dsw-radius-xl); background: var(--dsw-alias-settings-card-fill); border: 0.5px solid var(--dsw-alias-settings-card-stroke); }
   .xs-state { padding: 12px 14px; margin: 0; font-size: 13px; overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary); }
   .xs-panel { padding: 12px 14px; min-width: 0; display: grid; gap: 10px; }
   .xs-panel-value { font-size: 13px; line-height: 1.5; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
   .xs-iam { display: grid; gap: 12px; inline-size: min(100%, 600px); font: 13px/1.5 var(--dsw-font-family); }
   .xs-iam-card { display: grid; gap: 12px; padding: clamp(12px, 3cqi, 16px); }
-  .xs-iam-title { margin: 0; color: var(--dsw-alias-label-primary); font-size: 14px; line-height: 1.4; font-weight: 600; }
+  .xs-iam-title { margin: 0; color: var(--dsw-alias-label-primary); font-size: 14px; line-height: 1.4; font-weight: 500; }
   .xs-iam-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
   .xs-iam-identity { display: flex; align-items: center; gap: 12px; flex: 1 1 180px; min-inline-size: 0; }
   .xs-iam-identity > div { min-inline-size: 0; }
-  .xs-iam-name { font-size: 15px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+  .xs-iam-name { font-size: 15px; line-height: 1.4; font-weight: 500; overflow-wrap: anywhere; }
   .xs-iam-field { display: grid; gap: 8px; min-inline-size: 0; }
   .xs-iam-field select { min-inline-size: 0; text-overflow: ellipsis; }
   .xs-iam-session { padding-block-start: 12px; border-block-start: 1px solid var(--dsw-alias-border-l1); }
@@ -239,8 +167,11 @@ const SETTINGS_CSS = `
     color: var(--dsw-alias-label-primary); font: 12px/1.5 var(--ds-font-family-code);
   }
   .xs-iam-signin { flex: 1 1 220px; margin: 0; color: var(--dsw-alias-label-secondary); }
-  .xs-iam-error { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
-  .xs-iam :is(button, input, select):focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
+  .xs-field-error { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; }
+  :is(.xs-settings, .xs-modal) :is(input, select, textarea):focus-visible {
+    outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+    outline-offset: 2px;
+  }
   .xs-skeleton { display: grid; gap: 9px; padding: 14px; }
   .xs-skeleton span { display: block; height: 10px; border-radius: 999px; background: var(--dsw-alias-interactive-bg-hover); }
   .xs-skeleton span:nth-child(2) { width: 72%; }
@@ -269,9 +200,7 @@ const SETTINGS_CSS = `
   .xs-tag { display: inline-block; font-size: 11px; line-height: 1.45; font-weight: 550; padding: 3px 7px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); overflow-wrap: anywhere; }
   .xs-tag[data-tone=positive] { background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 15%, var(--dsw-alias-bg-layer-1)); }
   .xs-tag[data-tone=negative] { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 15%, var(--dsw-alias-bg-layer-1)); }
-  .xs-choice { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-interactive-bg-hover); }
-  .xs-choice button { border: 1px solid transparent; padding: 5px 10px; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; cursor: pointer; }
-  .xs-choice button[aria-pressed=true] { border-color: var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-weight: 600; }
+  .xs-choice { justify-self: start; max-width: 100%; }
   .xs-filter { flex: 1 1 165px; min-width: 0; }
   .xs-billing { display: grid; gap: 14px; min-width: 0; font: 13px/1.5 var(--dsw-font-family); }
   .xs-billing-card { display: grid; align-content: start; gap: 8px; padding: 14px 16px; overflow-wrap: anywhere; }
@@ -282,9 +211,9 @@ const SETTINGS_CSS = `
   .xs-billing-plan-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
   .xs-billing-plan-meta:empty { display: none; }
   .xs-billing-link {
-    display: inline-flex; align-items: center; min-height: 32px; box-sizing: border-box; padding: 4px 12px;
+    display: inline-flex; align-items: center; min-height: 36px; box-sizing: border-box; padding: 0 14px;
     border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md);
-    color: var(--dsw-alias-label-primary); text-decoration: none; font-weight: 550;
+    color: var(--dsw-alias-label-primary); text-decoration: none; font-size: 14px; font-weight: 500;
   }
   .xs-billing-link:hover { background: var(--dsw-alias-interactive-bg-hover); }
   .xs-billing-link:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
@@ -296,11 +225,19 @@ const SETTINGS_CSS = `
   .xs-billing-quota-row + .xs-billing-quota-row { border-block-start: 1px solid var(--dsw-alias-border-l1); margin-block-start: 12px; padding-block-start: 12px; }
   .xs-billing-quota-row progress { width: 100%; height: 7px; accent-color: var(--dsw-alias-state-business-primary); }
   .xs-billing-quota-value { color: var(--dsw-alias-label-secondary); }
-  .xs-dialog { box-sizing: border-box; width: min(460px, calc(100% - 40px)); max-height: calc(100dvh - 72px); overflow: auto; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-panel); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); padding: 18px; }
-  .xs-dialog::backdrop { background: var(--dsw-alias-backdrop-scrim, rgba(0, 0, 0, .35)); }
-  .xs-dialog h3 { margin: 0; font-size: 16px; font-weight: 650; }
-  .xs-dialog button:disabled { opacity: .45; cursor: default; }
-  .xs-dialog .xs-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .xs-modal { max-height: 100%; overflow-wrap: anywhere; }
+  .xs-confirmation { width: min(480px, 100%); }
+  .xs-voice-dialog { width: min(560px, 100%); }
+  .xs-modal-content { overflow: auto; min-height: 0; }
+  .xs-voice-card { padding: 14px 16px; }
+  .xs-voice p { margin: 0; }
+  .xs-field { display: grid; gap: 6px; min-width: 0; font-size: 13px; line-height: 20px; }
+  .xs-field textarea { padding-block: 8px; }
+  .xs-recording:empty { display: none; }
+  .xs-file-name { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary); }
+  .xs-field [aria-invalid=true] {
+    --dsh-button-outline-color: var(--dsw-alias-state-error-primary);
+  }
   .xs-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,142px),1fr)); gap: 8px 12px; }
   .xs-capability-list { display: grid; }
   .xs-capability { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; min-width: 0; }
