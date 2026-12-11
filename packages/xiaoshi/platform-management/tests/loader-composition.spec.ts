@@ -67,9 +67,19 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
       { id: 'disabled', enabled: false }, { id: 'member', enabled: true }, { id: 'team', enabled: true },
     ])
     if (url.pathname === '/api/iam/avatars/user/member') return new Response(null, { status: 404 })
-    if (url.pathname === '/api/cloud/tenants/team/clustermetadatas') return reply({ items: [{ id: 'develop' }] })
+    if (url.pathname === '/api/cloud/tenants/team/clustermetadatas') {
+      return reply({ items: [{ id: 'develop', name: '开发集群' }, { id: 'gpu', name: '显卡集群' }] })
+    }
     if (url.pathname === '/api/cloud/tenants/member/clustermetadatas') return reply({ items: [{ id: 'personal-cluster' }] })
-    if (url.pathname === '/api/cloud/tenants/team/clusters/develop/workspaces') return reply({ items: [{ id: 'lab' }] })
+    if (url.pathname === '/api/cloud/tenants/team/clusters/develop/workspaces') {
+      return reply({ items: [{ id: 'lab', name: '研发空间' }] })
+    }
+    if (url.pathname === '/api/cloud/tenants/team/clusters/gpu/workspaces') {
+      return reply({ items: [{ id: 'gpu-lab', name: 'GPU 工作空间' }, { id: 'gpu-batch' }] })
+    }
+    if (url.pathname === '/api/cloud/tenants/member/clusters/personal-cluster/workspaces') {
+      return reply({ items: [{ id: 'personal-lab' }] })
+    }
     if (url.pathname.startsWith(lab + '/') && url.pathname.includes('/metrics/')) {
       expect(init?.method).toBe('GET')
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer fixture')
@@ -144,7 +154,7 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
       ].join('\n\n') + '\n\n', { headers: { 'content-type': 'text/event-stream' } })
     }
     if (url.pathname === '/openapi/openapi.json') return reply({ openapi: '3.1.0', paths: {
-      [instancePath]: { post: { requestBody: { required: true, content: {
+      [instancePath]: { get: {}, post: { requestBody: { required: true, content: {
         'application/json': { schema: { type: 'object', required: ['id', 'application', 'values'] } },
       } } } },
       [instancePath + '/{instance}']: { get: {} },
@@ -175,6 +185,13 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
     if (url.pathname === '/api/apps/tenants/team/clusters/develop/workspaces/lab/instances' && init?.method === 'POST') {
       writes.push(JSON.parse(String(init.body)) as unknown)
       return reply({ id: 'go-demo' })
+    }
+    if (url.pathname === '/api/apps/tenants/team/clusters/develop/workspaces/lab/instances') {
+      return reply({ items: [{ id: 'go-demo', name: 'Go Demo', status: { phase: 'Running' } }] })
+    }
+    if (url.pathname === '/api/apps/tenants/team/clusters/gpu/workspaces/gpu-lab/instances'
+      || url.pathname === '/api/apps/tenants/member/clusters/personal-cluster/workspaces/personal-lab/instances') {
+      return reply({ items: [] })
     }
     if (url.pathname === '/api/apps/tenants/team/clusters/develop/workspaces/lab/instances/go-demo') {
       return reply({ status: { phase: 'Running' } })
@@ -305,6 +322,10 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
         return { id: question.id, selected: [approve ? '确认执行' : '取消操作'] }
       }
       if (question.id === 'instance') return { id: question.id, selected: [], custom: 'go-demo' }
+      if (question.id === 'cluster' && question.options?.[0]?.label === '开发集群（develop）') {
+        return { id: question.id, selected: [], custom: 'develop' }
+      }
+      if (question.id === 'workspace') return { id: question.id, selected: [], custom: 'GPU 工作空间' }
       return { id: question.id, selected: [question.options?.[0]?.label ?? ''] }
     }),
   }))
@@ -336,7 +357,14 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   expect(trend.length).toBeLessThanOrEqual(32)
   expect(trend[0]?.[1]).toBe(0)
   expect(trend.at(-1)?.[1]).toBe(96)
-  expect(prompts).toEqual(['cluster', 'workspace'])
+  expect(prompts).toEqual(['cluster'])
+  prompts.length = 0
+  const instances = (call: string, pathParams?: Record<string, unknown>) =>
+    callTool('xiaoshi_call', call, { method: 'GET', path: instancePath, pathParams })
+  expect(await instances('list-instances')).toMatchObject({ status: 200 })
+  expect(await instances('list-instances-by-name', { cluster: '开发集群', workspace: '研发空间' })).toMatchObject({ status: 200 })
+  expect(await instances('list-instances-by-workspace-name', { workspace: '研发空间（lab）' })).toMatchObject({ status: 200 })
+  expect(prompts).toEqual([])
   expect(writes).toHaveLength(0)
   prompts.length = 0
   const workflow = (call: string, args: Record<string, unknown>): Promise<unknown> => callTool('xiaoshi_workflow', call, args)
@@ -376,17 +404,22 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   expect(await rpc('/xiaoshi-platform', 'monitoring', { scope, metrics: ['cpuCores'], rangeMinutes: 60 })).toMatchObject({
     result: { ok: true, value: { scope, window: { minutes: 60 }, metrics: [{ status: 'ok', trend: expect.any(Array) }] } },
   })
+  expect(await instances('switch-cluster', { cluster: '显卡集群', workspace: 'GPU 工作空间' }))
+    .toMatchObject({ status: 200, data: { items: [] } })
+  expect(prompts).toEqual(['cluster', 'workspace'])
+  prompts.length = 0
+  expect(await workflow('status-original-cluster', { action: 'status', reference })).toMatchObject({
+    status: { status: { phase: 'Running' } },
+  })
+  expect(await instances('keep-new-workspace', { workspace: 'GPU 工作空间' }))
+    .toMatchObject({ status: 200, data: { items: [] } })
+  expect(prompts).toEqual([])
+  expect(await instances('switch-back', { cluster: 'develop' })).toMatchObject({ status: 200 })
+  expect(prompts).toEqual(['cluster'])
+  prompts.length = 0
 
-  const readClusters = async (id: string) => {
-    const batch = await ctx.tools.execute({ calls: [{
-      type: 'tool-call', id: brandString<ToolCallId>(id), name: 'xiaoshi_call',
-      arguments: JSON.stringify({ method: 'GET', path: clusterPath }),
-    }], signal: new AbortController().signal, agent })
-    const result = batch.results[0]?.result
-    expect(result?.isError, JSON.stringify(result?.content)).toBe(false)
-    return result?.value
-  }
-  expect(await readClusters('team-clusters')).toMatchObject({ data: { items: [{ id: 'develop' }] } })
+  const readClusters = (call: string) => callTool('xiaoshi_call', call, { method: 'GET', path: clusterPath })
+  expect(await readClusters('team-clusters')).toMatchObject({ data: { items: [{ id: 'develop' }, { id: 'gpu' }] } })
   expect(await rpc('/xiaoshi-iam', 'selectTenant', { tenantId: 'member' })).toMatchObject({
     result: { ok: true, value: { tenant: { id: 'member' } } },
   })
@@ -394,6 +427,7 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
     result: { ok: false, error: { code: 'xiaoshi-platform/monitoring-tenant' } },
   })
   expect(await readClusters('personal-clusters')).toMatchObject({ data: { items: [{ id: 'personal-cluster' }] } })
+  expect(await instances('personal-instances')).toMatchObject({ status: 200, data: { items: [] } })
   expect(prompts).toEqual([])
 })
 

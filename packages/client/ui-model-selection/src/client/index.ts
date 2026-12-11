@@ -26,7 +26,7 @@ import { modelSelectable, type ModelDirectoryState } from './directory.ts'
 import { ModelDirectoryResolver } from './service.ts'
 import type { ModelSelectInjected } from './slots.ts'
 import { ModelSelect } from './ModelSelect.tsx'
-import { en, ja, es, fr, de, ru, pt, zh, type ModelKey } from './locales.ts'
+import { en, ja, es, fr, de, ru, pt, zh, modelProviderLabel, type ModelKey } from './locales.ts'
 import { orderModelProviders } from './provider-order.ts'
 
 export { ModelDirectory } from './directory.ts'
@@ -51,7 +51,7 @@ function rowId(providerId: string, modelId: string): string {
 function optionsOf(directory: ModelDirectoryState, t: TranslateNS<'model'>): SelectOption[] {
   const rows: SelectOption[] = []
   for (const group of orderModelProviders(directory.groups)) {
-    const name = group.id === 'deepseek-account' ? t('provider.account') : group.name
+    const name = modelProviderLabel(group, t)
     for (const model of group.models) {
       rows.push({
         id: rowId(group.id, model.id),
@@ -67,7 +67,7 @@ function optionsOf(directory: ModelDirectoryState, t: TranslateNS<'model'>): Sel
   for (const failure of directory.failures) {
     rows.push({
       id: `failure/${failure.id}`,
-      label: failure.id === 'deepseek-account' ? t('provider.account') : failure.name,
+      label: modelProviderLabel(failure, t),
       detail: t('option.loadError', { message: failure.message }),
     })
   }

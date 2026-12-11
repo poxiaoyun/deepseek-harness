@@ -23,6 +23,8 @@ Mount the row beside `tools`, `xiaoshiAuth`, and `userQuestions`. The runtime en
 
 `allowWrites` is the single gate over every write. With it off the tools still read and still track dataset, application, and batch status.
 
+Platform tools reuse the cluster and each cluster's selected workspace for the current signed-in tenant. A single available cluster or workspace is selected automatically. When multiple choices are available, the tools ask for an initial selection or a different target. A lookup using the selected target's display name reuses its ID. Switching tenants clears the selection, and status queries with a saved resource reference keep that reference's location.
+
 Resource monitoring uses Cloud's tenant workspace and instance metric endpoints. The workspace storage metric uses the Cloud storage volume collection endpoint. Queries reuse the signed-in tenant and the last confirmed cluster and workspace. The default lookback is 24 hours and callers can request up to seven days. CPU, memory and accelerator utilization are averaged across the scoped workloads. Absolute resource and network usage are summed. Storage usage is available at workspace scope. An unavailable metric or an empty time series remains distinct from measured zero usage.
 
 New monitoring results render a trend card in Chat. Select a metric or time range to read data for the original workspace or instance through the platform channel. The Host checks the active owner session and tenant before refreshing a card. The original samples are stored with the tool presentation so the card can reopen with the same data. Interactive lookups stay in the card and do not create new model turns.
@@ -33,7 +35,7 @@ Plans and billing shows AIRouter subscription and balance cards above quota, con
 
 Platform Connection opens Desktop's APIServer settings form. The form groups the address, `DSH_HOME`, and the Rune logo and saves environment changes through **Save and restart**.
 
-The application workflow uses the current tenant. It asks for the cluster and workspace when needed and can reuse the last confirmed selection. It searches the Apps catalog and reads the selected Chart version's `values.schema.json` from its owning tenant. It collects required Chart settings such as the resource flavor and applies Chart defaults to optional settings. The instance takes the name supplied in the request or the name of the selected application. The workflow generates the resource ID and adds a suffix for unnamed deployments. The conversation shows the target, instance, application version, and configuration for review. Approval submits the reviewed request to Apps and cancellation ends the workflow.
+The application workflow uses the current tenant and active location. It searches the Apps catalog and reads the selected Chart version's `values.schema.json` from its owning tenant. It collects required Chart settings such as the resource flavor and applies Chart defaults to optional settings. The instance takes the name supplied in the request or the name of the selected application. The workflow generates the resource ID and adds a suffix for unnamed deployments. The conversation shows the target, instance, application version, and configuration for review. Approval submits the reviewed request to Apps and cancellation ends the workflow.
 
 ## Model Experience
 

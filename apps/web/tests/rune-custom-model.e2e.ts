@@ -98,19 +98,22 @@ it.skipIf(mode === 'record')('routes the Rune model picker to separate custom an
   await page.locator(`[data-row-key="session:${session}"]`).click()
   const picker = page.getByRole('button', { name: /^请?选择模型/ })
   const composer = page.locator('[data-composer-input]').first()
-  const chooseAndSend = async (model: string, reply: string): Promise<void> => {
+  const chooseAndSend = async (providerLabel: string, model: string, reply: string): Promise<void> => {
     await picker.click()
-    await page.getByRole('menuitemradio', { name: new RegExp(model) }).click()
+    const provider = page.getByRole('group', { name: providerLabel, exact: true })
+    await provider.getByRole('menuitemradio', { name: new RegExp(model) }).click()
     await expect.poll(() => picker.getAttribute('aria-label')).toContain(model)
     const settled = scaffold.whenTurnSettled(20_000)
     await composer.fill(`Give a greeting using ${model}`)
     await composer.press('Enter')
     await settled
-    expect(await page.getByText(reply, { exact: true }).count(), JSON.stringify(requests.map(request => request.path))).toBe(1)
+    await expect.poll(() => page.getByText(reply, { exact: true }).count(), {
+      message: JSON.stringify(requests.map(request => request.path)),
+    }).toBe(1)
   }
-  await chooseAndSend('Custom Fixture', 'Reply from custom')
+  await chooseAndSend('自定义模型', 'Custom Fixture', 'Reply from custom')
   await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection().model).toBe('custom-model')
-  await chooseAndSend('platform-model', 'Reply from AIRouter')
+  await chooseAndSend('模型网关', 'platform-model', 'Reply from AIRouter')
   expect(requests).toContainEqual({ path: '/custom/v1/chat/completions', auth: 'Bearer fixture-custom-key' })
   expect(requests).toContainEqual({ path: '/api/airouter-data/v1/chat/completions', auth: 'Bearer fixture-rune-key' })
 }, 60_000)

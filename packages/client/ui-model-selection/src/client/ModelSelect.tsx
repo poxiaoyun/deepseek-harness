@@ -46,6 +46,7 @@ import css from './ModelSelect.module.css'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { orderModelProviders } from './provider-order.ts'
 import { ModelCatalogIcon, ModelDetails, ModelRowPrice } from './ModelDetails.tsx'
+import { modelProviderLabel } from './locales.ts'
 
 /** Which pane the dropdown shows: the root menu, one drilled-in list, or a plugin-owned detail pane. */
 type Pane =
@@ -108,14 +109,7 @@ export function ModelSelect(
     '--dsh-model-anchor': `--dsh-model-${id.replace(/[^\w-]/g, '')}`,
   }
 
-  const accountProviderName = t('provider.account')
-  const groups = useMemo(() => orderModelProviders(state.groups).map(group => ({
-    ...group,
-    provider: {
-      id: group.id,
-      name: group.id === 'deepseek-account' ? accountProviderName : group.name,
-    },
-  })), [state.groups, accountProviderName])
+  const groups = useMemo(() => orderModelProviders(state.groups), [state.groups])
   const choices = useMemo(() => groups.flatMap(group =>
     group.models.map(model => ({
       group,
@@ -468,7 +462,7 @@ export function ModelSelect(
   ) => (
     <span data-provider-id={provider.id} data-model-id={model.id}>
       {renderSlot('conversation.input.model.label', {
-        provider, model, placement, selected,
+        provider: { id: provider.id, name: modelProviderLabel(provider, t) }, model, placement, selected,
       }, {
         fallback: model.badge === undefined ? model.name : (
           <span className={css.badgedName}>
@@ -544,7 +538,7 @@ export function ModelSelect(
         <span className={css.triggerLabel}>
           <span className={airouterList ? css.triggerModel : undefined}>
             {airouterList && currentChoice !== undefined && <ModelCatalogIcon model={currentChoice.model} />}
-            {currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group.provider, currentChoice.model, 'trigger', true)}
+            {currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group, currentChoice.model, 'trigger', true)}
           </span>
         </span>
         {effortLabel !== undefined && <span className={css.triggerEffort}>{effortLabel}</span>}
@@ -575,7 +569,7 @@ export function ModelSelect(
               <button ref={itemRef()} type="button" role="menuitem" className={css.cell} onClick={() => { drill(MODEL_PANE) }}>
                 <span className={css.cellLabel}>{t('menu.model')}</span>
                 <span className={css.cellValue}>
-                  {currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group.provider, currentChoice.model, 'menu', true)}
+                  {currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group, currentChoice.model, 'menu', true)}
                 </span>
                 <IconChevronRightOutlineRegular className={css.cellChevron} />
               </button>
@@ -627,7 +621,7 @@ export function ModelSelect(
                 )}
                 {state.failures.map(failure => (
                   <div className={css.warning} key={failure.id}>
-                    <span>{t('warning.groupLoad', { name: failure.id === 'deepseek-account' ? t('provider.account') : failure.name, message: failure.message })}</span>
+                    <span>{t('warning.groupLoad', { name: modelProviderLabel(failure, t), message: failure.message })}</span>
                     <button type="button" className={css.retry} onClick={reload}>{t('retry')}</button>
                   </div>
                 ))}
@@ -641,7 +635,7 @@ export function ModelSelect(
                 >
                   {filteredGroups.map((group) => {
                     return (
-                      <MenuGroup key={group.id} label={group.provider.name}>
+                      <MenuGroup key={group.id} label={modelProviderLabel(group, t)}>
                         {group.models.map((model) => {
                           const index = modelIndex++
                           const selected = state.current?.provider === group.id && state.current.model === model.id
@@ -669,7 +663,7 @@ export function ModelSelect(
                             >
                               {airouterList && <ModelCatalogIcon model={model} />}
                               <span className={css.optionCopy}>
-                                <span className={css.modelName}>{renderModelLabel(group.provider, model, 'option', selected)}</span>
+                                <span className={css.modelName}>{renderModelLabel(group, model, 'option', selected)}</span>
                               </span>
                               {airouterList && <ModelRowPrice model={model} t={t} />}
                               <span className={css.check}>

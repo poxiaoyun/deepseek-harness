@@ -11,6 +11,8 @@
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
   'provider.account': 'DeepSeek 账号',
+  'provider.custom': '自定义模型',
+  'provider.gateway': '模型网关',
   'command.label': '模型',
   'command.description': '选择本会话使用的模型',
   'option.loadError': '目录加载失败：{message}',
@@ -58,9 +60,27 @@ export const zh = {
 /** The model namespace key union. */
 export type ModelKey = keyof typeof zh
 
+/**
+ * Localize the display label for a model group.
+ * @param provider - The catalog provider or provider load failure.
+ * @param t - Translation lookup for the model picker.
+ * @returns The localized label for a known provider or the catalog name.
+ */
+export function modelProviderLabel(
+  provider: { readonly id: string; readonly name: string },
+  t: (key: ModelKey) => string,
+): string {
+  if (provider.id === 'deepseek-account') return t('provider.account')
+  if (provider.id === 'xiaoshi-airouter') return t('provider.gateway')
+  if (provider.id.startsWith('rune-custom-')) return t('provider.custom')
+  return provider.name
+}
+
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
   'provider.account': 'DeepSeek Account',
+  'provider.custom': 'Custom models',
+  'provider.gateway': 'Model gateway',
   'command.label': 'Model',
   'command.description': 'Select the model for this conversation',
   'option.loadError': 'Catalog failed to load: {message}',
@@ -108,6 +128,8 @@ export const en = {
 /** Japanese copy, checked against the English keys. */
 export const ja = {
   'provider.account': 'DeepSeek アカウント',
+  'provider.custom': 'カスタムモデル',
+  'provider.gateway': 'モデルゲートウェイ',
   'command.label': 'モデル',
   'command.description': 'この会話で使用するモデルを選択',
   'option.loadError': 'カタログの読み込みに失敗しました: {message}',
@@ -155,6 +177,8 @@ export const ja = {
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
   'provider.account': 'Cuenta DeepSeek',
+  'provider.custom': 'Modelos personalizados',
+  'provider.gateway': 'Pasarela de modelos',
   'command.label': 'modelo',
   'command.description': 'Selecciona el modelo para esta conversación',
   'option.loadError': 'No se pudo cargar el catálogo: {message}',
@@ -202,6 +226,8 @@ export const es = {
 /** French dictionary, checked against the English keys. */
 export const fr = {
   'provider.account': 'Compte DeepSeek',
+  'provider.custom': 'Modèles personnalisés',
+  'provider.gateway': 'Passerelle de modèles',
   'command.label': 'Modèle',
   'command.description': 'Sélectionnez le modèle pour cette conversation',
   'option.loadError': 'Échec du chargement du catalogue : {message}',
@@ -249,6 +275,8 @@ export const fr = {
 /** German dictionary, checked against the English keys. */
 export const de = {
   'provider.account': 'DeepSeek-Konto',
+  'provider.custom': 'Benutzerdefinierte Modelle',
+  'provider.gateway': 'Modell-Gateway',
   'command.label': 'Modell',
   'command.description': 'Wählen Sie das Modell für dieses Gespräch aus',
   'option.loadError': 'Katalog konnte nicht geladen werden: {message}',
@@ -296,6 +324,8 @@ export const de = {
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   'provider.account': 'DeepSeek Аккаунт',
+  'provider.custom': 'Пользовательские модели',
+  'provider.gateway': 'Шлюз моделей',
   'command.label': 'Модель',
   'command.description': 'Выберите модель для этого разговора',
   'option.loadError': 'Не удалось загрузить каталог: {message}.',
@@ -343,6 +373,8 @@ export const ru = {
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
   'provider.account': 'DeepSeek Conta',
+  'provider.custom': 'Modelos personalizados',
+  'provider.gateway': 'Gateway de modelos',
   'command.label': 'Modelo',
   'command.description': 'Selecione o modelo para esta conversa',
   'option.loadError': 'Falha ao carregar o catálogo: {message}',
