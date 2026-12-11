@@ -258,6 +258,12 @@ export interface DesktopSessionStore {
    */
   location(): PlatformLocation | undefined
   /**
+   * Read the saved workspace for this login.
+   * @param cluster - The workspace's parent cluster.
+   * @returns The last selected workspace in that cluster, when present.
+   */
+  workspace(cluster: string): string | undefined
+  /**
    * Apply a location only while the observed login and previous value are current.
    * @param session - the login observed by the caller.
    * @param previous - the location the caller read before deciding.
@@ -265,6 +271,12 @@ export interface DesktopSessionStore {
    * @returns false when the login or the previous location changed meanwhile.
    */
   selectLocation(session: DesktopSession, previous: PlatformLocation | undefined, next: PlatformLocation): boolean
+  /**
+   * Clear the active scope and all remembered workspaces.
+   * @param session - The login observed by the caller.
+   * @returns Whether the login is still current.
+   */
+  clearLocation(session: DesktopSession): boolean
   /** Forget the credential. */
   clear(): void
 }
@@ -279,11 +291,13 @@ export function createDesktopSession(options: { now?: (() => number) | undefined
   let current: DesktopSession | undefined
   let lifetime: AbortController | undefined
   let selected: PlatformLocation | undefined
+  const workspaces = new Map<string, string>()
   const clear = (): void => {
     const previous = lifetime
     current = undefined
     lifetime = undefined
     selected = undefined
+    workspaces.clear()
     previous?.abort(new Error('IAM session ended'))
   }
   return {
@@ -316,15 +330,29 @@ export function createDesktopSession(options: { now?: (() => number) | undefined
       lifetime = new AbortController()
       current = { ...session, tenant, signal: lifetime.signal }
       selected = undefined
+      workspaces.clear()
       previous?.abort(new Error('IAM tenant selected'))
       return true
     },
     location() {
       return selected
     },
+    workspace(cluster) {
+      return workspaces.get(cluster)
+    },
     selectLocation(session, previous, next) {
       if (this.get() !== session || selected !== previous) return false
+      if (next.cluster !== undefined) {
+        if (next.workspace !== undefined) workspaces.set(next.cluster, next.workspace)
+        else workspaces.delete(next.cluster)
+      }
       selected = next
+      return true
+    },
+    clearLocation(session) {
+      if (this.get() !== session) return false
+      selected = {}
+      workspaces.clear()
       return true
     },
     clear,

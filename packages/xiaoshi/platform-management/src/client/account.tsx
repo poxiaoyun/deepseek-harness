@@ -1,11 +1,12 @@
 /** The AIRouter account pages and the tenant scope wrapper. */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ComponentType, JSX } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconLinkOutlineRegular, IconMicrophoneOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { BillingSettings } from './billing.tsx'
+import { consoleAccountLink } from './console-link.ts'
 import { desktopBridge } from './desktop.ts'
 import {
   CellTitle, Choices, Records, SettingsPage, SettingsState, Tag, action, loadStatus, pagination,
@@ -55,6 +56,8 @@ export interface AccountSectionProps<E extends object> {
 export interface VoiceViewProps extends AccountViewProps {
   /** Composer actions, present only inside the composer activity. */
   readonly inputActions?: InputActions | undefined
+  /** Insert into the selected conversation from standalone settings. */
+  readonly insertDraft?: ((text: string) => boolean) | undefined
   /** Whether the composer currently refuses interaction. */
   readonly locked?: boolean | undefined
 }
@@ -187,6 +190,7 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
   const reload = (): void => { setRevision(value => value + 1) }
   const rows = keys.data?.items ?? []
   const currentKey = keys.loading || keys.error !== null ? undefined : keys.data?.currentKey
+  const consoleUrl = consoleAccountLink(scope, 'tokens')
   const start = (next: typeof intent): void => {
     setError(null)
     setIntent(next)
@@ -217,6 +221,8 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
   return <SettingsPage
     title={t('keys')}
     subtitle={`${t('tenant')} · ${scope.tenantName}`}
+    controls={consoleUrl === undefined ? null : <a className="xs-billing-link" href={consoleUrl}
+      target="_blank" rel="noopener noreferrer">{t('manageKeys')}</a>}
   >
     <div className="xs-content">
       {loadStatus(t, keys, reload)}
@@ -224,9 +230,16 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
       {!keys.loading && keys.error === null && keys.data !== undefined && rows.length > 0 && currentKey?.id === undefined
         ? <SettingsState>{t(currentKey === null ? 'noCurrentKey' : 'currentKeyUnavailable')}</SettingsState>
         : null}
-      {currentKey !== undefined && currentKey !== null && !rows.some(row => String(row.id) === currentKey.id)
-        ? <SettingsState>{t('keyInUse')} · {currentKey.name ?? currentKey.id}</SettingsState>
-        : null}
+      {currentKey == null ? null : <section className="xs-box xs-key-banner" aria-label={t('keyInUse')}>
+        <span className="xs-key-banner-icon" aria-hidden="true"><IconLinkOutlineRegular size={18} /></span>
+        <div>
+          <div className="xs-inline">
+            <h3>{t('inferenceKey')}</h3>
+            <Tag tone="accent">{currentKey.name ?? currentKey.id}</Tag>
+          </div>
+          <p className="xs-subtext">{t('inferenceKeyHint')}</p>
+        </div>
+      </section>}
       {rows.length === 0 ? null : <Records
         label={t('keys')}
         columns={[
@@ -241,19 +254,20 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
             const value = keyLimit(row, key)
             return value !== undefined && value > 0 ? [`${limitLabel(key)} ${activityNumber(value)}`] : []
           })
-          if (row.allowedIPs !== undefined && row.allowedIPs.length > 0) restrictions.push(row.allowedIPs.join(', '))
+          if (row.allowedIPs !== undefined && row.allowedIPs.length > 0) {
+            restrictions.push(t('allowedIPs', { addresses: row.allowedIPs.join(', ') }))
+          }
           return {
             key: String(row.id),
             cells: [
               <div key="name">
                 <div className="xs-inline">
                   <CellTitle title={row.name} detail={row.disabledBy === 'admin' ? t('adminDisabled') : null} />
-                  {String(row.id) === currentKey?.id ? <Tag tone="positive">{t('keyInUse')}</Tag> : null}
+                  {String(row.id) === currentKey?.id ? <Tag tone="accent">{t('keyInUse')}</Tag> : null}
                 </div>
-                {restrictions.length === 0 ? null : <details>
-                  <summary className="xs-group-meta">{t('optional')}</summary>
-                  <span className="xs-subtext">{restrictions.join(' · ')}</span>
-                </details>}
+                {restrictions.length === 0 ? null : <div className="xs-inline xs-key-limits">
+                  {restrictions.map(restriction => <Tag key={restriction}>{restriction}</Tag>)}
+                </div>}
               </div>,
               <Tag key="state" tone={row.enabled === true && !expired ? 'positive' : undefined}>
                 {t(expired ? 'expired' : row.enabled === true ? 'keyActive' : 'keyInactive')}
@@ -293,13 +307,14 @@ export function KeySettings({ t, connection, scope }: AccountViewProps): JSX.Ele
  * @param props - translate function, tenant-scoped connection, scope and composer actions.
  * @returns the page element.
  */
-export function VoiceSettings({ t, connection, scope, inputActions, locked }: VoiceViewProps): JSX.Element {
+export function VoiceSettings({ t, connection, scope, inputActions, insertDraft, locked }: VoiceViewProps): JSX.Element {
   const [revision, refresh] = useState(0)
   const [kind, setKind] = useState<'transcribe' | 'speech'>('transcribe')
   const [model, selectModel] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
   const [file, chooseFile] = useState<File | null>(null)
   const [fileInvalid, setFileInvalid] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const fileError = useId()
   const [text, setText] = useState('')
   const [voice, setVoice] = useState('')
@@ -434,12 +449,17 @@ export function VoiceSettings({ t, connection, scope, inputActions, locked }: Vo
     }
   }
   const processing = busy || recording !== 'idle'
+  const acceptFile = (selected: File): void => {
+    chooseFile(selected)
+    setFileInvalid(false)
+    setError(null)
+  }
   const transcriptText = result?.text
   const fields = <div className="xs-content xs-voice">
     {loadStatus(t, models, () => { refresh(value => value + 1) })}
     {!models.loading && models.error === null && route === undefined
       ? <p className="xs-subtext">{t('voiceNoModels')}</p> : null}
-    {route === undefined ? null : <label className="xs-field">
+    {route === undefined ? null : <label className="xs-field xs-voice-model">
       {t('model')}
       <select
         style={selectStyle}
@@ -453,7 +473,6 @@ export function VoiceSettings({ t, connection, scope, inputActions, locked }: Vo
       </select>
     </label>}
     {kind === 'transcribe' && route !== undefined ? <div className="xs-field">
-      <span>{t('voiceFile')}</span>
       <input
         ref={fileInput}
         type="file"
@@ -462,33 +481,46 @@ export function VoiceSettings({ t, connection, scope, inputActions, locked }: Vo
         accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm,.flac,.aac"
         onChange={(event) => {
           const selected = event.currentTarget.files?.[0]
-          if (selected !== undefined) {
-            chooseFile(selected)
-            setFileInvalid(false)
-            setError(null)
-          }
+          if (selected !== undefined) acceptFile(selected)
           event.currentTarget.value = ''
         }}
       />
-      <div style={accountRowStyle}>
-        <Button
-          variant="outline"
-          disabled={processing}
-          aria-invalid={fileInvalid}
-          aria-describedby={fileInvalid ? fileError : undefined}
-          onClick={() => { fileInput.current?.click() }}
-        >{t('voiceChooseFile')}</Button>
-        <span className="xs-file-name" aria-live="polite">{file?.name ?? t('voiceNoFile')}</span>
+      <div className="xs-voice-drop"
+        data-dragging={dragging || undefined} data-recording={recording === 'capturing' || undefined}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return
+          event.preventDefault()
+          if (!processing) setDragging(true)
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+        }}
+        onDrop={(event) => {
+          event.preventDefault()
+          setDragging(false)
+          const selected = event.dataTransfer.files[0]
+          if (!processing && selected !== undefined) acceptFile(selected)
+        }}
+      >
+        <span className="xs-voice-drop-icon" aria-hidden="true">
+          {recording === 'capturing' ? <span className="xs-voice-wave"><i /><i /><i /><i /><i /></span>
+            : <IconMicrophoneOutlineRegular size={20} />}
+        </span>
+        {recording === 'capturing' ? <span role="status" className="xs-subtext">{t('voiceRecording')}</span> : null}
+        <div className="xs-inline">
+          {recording === 'idle' && navigator.mediaDevices?.getUserMedia !== undefined && typeof MediaRecorder !== 'undefined'
+            ? action(t('voiceRecord'), () => { void beginCapture() }, { disabled: busy, primary: true }) : null}
+          {recording === 'capturing'
+            ? action(t('voiceStop'), () => { active.current?.recorder?.stop() }, { primary: true }) : null}
+          {recording === 'idle' ? <Button
+            variant="outline" disabled={processing} aria-invalid={fileInvalid}
+            aria-describedby={fileInvalid ? fileError : undefined} onClick={() => { fileInput.current?.click() }}
+          >{t('voiceChooseFile')}</Button> : action(t('cancel'), () => { stopCapture(); setRecording('idle') })}
+        </div>
+        <p className="xs-subtext">{t('voiceDropHint')}</p>
+        {file === null ? null : <span className="xs-file-name" aria-live="polite">{file.name}</span>}
       </div>
       {fileInvalid ? <p id={fileError} role="alert" className="xs-field-error">{t('voiceFileLimit')}</p> : null}
-      <div className="xs-inline xs-recording">
-        {recording === 'idle' && navigator.mediaDevices?.getUserMedia !== undefined && typeof MediaRecorder !== 'undefined'
-          ? action(t('voiceRecord'), () => { void beginCapture() }, { disabled: busy }) : null}
-        {recording === 'capturing'
-          ? action(t('voiceStop'), () => { active.current?.recorder?.stop() }, { primary: true }) : null}
-        {recording !== 'idle'
-          ? action(t('cancel'), () => { stopCapture(); setRecording('idle') }) : null}
-      </div>
     </div> : null}
     {kind === 'speech' && route !== undefined ? <div className="xs-content">
       <label className="xs-field">
@@ -532,9 +564,11 @@ export function VoiceSettings({ t, connection, scope, inputActions, locked }: Vo
             style={{ ...inputStyle, height: 'auto', resize: 'vertical' }}
           />
         </label>
-        {inputActions === undefined ? null : <div style={accountRowStyle}>
+        {inputActions === undefined && insertDraft === undefined ? null : <div style={accountRowStyle}>
           {action(t('insertDraft'), () => {
-            if (inputActions.insertText(transcriptText, inputActions.captureInsertion())) setResult(null)
+            const inserted = inputActions === undefined
+              ? insertDraft?.(transcriptText) === true : inputActions.insertText(transcriptText, inputActions.captureInsertion())
+            if (inserted) setResult(null)
             else setError(t('voiceDraftError'))
           }, { disabled: locked === true || transcriptText === '' })}
         </div>}
@@ -542,7 +576,7 @@ export function VoiceSettings({ t, connection, scope, inputActions, locked }: Vo
       : null}
   </div>
   return inputActions !== undefined ? fields : <SettingsPage title={t('voice')} subtitle={t('voiceBilled')}>
-    <div className="xs-box xs-voice-card">
+    <div className="xs-box xs-voice-card xs-voice-tabs">
       <Choices
         label={t('voice')}
         options={[['transcribe', t('transcribe')], ['speech', t('speech')]]}
@@ -674,6 +708,13 @@ export function KeysEntry({ t, connection }: BillingEntryProps): JSX.Element {
  * @param props - the shell's runtime share, the locale seat and the connection.
  * @returns the page element.
  */
-export function VoiceEntry({ t, connection }: BillingEntryProps): JSX.Element {
-  return <AccountSection t={t} connection={connection} title={t('voice')} view={VoiceSettings} />
+export function VoiceEntry({ t, connection, close, insertDraft }: AccountEntryProps<'xiaoshiAirouterAccount', AccountInjected & {
+  readonly insertDraft?: ((text: string) => boolean) | undefined
+}>): JSX.Element {
+  const insert = insertDraft === undefined ? undefined : (text: string): boolean => {
+    if (!insertDraft(text)) return false
+    close()
+    return true
+  }
+  return <AccountSection t={t} connection={connection} title={t('voice')} view={VoiceSettings} extra={{ insertDraft: insert }} />
 }

@@ -67,13 +67,13 @@ export function BrandMark({ size, compact, alt }: SidebarBrandMarkProps): JSX.El
 }
 
 /**
- * The wide brand mark shown before the blank-session headline.
+ * The compact Rune mark shown before the blank-session headline.
  * @param props - requested edge and accessible name.
  * @returns the mark element.
  */
 export function HeroBrandMark({ size, alt }: HeroBrandMarkProps): JSX.Element {
   const edge = typeof size === 'number' && size > 0 ? size : 48
-  return <RuneLogo height={edge} width={edge * 2.6} alt={alt} />
+  return <RuneLogo height={edge} width={edge} compact alt={alt} />
 }
 
 /** Props of {@link SidebarBrandMarkEntry}. */
@@ -93,7 +93,7 @@ export function SidebarBrandMarkEntry({ t, ...owner }: SidebarBrandMarkEntryProp
 export type HeroBrandMarkEntryProps = HeroBrandMarkOwnerProps & PropsLocale<typeof BRAND_NS>
 
 /**
- * Blank-session brand-mark slot entry: the wide mark with the accessible name
+ * Blank-session brand-mark slot entry: the mark with the accessible name
  * the brand namespace translates.
  * @param props - the shell's requested geometry and the locale seat.
  * @returns the mark element.

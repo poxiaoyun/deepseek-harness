@@ -3,7 +3,7 @@
 /** Identity snapshot the Desktop shell publishes to the workspace renderer. */
 export interface DesktopIdentity {
   /** Tenant the session acts in, when one is selected. */
-  readonly tenant?: { readonly id?: string }
+  readonly tenant?: { readonly id?: string; readonly name?: string }
 }
 
 /** Identity and sign-out operations the Desktop preload exposes. */

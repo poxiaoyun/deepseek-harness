@@ -4,6 +4,8 @@
 export const en = {
   customModelsTitle: 'Custom models',
   customModelsIntro: 'Connect to an OpenAI-compatible endpoint with its own API key.',
+  gatewayModelsManaged: 'Platform models are loaded from the model gateway.',
+  gatewayModelsLoaded: '{count} platform models loaded from the model gateway.',
   addCustomModel: 'Add model',
   customConnected: 'Connected. Select a model or enter its ID.',
   customTestConnection: 'Test connection',
@@ -190,6 +192,8 @@ export type ModelsKey = keyof typeof en
 export const zh: { [Key in keyof typeof en]: string } = {
   customModelsTitle: '自定义模型',
   customModelsIntro: '通过 OpenAI 兼容 API 接入自定义模型，每个模型使用单独配置的 API Key。',
+  gatewayModelsManaged: '平台模型由模型网关加载。',
+  gatewayModelsLoaded: '已从模型网关加载 {count} 个平台模型。',
   addCustomModel: '添加模型',
   customConnected: '连接成功。请选择模型或输入模型 ID。',
   customTestConnection: '测试连接',
@@ -373,6 +377,8 @@ export const zh: { [Key in keyof typeof en]: string } = {
 export const ja = {
   customModelsTitle: 'カスタムモデル',
   customModelsIntro: 'OpenAI 互換のエンドポイントに専用の API キーで接続します。',
+  gatewayModelsManaged: 'プラットフォームのモデルはモデルゲートウェイから読み込まれます。',
+  gatewayModelsLoaded: 'モデルゲートウェイから {count} 件のモデルを読み込みました。',
   addCustomModel: 'モデルを追加',
   customConnected: '接続しました。モデルを選ぶか ID を入力してください。',
   customTestConnection: '接続をテスト',
@@ -556,6 +562,8 @@ export const ja = {
 export const es = {
   customModelsTitle: 'Modelos personalizados',
   customModelsIntro: 'Conecta un endpoint compatible con OpenAI con su propia clave API.',
+  gatewayModelsManaged: 'La pasarela carga los modelos de la plataforma.',
+  gatewayModelsLoaded: 'Se cargaron {count} modelos desde la pasarela.',
   addCustomModel: 'Añadir modelo',
   customConnected: 'Conexión correcta. Selecciona un modelo o introduce su ID.',
   customTestConnection: 'Probar conexión',
@@ -739,6 +747,8 @@ export const es = {
 export const fr = {
   customModelsTitle: 'Modèles personnalisés',
   customModelsIntro: 'Connectez un endpoint compatible avec OpenAI en utilisant sa propre clé API.',
+  gatewayModelsManaged: 'Les modèles de la plateforme sont chargés depuis la passerelle.',
+  gatewayModelsLoaded: '{count} modèles de la plateforme chargés depuis la passerelle.',
   addCustomModel: 'Ajouter un modèle',
   customConnected: 'Connexion établie. Sélectionnez un modèle ou saisissez son ID.',
   customTestConnection: 'Tester la connexion',
@@ -922,6 +932,8 @@ export const fr = {
 export const de = {
   customModelsTitle: 'Benutzerdefinierte Modelle',
   customModelsIntro: 'Verbinde einen OpenAI-kompatiblen Endpunkt mit seinem eigenen API-Schlüssel.',
+  gatewayModelsManaged: 'Das Modell-Gateway lädt die Plattformmodelle.',
+  gatewayModelsLoaded: '{count} Plattformmodelle aus dem Modell-Gateway geladen.',
   addCustomModel: 'Modell hinzufügen',
   customConnected: 'Verbindung hergestellt. Wähle ein Modell oder gib seine ID ein.',
   customTestConnection: 'Verbindung testen',
@@ -1105,6 +1117,8 @@ export const de = {
 export const ru = {
   customModelsTitle: 'Пользовательские модели',
   customModelsIntro: 'Подключите совместимый с OpenAI API со своим ключом.',
+  gatewayModelsManaged: 'Модели платформы загружаются через шлюз моделей.',
+  gatewayModelsLoaded: 'Через шлюз загружено моделей платформы: {count}.',
   addCustomModel: 'Добавить модель',
   customConnected: 'Подключено. Выберите модель или введите её ID.',
   customTestConnection: 'Проверить подключение',
@@ -1288,6 +1302,8 @@ export const ru = {
 export const pt = {
   customModelsTitle: 'Modelos personalizados',
   customModelsIntro: 'Conecte um endpoint compatível com OpenAI com a própria chave de API.',
+  gatewayModelsManaged: 'Os modelos da plataforma são carregados pelo gateway.',
+  gatewayModelsLoaded: '{count} modelos da plataforma carregados pelo gateway.',
   addCustomModel: 'Adicionar modelo',
   customConnected: 'Conexão estabelecida. Selecione um modelo ou informe seu ID.',
   customTestConnection: 'Testar conexão',

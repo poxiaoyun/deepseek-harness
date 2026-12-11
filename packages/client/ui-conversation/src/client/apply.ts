@@ -335,6 +335,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
 
   const shellInjected: ConversationShellInjected = {
     openWorkspace: (workspaceId, adopt) => workspaceNavigation.openWorkspace(workspaceId, adopt),
+    heroHeadline: uiConversation.heroHeadline,
   }
 
   const registerConversationRoot = () => slots.register({

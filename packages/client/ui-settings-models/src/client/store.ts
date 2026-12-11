@@ -140,6 +140,8 @@ export interface ModelsSettingsState {
   error: string | null
   /** Credential enrichment failure; provider/settings rows remain usable. */
   credentialError: string | null
+  /** Number of models discovered through the active tenant's gateway. */
+  gatewayModels?: number
   /** Whether the settings provider accepts writes. */
   writable: boolean
   /** Every configurable provider joined with its configured/credential state. */
@@ -265,7 +267,12 @@ export class ModelsSettingsStore {
 
   /** Publish one joined answer; stale answers leave the current refresh in charge. */
   private async read(generation: number): Promise<void> {
-    this.store.update((s) => { s.status = 'loading'; s.error = null })
+    this.store.update((s) => { s.status = 'loading'; s.error = null; delete s.gatewayModels })
+    if (this.customOnly) void this.ctx.remote.session.modelCatalog().then((result) => {
+      if (generation !== this.generation || !result.ok) return
+      const gateway = result.value.groups.find(group => group.id === 'xiaoshi-airouter')
+      if (gateway !== undefined) this.store.update((s) => { s.gatewayModels = gateway.models.length })
+    }).catch(() => { /* The gateway summary is optional on the local provider form. */ })
     const [registered, declared] = await Promise.all([
       this.ctx.remote.llm.listProviders(),
       this.ctx.remote.llm.listConfigurableProviders(),

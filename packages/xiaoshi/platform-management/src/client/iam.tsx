@@ -3,10 +3,11 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import type { CSSProperties, FormEvent, JSX } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import { SettingsPage, Skeleton, action } from './primitives.tsx'
+import { SettingsPage, Skeleton, Tag, action } from './primitives.tsx'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { inputStyle, selectStyle } from './styles.ts'
 import { desktopBridge } from './desktop.ts'
+import { usePlatformScope } from './scope.tsx'
 import { IAM_CHANNEL, useChannel, type ChannelConnection, type IamStatus, type TenantPage } from './wire.ts'
 
 /** Business face the settings shell injects into {@link IamSection}. */
@@ -43,18 +44,19 @@ const PENDING: IamView = { loading: true, signedIn: false }
 
 /** Avatar box geometry, shared by the image and its initial fallback. */
 const avatarStyle: CSSProperties = {
-  width: 40,
-  height: 40,
+  width: 48,
+  height: 48,
   flex: 'none',
   borderRadius: '50%',
   objectFit: 'cover',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  background: 'var(--dsw-alias-bg-layer-2, var(--dsw-alias-interactive-bg-hover))',
-  color: 'var(--dsw-alias-label-secondary)',
-  fontSize: 18,
-  fontWeight: 600,
+  background: 'linear-gradient(135deg, #00D8F5 0%, #5548F9 100%)',
+  color: '#ffffff',
+  fontSize: 19,
+  fontWeight: 650,
+  boxShadow: '0 0 0 3px color-mix(in srgb, #5548F9 16%, transparent)',
 }
 
 /**
@@ -111,6 +113,7 @@ export function IamAvatar({ avatar, name }: IamAvatarProps): JSX.Element {
 export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
   const profileHeading = useId()
   const tenantHeading = useId()
+  const scopeHeading = useId()
   const [state, setState] = useState<IamView>(PENDING)
   const [displayName, setDisplayName] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -122,6 +125,8 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
   const tenants = (tenantList.data?.tenants ?? []).filter(tenant => tenant.enabled === true)
     .map(tenant => ({ id: tenant.id, name: tenant.displayName ?? tenant.name ?? tenant.id }))
   const currentTenant = state.tenant
+  const scope = usePlatformScope(connection, currentTenant?.id, false, t)
+  const [copyStatus, setCopyStatus] = useState<{ tenant: string; success: boolean }>()
   const tenantOptions = currentTenant === undefined || tenants.some(tenant => tenant.id === currentTenant.id)
     ? tenants
     : [{ id: currentTenant.id, name: currentTenant.displayName ?? currentTenant.name ?? currentTenant.id }, ...tenants]
@@ -223,8 +228,17 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
 
   const expires = state.expiresAt === undefined ? null : new Date(state.expiresAt)
 
+  const copyTenant = async (tenant: string): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(tenant)
+      setCopyStatus({ tenant, success: true })
+    } catch {
+      setCopyStatus({ tenant, success: false })
+    }
+  }
+
   if (state.loading) {
-    return <SettingsPage title={t('title')}>
+    return <SettingsPage title={t('title')} subtitle={t('accountHint')}>
       <Skeleton label={t('loading')} />
     </SettingsPage>
   }
@@ -233,7 +247,7 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
     const user = state.user ?? {}
     const name = user.displayName || user.name
     const account = user.email || (user.name !== name ? user.name : undefined)
-    return <SettingsPage title={t('title')}>
+    return <SettingsPage title={t('title')} subtitle={t('accountHint')}>
       <div className="xs-iam">
         <section className="xs-box xs-iam-card" aria-labelledby={profileHeading}>
           <h3 id={profileHeading} className="xs-iam-title">{t('profile')}</h3>
@@ -241,7 +255,10 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
             <div className="xs-iam-identity">
               <IamAvatar avatar={state.avatar} name={name} />
               <div>
-                <div className="xs-iam-name">{name ?? t('statusSignedIn')}</div>
+                <div className="xs-inline">
+                  <span className="xs-iam-name">{name ?? t('statusSignedIn')}</span>
+                  <Tag tone="positive">{t('statusSignedIn')}</Tag>
+                </div>
                 {account === undefined ? null : <div className="xs-subtext">{account}</div>}
               </div>
             </div>
@@ -271,10 +288,13 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
             </div>
           </form>}
           <div className="xs-iam-row xs-iam-session">
-            {expires === null ? null : <dl className="xs-iam-meta">
-              <dt>{t('expires')}</dt>
-              <dd><time dateTime={expires.toISOString()}>{expires.toLocaleString('zh-CN', { hour12: false })}</time></dd>
-            </dl>}
+            <dl className="xs-iam-meta">
+              <dt>{t('authMethod')}</dt><dd>{t('iamMethod')}</dd>
+              {expires === null || Number.isNaN(expires.getTime()) ? null : <>
+                <dt>{t('expires')}</dt>
+                <dd><time dateTime={expires.toISOString()}>{expires.toLocaleString(undefined, { hour12: false })}</time></dd>
+              </>}
+            </dl>
             {action(t('signOut'), () => { void signOut() }, { disabled: busy })}
           </div>
         </section>
@@ -294,15 +314,43 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
               {tenantOptions.map(tenant => <option key={tenant.id} value={tenant.id}>{tenant.name}</option>)}
             </select>
           </label>
-          {currentTenant === undefined ? null : <dl className="xs-iam-meta">
-            <dt>{t('tenantId')}</dt>
-            <dd><code>{currentTenant.id}</code></dd>
-          </dl>}
+          {currentTenant === undefined ? null : <div className="xs-iam-pills">
+            <dl className="xs-iam-meta xs-iam-pill">
+              <dt>{t('tenantId')}</dt>
+              <dd><code>{currentTenant.id}</code></dd>
+            </dl>
+            {action(t('copyTenant'), () => { void copyTenant(currentTenant.id) }, { compact: true })}
+            {scope.data === undefined ? null : <Tag>{t('clusterCount', { count: scope.data.clusters.length })}</Tag>}
+            {copyStatus?.tenant !== currentTenant.id ? null
+              : <span className="xs-subtext" role="status">{t(copyStatus.success ? 'tenantCopied' : 'tenantCopyFailed')}</span>}
+          </div>}
           {tenantList.error === null ? null : <div className="xs-inline">
             <span role="alert" className="xs-field-error">{t('tenantLoadFailed')}</span>
             {action(t('retry'), () => { reloadTenants(value => value + 1) }, { disabled: busy })}
           </div>}
         </section>
+        {currentTenant === undefined ? null : <section className="xs-box xs-iam-card" aria-labelledby={scopeHeading}>
+          <div className="xs-toolbar">
+            <h3 id={scopeHeading} className="xs-iam-title">{t('scopeDefault')}</h3>
+            {scope.data?.cluster === undefined ? null : action(t('scopeClear'), () => {
+              void scope.update('clearPlatformScope', {})
+            }, { compact: true, disabled: scope.busy })}
+          </div>
+          {scope.error === null ? null : <div className="xs-inline">
+            <span role="alert" className="xs-field-error">{t('scopeLoadFailed')}</span>
+            {action(t('retry'), scope.refresh, { compact: true })}
+          </div>}
+          {scope.saveFailed ? <p role="alert" className="xs-field-error">{t('scopeSaveFailed')}</p> : null}
+          {scope.loading && scope.data === undefined ? <Skeleton label={t('loading')} /> : null}
+          {scope.data === undefined ? null : scope.data.cluster === undefined
+            ? <p className="xs-group-meta">{t('scopeNoDefault')}</p>
+            : <div className="xs-iam-pills">
+              <Tag>{t('scopeCluster')} · {scope.data.clusters.find(item => item.id === scope.data?.cluster)?.name ?? scope.data.cluster}</Tag>
+              {scope.data.workspace === undefined ? null : <Tag>
+                {t('scopeWorkspace')} · {scope.data.workspaces.find(item => item.id === scope.data?.workspace)?.name ?? scope.data.workspace}
+              </Tag>}
+            </div>}
+        </section>}
         {error === null ? null : <p role="alert" className="xs-field-error">{error}</p>}
       </div>
     </SettingsPage>

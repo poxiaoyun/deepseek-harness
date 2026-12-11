@@ -13,6 +13,25 @@ export function ModelCatalogIcon({ model }: { readonly model: ModelCatalogModel 
     : <img className={css.catalogIcon} src={icon} alt="" width={18} height={18} />
 }
 
+/**
+ * Show only the capabilities and context capacity published for this route.
+ * @param props - The catalog entry and picker translations.
+ * @returns Compact capability labels beside the model row.
+ */
+export function ModelRowCapabilities({ model, t }: { readonly model: ModelCatalogModel; readonly t: Translate }) {
+  const context = model.details?.contextWindow
+  const reasoning = model.details?.thinking?.supported === true || model.reasoning !== undefined
+  const tools = model.details?.tools === true
+  if (!reasoning && !tools && context === undefined) return null
+  return <span className={css.rowCapabilities}>
+    {reasoning && <span className={css.capability}>{t('details.reasoningBadge')}</span>}
+    {tools && <span className={css.capability}>{t('details.toolsBadge')}</span>}
+    {context === undefined ? null : <span className={css.capability} title={t('details.context')}>
+      {new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(context)}
+    </span>}
+  </span>
+}
+
 export function ModelRowPrice({ model, t }: { readonly model: ModelCatalogModel; readonly t: Translate }) {
   const price = model.details?.price
   if (price === undefined) return null

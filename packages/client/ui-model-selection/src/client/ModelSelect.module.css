@@ -295,7 +295,8 @@
 .optionCopy {
   display: flex;
   flex: 1;
-  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -397,13 +398,14 @@
   width: min(760px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
   max-height: min(520px, calc(100dvh - 96px));
-  padding: 8px;
+  padding: 10px;
+  border-radius: 16px;
 }
 
 .catalogLayout {
   display: grid;
-  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
-  gap: 8px;
+  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+  gap: 10px;
   min-height: 0;
 }
 
@@ -417,6 +419,8 @@
 .airouterMenu .modelOption {
   gap: 8px;
   min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 10px;
 }
 
 .catalogIcon {
@@ -428,9 +432,13 @@
 
 .rowPrice {
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsw-alias-interactive-bg-hover) 70%, transparent);
+  color: var(--dsw-alias-label-secondary);
   white-space: nowrap;
   font-size: 11px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
@@ -438,9 +446,10 @@
   box-sizing: border-box;
   min-height: 0;
   overflow: auto;
-  padding: 12px;
-  background: var(--dsw-alias-interactive-bg-hover);
-  border-radius: var(--dsw-radius-md);
+  padding: 16px;
+  background: color-mix(in srgb, var(--dsw-alias-interactive-bg-hover) 55%, transparent);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 12px;
 }
 
 .detailsTitle {
@@ -449,7 +458,8 @@
   gap: 6px 9px;
   flex-wrap: wrap;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: 14.5px;
+  font-weight: 600;
 }
 
 .detailDescription {
@@ -518,4 +528,25 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.rowCapabilities {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.capability {
+  border-radius: var(--dsw-radius-sm);
+  padding: 1px 5px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 10px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 620px) {
+  .rowCapabilities { display: none; }
 }

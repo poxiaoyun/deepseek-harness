@@ -33,7 +33,7 @@ export function ComposerScopeSelect({
     }
     if (level.value !== undefined) items.push({ id: `${level.kind}:clear`, label: clearLabel })
   }
-  const path = levels.map(level => level.value ?? level.label).join(' / ')
+  const path = cluster?.value === undefined ? label : [cluster.value, workspace?.value].filter(Boolean).join(' / ')
   return <Menu
     className={css.anchor}
     listClassName={css.list}

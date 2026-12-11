@@ -115,7 +115,7 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
       { id: 'fixture-model', metadata: {
         visibility: 'internal', channel: 'fixture-channel', routingPreferred: true,
         description: 'Fixture model description', vendor: 'fixture-vendor', contextTokens: 131072, maxOutputTokens: 4096, vision: true,
-        thinking: { supported: true, defaultEffort: 'high' },
+        thinking: { supported: true, defaultEffort: 'high' }, capabilities: { tools: true },
         effectivePrice: { pricingSource: 'rate_plan', currency: 'CNY', inputPrice: '0.650000', completionPrice: '1.8', cacheReadPrice: '0.00' },
       } },
       { id: 'public-model', metadata: {
@@ -266,7 +266,8 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
     description: 'Fixture model description', inputModalities: ['text', 'image'],
     details: {
       vendor: 'fixture-vendor', channel: 'fixture-channel', recommended: true, contextWindow: 131072, maxOutputTokens: 4096,
-      thinking: { supported: true, defaultEffort: 'high' }, price: { currency: 'CNY', input: '0.65', output: '1.8', cacheRead: '0' },
+      thinking: { supported: true, defaultEffort: 'high' }, tools: true,
+      price: { currency: 'CNY', input: '0.65', output: '1.8', cacheRead: '0' },
     },
   })
   expect(picker[1]?.details).not.toHaveProperty('price')
@@ -319,7 +320,7 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
         expect(question.detail).toContain('工作空间')
         expect(question.detail).not.toContain('```')
         expect(question.detail).toContain('system/golang:1.4.1')
-        return { id: question.id, selected: [approve ? '确认执行' : '取消操作'] }
+        return { id: question.id, selected: [approve ? '批准并部署' : '取消操作'] }
       }
       if (question.id === 'instance') return { id: question.id, selected: [], custom: 'go-demo' }
       if (question.id === 'cluster' && question.options?.[0]?.label === '开发集群（develop）') {
@@ -358,6 +359,9 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   expect(trend[0]?.[1]).toBe(0)
   expect(trend.at(-1)?.[1]).toBe(96)
   expect(prompts).toEqual(['cluster'])
+  expect(await rpc('/xiaoshi-iam', 'platformScope', { tenantId: 'team' })).toMatchObject({
+    result: { ok: true, value: { cluster: 'develop', workspace: 'lab' } },
+  })
   prompts.length = 0
   const instances = (call: string, pathParams?: Record<string, unknown>) =>
     callTool('xiaoshi_call', call, { method: 'GET', path: instancePath, pathParams })
@@ -429,6 +433,14 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   expect(await readClusters('personal-clusters')).toMatchObject({ data: { items: [{ id: 'personal-cluster' }] } })
   expect(await instances('personal-instances')).toMatchObject({ status: 200, data: { items: [] } })
   expect(prompts).toEqual([])
+  expect(await rpc('/xiaoshi-iam', 'clearPlatformScope', { tenantId: 'team' })).toMatchObject({ result: { ok: false } })
+  expect(await rpc('/xiaoshi-iam', 'clearPlatformScope', { tenantId: 'member' })).toMatchObject({ result: { ok: true } })
+  const cleared = await rpc('/xiaoshi-iam', 'platformScope', { tenantId: 'member' })
+  expect(cleared).toMatchObject({ result: { ok: true, value: { clusters: [{ id: 'personal-cluster' }], workspaces: [] } } })
+  expect(cleared).not.toHaveProperty('result.value.cluster')
+  expect(await rpc('/xiaoshi-iam', 'setPlatformScope', { tenantId: 'member', cluster: 'personal-cluster' })).toMatchObject({
+    result: { ok: true, value: { cluster: 'personal-cluster', workspace: 'personal-lab' } },
+  })
 })
 
 it('only permits named read-only metrics within the selected business tenant', () => {

@@ -7,8 +7,23 @@
 @media (hover: hover) {
   .trigger:hover { background-color: var(--dsw-alias-interactive-bg-hover); }
 }
-.avatar { display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%;
-  corner-shape: round; background: var(--dsw-alias-bg-skeleton); color: var(--dsw-alias-label-tertiary); }
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: linear-gradient(135deg, rgba(0, 216, 245, 0.18), rgba(85, 72, 249, 0.2));
+  color: #5548f9;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+:global(body[data-ds-dark-theme]) .avatar {
+  color: #a5b4fc;
+}
 .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Signed-out launcher: a 32px More row carrying the 14px ellipsis. */
 .trigger[data-signed-out='true']:not([data-collapsed='true']) { height: 32px; padding: 6px calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset)); line-height: 20px; }

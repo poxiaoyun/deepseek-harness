@@ -7,7 +7,7 @@ import {
   scopeParameters,
   type CatalogRoute,
 } from '@xiaoshiai/dsh-gateway'
-import type { DesktopSession, PlatformLocation, ScopeOption, XiaoShiAuth } from '@xiaoshiai/dsh-iam-auth'
+import type { DesktopSession, ScopeOption, XiaoShiAuth } from '@xiaoshiai/dsh-iam-auth'
 import type { Collect, CollectedInput } from './questions.ts'
 import type { PlatformSession } from './session.ts'
 import { isUnset } from './values.ts'
@@ -58,13 +58,6 @@ async function choose(collect: Collect, { id, question, choices, preferred }: Ch
   return answer
 }
 
-/** The current cluster and remembered workspaces for one signed-in tenant. */
-interface ConfirmedScope {
-  configured: PlatformLocation
-  cluster: string | undefined
-  workspaces: Map<string, string>
-}
-
 /** Options of one scope resolution. */
 export interface ScopeInputOptions {
   /** Keep a reference value the configured scope no longer contains instead of asking again. */
@@ -91,7 +84,6 @@ export type ScopeInput = (
 export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
   // The answer belongs to the signed-in identity, not to one tool call: parallel
   // calls, follow-up turns and freshly created agents all reuse it.
-  const confirmed = new WeakMap<DesktopSession, ConfirmedScope>()
   const inflight = new WeakMap<DesktopSession, Map<string, Promise<ScopeOption>>>()
 
   function listOptions(session: PlatformSession, agent: Agent | undefined, cluster?: string | undefined): Promise<ScopeOption[]> {
@@ -156,24 +148,18 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
       return { ...input, pathParams: Object.fromEntries(params) }
     }
 
-    const configured: PlatformLocation = auth.currentScope() ?? {}
-    let remembered = confirmed.get(identity)
-    if (remembered === undefined || remembered.configured.cluster !== configured.cluster
-      || remembered.configured.workspace !== configured.workspace) {
-      remembered = { configured, cluster: undefined, workspaces: new Map() }
-      confirmed.set(identity, remembered)
-    }
+    let observed = auth.scopeLocation(identity)
 
     async function resolveLocation(
-      id: 'cluster' | 'workspace', hint: unknown, scope: ConfirmedScope, cluster?: string,
+      id: 'cluster' | 'workspace', hint: unknown, cluster?: string,
     ): Promise<ScopeOption> {
       if (hint !== undefined && (preserveReference || agent === undefined)) {
         if (!isBusinessTenant(hint)) throw new Error('该操作超出当前租户的 Rune 业务权限范围')
         return { id: hint, name: hint }
       }
       const activeLocation = () => cluster === undefined
-        ? configured.cluster ?? scope.cluster
-        : (configured.cluster === cluster ? configured.workspace : undefined) ?? scope.workspaces.get(cluster)
+        ? auth.scopeLocation(identity)?.cluster
+        : auth.scopeWorkspace(identity, cluster)
       const active = activeLocation()
       if (active !== undefined && (hint === undefined || hint === active || preferActiveScope)) {
         return { id: active, name: active }
@@ -192,18 +178,24 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
       }))
       session.signal.throwIfAborted()
       if (!preserveReference) {
-        if (cluster === undefined) scope.cluster = selected.id
-        else scope.workspaces.set(cluster, selected.id)
+        const location = cluster === undefined
+          ? { cluster: selected.id, workspace: auth.scopeWorkspace(identity, selected.id) }
+          : { cluster, workspace: selected.id }
+        if (auth.rememberScope(identity, observed, location)) observed = auth.scopeLocation(identity)
+        else if (cluster === undefined) {
+          const current = auth.scopeLocation(identity)
+          if (current?.cluster === selected.id) observed = current
+        }
       }
       return selected
     }
 
     const submittedCluster = names.cluster === undefined ? undefined : params.get(names.cluster)
-    const cluster = await resolveLocation('cluster', submittedCluster, remembered)
+    const cluster = await resolveLocation('cluster', submittedCluster)
     if (names.cluster !== undefined) params.set(names.cluster, cluster.id)
     if (names.workspace !== undefined) {
       const hint = submittedCluster === undefined || matchesLabel(cluster, submittedCluster) ? params.get(names.workspace) : undefined
-      const workspace = await resolveLocation('workspace', hint, remembered, cluster.id)
+      const workspace = await resolveLocation('workspace', hint, cluster.id)
       params.set(names.workspace, workspace.id)
     }
     session.signal.throwIfAborted()

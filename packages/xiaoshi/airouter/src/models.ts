@@ -129,9 +129,10 @@ export function modelRoute(record: unknown, tenantId: string): ModelRoute | unde
   const price = effectivePrice(metadata.effectivePrice)
   const preferred = metadata.routingPreferred === true
   const thinking = isObject(metadata.thinking) ? metadata.thinking : undefined
-  const thinkingSupported = thinking?.supported ?? metadata.supportsThinking
+  const capabilities = isObject(metadata.capabilities) ? metadata.capabilities : undefined
+  const thinkingSupported = thinking?.supported ?? metadata.supportsThinking ?? capabilities?.thinking ?? capabilities?.reasoning
   const defaultEffort = thinkingSupported === true ? nonempty(thinking?.defaultEffort) : undefined
-  const vision = metadata.visionInput === true || metadata.vision === true
+  const vision = metadata.visionInput === true || metadata.vision === true || capabilities?.visionInput === true
   const input: PiAiModality[] = vision ? ['text', 'image'] : ['text']
   return {
     id,
@@ -148,6 +149,7 @@ export function modelRoute(record: unknown, tenantId: string): ModelRoute | unde
       ...maxTokens === undefined ? {} : { maxOutputTokens: maxTokens },
       ...price === undefined ? {} : { price },
       ...preferred ? { recommended: true } : {},
+      ...typeof capabilities?.tools === 'boolean' ? { tools: capabilities.tools } : {},
       ...typeof thinkingSupported === 'boolean' ? {
         thinking: { supported: thinkingSupported, ...defaultEffort === undefined ? {} : { defaultEffort } },
       } : {},

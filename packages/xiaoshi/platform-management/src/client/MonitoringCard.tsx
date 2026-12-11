@@ -1,5 +1,5 @@
 /** Interactive resource trend shown alongside an assistant reply. */
-import { useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { isMonitoringReport, MONITORING_PRESENTATION, type MonitoringReading, type MonitoringReport } from '../monitoring-report.ts'
@@ -43,6 +43,9 @@ function MonitoringPlot({ metric, window, t }: {
   window: MonitoringReport['window']
   t: Translate
 }) {
+  const gradientBase = useId().replace(/[^\w-]/g, '')
+  const areaGradId = `rune-area-${gradientBase}`
+  const lineGradId = `rune-line-${gradientBase}`
   const [selected, select] = useState<number | undefined>()
   const start = Date.parse(window.start)
   const end = Date.parse(window.end)
@@ -90,25 +93,46 @@ function MonitoringPlot({ metric, window, t }: {
         onPointerMove={inspect} onPointerDown={inspect} onPointerLeave={() => { select(undefined) }} onKeyDown={navigate}
       >
         <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id={lineGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#00D8F5" />
+              <stop offset="55%" stopColor="#3B82F6" />
+              <stop offset="100%" stopColor="#5548F9" />
+            </linearGradient>
+            <linearGradient id={areaGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#00D8F5" stopOpacity="0.22" />
+              <stop offset="60%" stopColor="#5548F9" stopOpacity="0.12" />
+              <stop offset="100%" stopColor="#5548F9" stopOpacity="0.01" />
+            </linearGradient>
+          </defs>
           {ticks.map((fraction) => {
             const at = y(minimum + fraction * (maximum - minimum))
             return <line key={fraction} className={css.gridLine} x1={0} x2={width} y1={at} y2={at} vectorEffect="non-scaling-stroke" />
           })}
           {points.length > 1 && <>
-            <polygon className={css.area} points={`${first.x},${y(minimum)} ${coordinates} ${last.x},${y(minimum)}`} />
-            <polyline className={css.trace} points={coordinates} vectorEffect="non-scaling-stroke" />
+            <polygon className={css.area} style={{ fill: `url(#${areaGradId})`, opacity: 1 }} points={`${first.x},${y(minimum)} ${coordinates} ${last.x},${y(minimum)}`} />
+            <polyline className={css.trace} style={{ stroke: `url(#${lineGradId})` }} points={coordinates} vectorEffect="non-scaling-stroke" />
           </>}
           <line className={css.cursor} x1={active.x} x2={active.x} y1={inset} y2={height - inset} vectorEffect="non-scaling-stroke" />
         </svg>
         <span className={css.dot} style={{ left: `${active.x / width * 100}%`, top: `${active.y / height * 100}%` }} />
+        <div
+          className={css.sample}
+          data-below={active.y / height < 0.3 ? '' : undefined}
+          style={{
+            left: `${active.x / width * 100}%`,
+            top: `${active.y / height * 100}%`,
+            '--sample-x': String(active.x / width),
+          } as import('react').CSSProperties}
+        >
+          <time dateTime={active.at}>{time.format(new Date(active.at))}</time>
+          <span aria-hidden="true">·</span>
+          <strong>{formatValue(active.value, metric.unit, t)}</strong>
+        </div>
       </div>
       <div className={css.axisX} aria-hidden="true">
         {[start, start + span / 2, end].map(at => <span key={at}>{axisTime.format(at)}</span>)}
       </div>
-    </div>
-    <div className={css.sample}>
-      <time dateTime={active.at}>{time.format(new Date(active.at))}</time>
-      <strong>{formatValue(active.value, metric.unit, t)}</strong>
     </div>
   </>
 }

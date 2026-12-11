@@ -490,6 +490,12 @@ body {
 }
 
 .startup-environment {
+  --rune-accent: #5548f9;
+  --rune-accent-hover: #483be8;
+  --rune-accent-ring: rgba(85, 72, 249, 0.18);
+  --rune-surface-subtle: #f4f6fa;
+  --rune-input-bg: #ffffff;
+  --rune-card-border: #e5e8ef;
   position: fixed;
   inset: 0;
   width: 100%;
@@ -497,13 +503,24 @@ body {
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: 22px 24px 24px;
+  padding: 24px 28px 24px;
   overflow: auto;
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-button-elevated-fill);
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 28px;
-  font: 400 13px/1.5 var(--dsw-font-family);
+  border: 1px solid var(--rune-card-border);
+  border-radius: 20px;
+  font: 400 13px/1.55 var(--dsw-font-family);
+}
+
+@media (prefers-color-scheme: dark) {
+  .startup-environment {
+    --rune-accent: #685df9;
+    --rune-accent-hover: #7970ff;
+    --rune-accent-ring: rgba(104, 93, 249, 0.28);
+    --rune-surface-subtle: rgba(255, 255, 255, 0.05);
+    --rune-input-bg: rgba(18, 21, 28, 0.72);
+    --rune-card-border: rgba(255, 255, 255, 0.12);
+  }
 }
 
 .startup-environment::backdrop {
@@ -513,30 +530,102 @@ body {
 .startup-environment form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
   min-height: 100%;
+}
+
+.startup-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--rune-card-border);
+  app-region: drag;
+}
+
+.startup-environment h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.startup-subtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .startup-logo {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   margin: 0;
-  padding: 8px 12px 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 16px;
+  padding: 0;
+  border: 0;
 }
 
 .startup-logo legend {
-  padding-inline: 4px;
-  font-weight: 500;
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.startup-logo-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--rune-surface-subtle);
+  border: 1px solid var(--rune-card-border);
+}
+
+.startup-logo-tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 82px;
+  height: 76px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--rune-input-bg);
+  border: 1px solid var(--rune-card-border);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.startup-close {
+  appearance: none;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 21px;
+  line-height: 1;
+  app-region: no-drag;
+}
+
+.startup-close:hover:enabled {
+  background: var(--rune-input-bg);
 }
 
 .startup-logo-preview {
-  width: min(132px, 100%);
-  height: 44px;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-  object-position: left center;
+}
+
+.startup-logo-meta {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
 }
 
 .startup-logo-actions {
@@ -546,32 +635,49 @@ body {
 }
 
 .startup-logo-actions button {
-  min-height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
-  background: transparent;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--rune-card-border);
+  border-radius: 9px;
+  background: var(--rune-input-bg);
   color: inherit;
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.startup-logo-actions button:hover:not(:disabled) {
+  background: var(--dsw-alias-button-floating-hover);
 }
 
 .startup-logo-actions button:disabled {
-  opacity: 0.48;
+  opacity: 0.45;
   cursor: default;
 }
 
-.startup-environment h2 {
+.startup-env-section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.startup-env-heading {
+  display: grid;
+  gap: 3px;
+}
+
+.startup-env-heading h3 {
   margin: 0;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 500;
-  app-region: drag;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .startup-hint {
   margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -582,22 +688,36 @@ body {
   overflow-wrap: anywhere;
 }
 
+.startup-field label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--dsw-alias-label-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 .startup-field input {
   width: 100%;
   min-width: 0;
-  height: 32px;
+  height: 38px;
   padding: 0 12px;
   color: var(--dsw-alias-label-primary);
-  background: var(--welcome-tint);
-  border: 1px solid var(--dsw-alias-border-l4);
-  border-radius: 12px;
-  font: inherit;
-  font-size: 14px;
+  background: var(--rune-input-bg);
+  border: 1px solid var(--rune-card-border);
+  border-radius: 10px;
+  font: 13.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   user-select: text;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.startup-field input:focus {
+  border-color: var(--rune-accent);
+  box-shadow: 0 0 0 3px var(--rune-accent-ring);
 }
 
 .startup-field input::placeholder {
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .startup-field input[aria-invalid='true'] {
@@ -616,34 +736,53 @@ body {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
   margin-top: auto;
-  padding-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rune-card-border);
 }
 
 .startup-actions button {
   min-height: 36px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: 10px;
   font: inherit;
-  font-size: 14px;
+  font-size: 13.5px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.startup-actions button.primary {
+  background: var(--rune-accent);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(85, 72, 249, 0.24);
+}
+
+.startup-actions button.primary:hover:not(:disabled) {
+  background: var(--rune-accent-hover);
 }
 
 .startup-actions button:disabled {
   opacity: .45;
   cursor: default;
+  box-shadow: none;
 }
 
 .startup-actions .startup-cancel {
   color: var(--dsw-alias-label-primary);
-  background: transparent;
-  border-color: var(--dsw-alias-border-l4);
+  background: var(--rune-input-bg);
+  border-color: var(--rune-card-border);
+}
+
+.startup-actions .startup-cancel:hover:not(:disabled) {
+  background: var(--dsw-alias-button-floating-hover);
 }
 
 .startup-settings-button:focus-visible,
 .startup-environment :is(input, button):focus-visible {
-  outline: 2px solid var(--dsw-alias-label-primary);
+  outline: 2px solid var(--rune-accent);
   outline-offset: 2px;
 }

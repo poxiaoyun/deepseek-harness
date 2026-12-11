@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   ACCOUNT_NS, BRAND_NS, IAM_NS, MONITORING_NS, PLATFORM_NS, registerDictionaries,
 } from './locales.ts'
@@ -22,6 +23,8 @@ import {
 } from './account.tsx'
 import { PlatformSection, sectionIcon, type SectionIconKind } from './platform.tsx'
 import { MonitoringCard } from './MonitoringCard.tsx'
+import { HeroQuickStart } from './HeroQuickStart.tsx'
+import { ComposerRuneScope } from './scope.tsx'
 import { monitoringDefinition } from './monitoring-definition.ts'
 import { MONITORING_PRESENTATION } from '../monitoring-report.ts'
 
@@ -72,14 +75,30 @@ export function apply(ctx: Context): void {
     () => registerDictionaries((ns, locale, dict) => ctx.locale.register(ns, locale, dict)),
     'xiaoshi: dictionaries',
   )
+  const brandT = ctx.locale.bind(BRAND_NS)
   const iamT = ctx.locale.bind(IAM_NS)
   const accountT = ctx.locale.bind(ACCOUNT_NS)
   const platformT = ctx.locale.bind(PLATFORM_NS)
+  ctx.effect(() => {
+    let reset = ctx.uiConversation.setHeroHeadline(brandT('heroHeadline'))
+    const unsubscribe = ctx.locale.subscribe(() => {
+      reset()
+      reset = ctx.uiConversation.setHeroHeadline(brandT('heroHeadline'))
+    })
+    return () => {
+      unsubscribe()
+      reset()
+    }
+  }, 'rune: hero headline')
   const connection = ctx.get('connection') as ConnectionHandle | undefined
   if (connection === undefined) return
   // Optional: a composition without the settings forms keeps the page but
   // shows the write switch read-only.
   const forms: ConfigForms | undefined = ctx.get('configForms')
+  const insertDraft = (text: string): boolean => {
+    const target = ctx.get('uiSession')?.adapter.current.getSnapshot().props['inputActions'] as InputActions | undefined
+    return target?.insertText(text, target.captureInsertion()) === true
+  }
 
   ctx.effect(() => ctx.uiConversation.events.register(monitoringDefinition), 'rune: monitoring conversation definition')
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
@@ -103,6 +122,19 @@ export function apply(ctx: Context): void {
     priority: -10,
     locale: BRAND_NS,
   }, HeroBrandMarkEntry))
+
+  ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+    name: 'conversation.input.dock',
+    id: 'xiaoshi-quickstart',
+    order: -10,
+    locale: PLATFORM_NS,
+  }, HeroQuickStart))
+  ctx.slots.inject('conversation.composer.scope', () => ctx.slots.register({
+    name: 'conversation.composer.scope',
+    id: 'rune-platform-scope',
+    locale: IAM_NS,
+    inject: () => ({ connection }),
+  }, ComposerRuneScope))
 
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
@@ -136,7 +168,7 @@ export function apply(ctx: Context): void {
       order,
       label: () => accountT(key),
       locale: ACCOUNT_NS,
-      inject: () => ({ connection }),
+      inject: () => ({ connection, ...(id === 'xiaoshi-airouter-voice' ? { insertDraft } : {}) }),
     }, Entry))
   }
 

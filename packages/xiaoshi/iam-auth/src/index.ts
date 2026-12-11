@@ -176,6 +176,15 @@ export function apply(ctx: Context, config: Config): void {
         const tenant = desktop ? desktopSession.get()?.tenant : undefined
         return tenant === undefined ? undefined : { tenant: tenant.id, ...desktopSession.location() }
       },
+      scopeLocation(session) {
+        return desktopSession.get() === session ? desktopSession.location() : undefined
+      },
+      scopeWorkspace(session, cluster) {
+        return desktopSession.get() === session ? desktopSession.workspace(cluster) : undefined
+      },
+      rememberScope(session, previous, next) {
+        return desktopSession.selectLocation(session, previous, next)
+      },
       scopeOptions(session, cluster, signal) {
         if (!desktop || session !== desktopSession.get() || !session.tenant) {
           throw new Error('请先选择 Rune 业务租户')

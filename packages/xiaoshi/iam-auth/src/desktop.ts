@@ -159,6 +159,15 @@ export function mountDesktop(
           if (desktopSession.get() !== selected) return deny('xiaoshi-iam/session-changed', loginErrorMessage('invalid_credentials'))
           return { ok: true, value: status() }
         }
+        case 'clearPlatformScope': {
+          const session = desktopSession.get()
+          const tenant = session?.tenant
+          if (session === undefined || tenant === undefined || asRecord(payload)?.tenantId !== tenant.id
+            || !desktopSession.clearLocation(session)) {
+            return deny('xiaoshi-iam/no-tenant', 'Select an IAM tenant first.')
+          }
+          return { ok: true, value: null }
+        }
         case 'platformScope':
         case 'setPlatformScope': {
           const session = desktopSession.get()
@@ -166,6 +175,9 @@ export function mountDesktop(
           const previous = desktopSession.location()
           const set = endpoint === 'setPlatformScope'
           const input = asRecord(payload)
+          if (input?.tenantId !== undefined && input.tenantId !== session.tenant.id) {
+            return deny('xiaoshi-iam/scope-changed', 'The active tenant changed.')
+          }
           const requestedCluster: unknown = set ? input?.cluster : previous?.cluster
           const requestedWorkspace: unknown = set ? input?.workspace : previous?.workspace
           const clusters = await desktopScopeOptions(cfg, session, undefined, signal)
@@ -187,6 +199,12 @@ export function mountDesktop(
             }
           }
           let workspace = workspaces.find(item => item.id === requestedWorkspace)?.id
+          if (set && requestedWorkspace === undefined && cluster !== undefined) {
+            const remembered = desktopSession.workspace(cluster)
+            if (input?.clearWorkspace !== true) {
+              workspace = workspaces.find(item => item.id === remembered)?.id ?? (workspaces.length === 1 ? workspaces[0]?.id : undefined)
+            }
+          }
           if (workspaceError !== undefined && !set) workspace = previous?.workspace
           if (set && requestedWorkspace !== undefined && workspace === undefined) {
             return deny('xiaoshi-iam/workspace-unavailable', 'The workspace is unavailable in the selected cluster.')

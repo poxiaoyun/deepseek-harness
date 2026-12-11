@@ -4,17 +4,20 @@ import { WELCOME_ENV_KEYS, type RuneLogoState, type WelcomeApi, type WelcomeEnvi
 
 const english = {
   title: 'APIServer settings',
+  subtitle: 'Configure the platform gateway and local workspace directory. Save to restart.',
   logo: 'Platform logo',
   logoHint: 'PNG or JPEG, up to 4 MB and 4096 pixels per edge. Changes apply immediately.',
   chooseLogo: 'Choose image',
   resetLogo: 'Restore default',
   logoError: 'Could not use this image. Choose a valid PNG or JPEG within the size limits.',
   logoResetError: 'Could not restore the default logo.',
+  envGroup: 'Gateway & environment',
   hint: 'Leave a field blank to use the launch environment or app default. Save to restart Desktop, then sign in.',
   save: 'Save and restart',
   loading: 'Loading APIServer settings…',
   restarting: 'Restarting Desktop…',
   retry: 'Try again',
+  close: 'Close',
   readError: 'Could not load APIServer settings.',
   saveError: 'Could not save APIServer settings. Try again.',
   invalid: 'Check this environment variable.',
@@ -26,17 +29,20 @@ const english = {
 
 const chinese: { [Key in keyof typeof english]: string } = {
   title: 'APIServer 设置',
-  logo: '平台 Logo',
+  subtitle: '配置平台网关与本地工作目录，保存后重启生效',
+  logo: '平台品牌 Logo',
   logoHint: '支持 PNG、JPEG，最大 4 MB，单边最长 4096 像素。更换后立即生效。',
   chooseLogo: '选择图片',
   resetLogo: '恢复默认',
   logoError: '无法使用此图片，请选择符合大小要求的 PNG 或 JPEG。',
   logoResetError: '无法恢复默认 Logo。',
+  envGroup: '网关与环境配置',
   hint: '留空时使用启动环境或应用默认值。保存后桌面端会重启，再使用新配置登录。',
   save: '保存并重启',
   loading: '正在读取 APIServer 设置…',
   restarting: '正在重启桌面端…',
   retry: '重试',
+  close: '关闭',
   readError: '无法读取 APIServer 设置。',
   saveError: '无法保存 APIServer 设置，请重试。',
   invalid: '请检查此环境变量的值。',
@@ -141,35 +147,53 @@ export function WelcomeStartupSettings({ api, logo, onLogoChange, close }: Start
       if (!busy && !restarting && !logoBusy) close()
     }}>
     <form onSubmit={(event) => { void submit(event) }} aria-busy={busy || restarting}>
-      <h2 id="startup-heading">{copy.title}</h2>
+      <header className="startup-header">
+        <div>
+          <h2 id="startup-heading">{copy.title}</h2>
+          <p className="startup-subtitle">{copy.subtitle}</p>
+        </div>
+        <button className="startup-close" type="button" aria-label={copy.close}
+          disabled={busy || restarting || logoBusy} onClick={close}>×</button>
+      </header>
       <fieldset className="startup-logo">
         <legend>{copy.logo}</legend>
-        <p className="startup-hint">{copy.logoHint}</p>
-        {logo?.customized === true && <img className="startup-logo-preview"
-          src={`dsh-app://shell/rune-logo.png?v=${logo.revision}`} alt={copy.logo} />}
-        <div className="startup-logo-actions">
-          <button className="startup-cancel" type="button" disabled={logoBusy || busy || restarting}
-            onClick={() => { void changeLogo(false) }}>{copy.chooseLogo}</button>
-          <button className="startup-cancel" type="button" disabled={logo?.customized !== true || logoBusy || busy || restarting}
-            onClick={() => { void changeLogo(true) }}>{copy.resetLogo}</button>
+        <div className="startup-logo-body">
+          <div className="startup-logo-tile">
+            <img className="startup-logo-preview"
+              src={`dsh-app://shell/rune-logo.png?v=${logo?.revision ?? 0}`} alt={copy.logo} />
+          </div>
+          <div className="startup-logo-meta">
+            <div className="startup-logo-actions">
+              <button className="startup-cancel" type="button" disabled={logoBusy || busy || restarting}
+                onClick={() => { void changeLogo(false) }}>{copy.chooseLogo}</button>
+              <button className="startup-cancel" type="button" disabled={logo?.customized !== true || logoBusy || busy || restarting}
+                onClick={() => { void changeLogo(true) }}>{copy.resetLogo}</button>
+            </div>
+            <p className="startup-hint">{copy.logoHint}</p>
+          </div>
         </div>
         {logoError !== '' && <p className="startup-error" role="alert">{logoError}</p>}
       </fieldset>
-      <p className="startup-hint">{copy.hint}</p>
-      {snapshot !== undefined ? WELCOME_ENV_KEYS.map(key => <div className="startup-field" key={key}>
-        <label htmlFor={`startup-${key}`}>{key}</label>
-        <input id={`startup-${key}`} type="text" value={values[key] ?? ''} placeholder={snapshot.inherited[key]}
-          autoComplete="off" autoCapitalize="off" spellCheck={false} disabled={busy || restarting} maxLength={4096}
-          aria-invalid={invalidField === key} aria-describedby={invalidField === key ? 'startup-error' : undefined}
-          onChange={(event) => {
-            const value = event.target.value
-            setValues(previous => ({ ...previous, [key]: value }))
-            setInvalidField(undefined)
-            setError('')
-          }} />
-        {error !== '' && invalidField === key && <p id="startup-error" className="startup-error" role="alert">{error}</p>}
-      </div>) : error === '' ? <p role="status">{copy.loading}</p> : null}
-      {error !== '' && invalidField === undefined && <p className="startup-error" role="alert">{error}</p>}
+      <div className="startup-env-section">
+        <div className="startup-env-heading">
+          <h3>{copy.envGroup}</h3>
+          <p className="startup-hint">{copy.hint}</p>
+        </div>
+        {snapshot !== undefined ? WELCOME_ENV_KEYS.map(key => <div className="startup-field" key={key}>
+          <label htmlFor={`startup-${key}`}>{key}</label>
+          <input id={`startup-${key}`} type="text" value={values[key] ?? ''} placeholder={snapshot.inherited[key]}
+            autoComplete="off" autoCapitalize="off" spellCheck={false} disabled={busy || restarting} maxLength={4096}
+            aria-invalid={invalidField === key} aria-describedby={invalidField === key ? 'startup-error' : undefined}
+            onChange={(event) => {
+              const value = event.target.value
+              setValues(previous => ({ ...previous, [key]: value }))
+              setInvalidField(undefined)
+              setError('')
+            }} />
+          {error !== '' && invalidField === key && <p id="startup-error" className="startup-error" role="alert">{error}</p>}
+        </div>) : error === '' ? <p role="status">{copy.loading}</p> : null}
+        {error !== '' && invalidField === undefined && <p className="startup-error" role="alert">{error}</p>}
+      </div>
       <div className="startup-actions">
         <button className="startup-cancel" type="button" disabled={busy || restarting || logoBusy} onClick={close}>
           {api.messages.welcomeAuthCancel}

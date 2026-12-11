@@ -99,6 +99,27 @@ export interface XiaoShiAuth {
    */
   currentScope(): ({ tenant: string } & PlatformLocation) | undefined
   /**
+   * Read the selected location for a pinned login.
+   * @param session - The login captured by the caller.
+   * @returns The location snapshot used to guard an update.
+   */
+  scopeLocation(session: DesktopSession): PlatformLocation | undefined
+  /**
+   * Read the workspace previously selected in a cluster.
+   * @param session - The login captured by the caller.
+   * @param cluster - The cluster identifier.
+   * @returns The remembered workspace for this cluster.
+   */
+  scopeWorkspace(session: DesktopSession, cluster: string): string | undefined
+  /**
+   * Store a resolved location while the login and its observed selection are still current.
+   * @param session - The login captured by the caller.
+   * @param previous - The scope snapshot seen before selection.
+   * @param next - The location resolved from the tenant's authorized options.
+   * @returns Whether the selection was accepted.
+   */
+  rememberScope(session: DesktopSession, previous: PlatformLocation | undefined, next: PlatformLocation): boolean
+  /**
    * Authorized clusters, or the workspaces of one cluster.
    * @param session - the live Desktop login the caller pinned.
    * @param cluster - cluster whose workspaces are read; omit for the cluster list.

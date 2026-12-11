@@ -3,22 +3,15 @@ import { useState } from 'react'
 import type { JSX } from 'react'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { AccountViewProps } from './account.tsx'
+import { consoleAccountLink } from './console-link.ts'
 import { accountAmount, accountStatus, activityNumber, timestamp } from './format.ts'
 import {
-  CellTitle, Choices, Failure, Records, SettingsGroup, SettingsPage, SettingsState, Tag, action, loadStatus, pagination,
+  CellTitle, Choices, Failure, Records, SettingsPage, SettingsState, Tag, action, loadStatus, pagination,
 } from './primitives.tsx'
 import {
-  AIROUTER_CHANNEL, useChannel, type AccountOverview, type AccountScope, type BillingUsagePage,
+  AIROUTER_CHANNEL, useChannel, type AccountOverview, type BillingUsagePage,
   type ChannelConnection, type ChannelState, type Order, type Plan, type PurchasePage, type Subscription,
 } from './wire.ts'
-
-/** @returns a Console business URL scoped to the current tenant, when the gateway supplies a web origin. */
-function consoleLink(scope: AccountScope, path: string): string | undefined {
-  if (scope.consoleOrigin === undefined || !URL.canParse(scope.consoleOrigin)) return undefined
-  const origin = new URL(scope.consoleOrigin)
-  if (origin.protocol !== 'http:' && origin.protocol !== 'https:') return undefined
-  return new URL(`/console/chatapp/tenants/${encodeURIComponent(scope.tenantId)}/${path}`, origin.origin).href
-}
 
 /** @returns the Console product route for an active Plus subscription. */
 function upgradePath(subscription: Subscription | null | undefined, plan: Plan | undefined): string | undefined {
@@ -49,10 +42,6 @@ function QuotaRow({ t, label, remaining, limit }: {
   remaining: string | number | undefined
   limit: string | number | undefined
 }): JSX.Element {
-  const total = Number(limit)
-  const left = Number(remaining)
-  const fraction = remaining !== '' && Number.isFinite(total) && Number.isFinite(left) && total > 0
-    ? Math.max(0, Math.min(1, left / total)) : undefined
   const caption = t('quotaRemaining', {
     remaining: activityNumber(remaining === '' ? undefined : remaining),
     limit: activityNumber(limit === '' ? undefined : limit),
@@ -62,8 +51,19 @@ function QuotaRow({ t, label, remaining, limit }: {
       <strong>{label}</strong>
       <span className="xs-billing-quota-value">{caption}</span>
     </div>
-    {fraction === undefined ? null : <progress aria-label={label} aria-valuetext={caption} value={fraction} max={1} />}
+    <QuotaMeter label={label} remaining={remaining} limit={limit} />
   </div>
+}
+
+function QuotaMeter({ label, remaining, limit }: {
+  label: string
+  remaining: string | number | undefined
+  limit: string | number | undefined
+}): JSX.Element | null {
+  const total = Number(limit)
+  const left = Number(remaining)
+  if (remaining === '' || !Number.isFinite(total) || !Number.isFinite(left) || total <= 0) return null
+  return <progress className="xs-progress" aria-label={label} value={Math.max(0, Math.min(1, left / total))} max={1} />
 }
 
 /** Scope and refresh arguments shared by the read-only ledgers. */
@@ -96,7 +96,9 @@ function UsageLedger({ t, connection, revision, refresh }: LedgerProps): JSX.Ele
           detail={row.creationTimestamp === undefined ? undefined : timestamp(row.creationTimestamp)} />,
         activityNumber(row.totalTokens),
         row.pricingStatus === 'calculated' ? accountAmount(row.costAmount, row.currency) : '—',
-        accountStatus(t, row.pricingStatus),
+        <Tag key="status" tone={row.pricingStatus === 'calculated' ? 'positive' : undefined}>
+          {accountStatus(t, row.pricingStatus)}
+        </Tag>,
       ],
     }))} />}
     {pagination(t, page, page * (ledger.data?.size ?? 20) < (ledger.data?.total ?? 0), setPage, ledger.loading)}
@@ -154,7 +156,7 @@ export function BillingSettings({ t, connection, scope }: AccountViewProps): JSX
   const product = subscription?.productName || current?.productName
   const expiry = timestamp(subscription?.endTimestamp)
   const upgrade = upgradePath(subscription, current)
-  const upgradeUrl = upgrade === undefined ? undefined : consoleLink(scope, upgrade)
+  const upgradeUrl = upgrade === undefined ? undefined : consoleAccountLink(scope, upgrade)
   const credits = creditsOf(data)
   const limits = quota?.limits ?? []
   const hasBalance = account?.billingOpened === false || Boolean(account?.availableBalance)
@@ -165,31 +167,30 @@ export function BillingSettings({ t, connection, scope }: AccountViewProps): JSX
   return <SettingsPage title={t('plans')} subtitle={scope.tenantName}
     controls={action(t('refresh'), refresh, { disabled: overview.loading })}>
     <div className="xs-billing">
-      <section className="xs-box xs-billing-card" aria-label={t('subscription')}>
-        <div className="xs-toolbar">
+      {billingStatus(t, overview, refresh)}
+      {data?.incomplete === true ? <SettingsState>{t('partialBilling')}</SettingsState> : null}
+      {data === undefined ? null : <div className="xs-billing-totals">
+        <section className="xs-box xs-billing-card xs-billing-subscription" aria-label={t('subscription')}>
           <div className="xs-billing-plan">
             <p className="xs-subtext">{t('subscription')}</p>
             {name !== undefined ? <h3>{name}</h3> : null}
             {name === undefined && subscription === null ? <h3>{t('noPlan')}</h3> : null}
           </div>
+          {subscription == null ? null : <div className="xs-billing-plan-meta">
+            {subscription.status ? <Tag tone={subscription.status === 'active' ? 'positive' : undefined}>
+              {accountStatus(t, subscription.status)}
+            </Tag> : null}
+            {product && product !== name ? <span>{product}</span> : null}
+            {expiry === '—' ? null : <span>{t('expiry')} {expiry}</span>}
+            {typeof subscription.autoRenew === 'boolean' ? <span>{t('renew')} {t(subscription.autoRenew ? 'enabled' : 'disabled')}</span> : null}
+          </div>}
           {upgradeUrl === undefined ? null : <a className="xs-billing-link" href={upgradeUrl}
             target="_blank" rel="noopener noreferrer">{t('upgradePlan')}</a>}
-        </div>
-        {subscription == null ? null : <div className="xs-billing-plan-meta">
-          {subscription.status ? <Tag tone={subscription.status === 'active' ? 'positive' : undefined}>
-            {accountStatus(t, subscription.status)}
-          </Tag> : null}
-          {product && product !== name ? <span>{product}</span> : null}
-          {expiry === '—' ? null : <span>{t('expiry')} {expiry}</span>}
-          {typeof subscription.autoRenew === 'boolean' ? <span>{t('renew')} {t(subscription.autoRenew ? 'enabled' : 'disabled')}</span> : null}
-        </div>}
-      </section>
-      {billingStatus(t, overview, refresh)}
-      {data?.incomplete === true ? <SettingsState>{t('partialBilling')}</SettingsState> : null}
-      {hasCredits || hasBalance ? <div className="xs-billing-totals">
+        </section>
         {!hasCredits ? null : <section className="xs-box xs-billing-card">
           <h3>{t('remainingCredits')}</h3>
           <div className="xs-billing-number">{activityNumber(credits.remaining)}</div>
+          <QuotaMeter label={t('remainingCredits')} {...credits} />
           {credits.limit === undefined ? null : <span className="xs-subtext">{t('creditLimit')} {activityNumber(credits.limit)}</span>}
         </section>}
         {hasBalance && account != null ? <section className="xs-box xs-billing-card">
@@ -203,15 +204,15 @@ export function BillingSettings({ t, connection, scope }: AccountViewProps): JSX
               ? <span>{t('outstandingBalance')} {accountAmount(account.outstanding, account.currency)}</span> : null}
           </div>}
         </section> : null}
-      </div> : null}
-      <SettingsGroup title={t('billingDetails')}>
-        <Choices label={t('billingDetails')} value={pane} change={setPane} options={[
+      </div>}
+      <section className="xs-box xs-content xs-billing-details" aria-label={t('billingDetails')}>
+        <Choices label={t('billingDetails')} heading={t('billingDetails')} value={pane} change={setPane} options={[
           ['overview', t('quotaOverview')], ['usage', t('consumption')], ['orders', t('orders')],
         ]}>
           {pane === 'overview' && data !== undefined ? <>
             {credits.limit === undefined && limits.length === 0 && data.incomplete !== true
               ? <SettingsState>{t('noQuota')}</SettingsState> : null}
-            {credits.limit !== undefined || limits.length > 0 ? <div className="xs-box xs-billing-card xs-billing-quota">
+            {credits.limit !== undefined || limits.length > 0 ? <div className="xs-billing-card xs-billing-quota">
               {credits.limit === undefined ? null : <QuotaRow t={t} label={t('subscriptionCredits')} {...credits} />}
               {limits.map(limit => <QuotaRow key={`${limit.planId ?? ''}:${limit.metric}`} t={t}
                 label={accountStatus(t, limit.metric)} remaining={limit.remaining} limit={limit.limit} />)}
@@ -220,7 +221,7 @@ export function BillingSettings({ t, connection, scope }: AccountViewProps): JSX
           {pane === 'usage' ? <UsageLedger {...ledger} /> : null}
           {pane === 'orders' ? <PurchaseLedger {...ledger} /> : null}
         </Choices>
-      </SettingsGroup>
+      </section>
     </div>
   </SettingsPage>
 }

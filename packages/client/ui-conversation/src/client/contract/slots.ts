@@ -497,6 +497,8 @@ export type WorkspaceSelectedHandler = (workspaceId: WorkspaceId, adopt: Workspa
 export interface ConversationShellInjected {
   /** Open the Workspace's blank Session as the main Session. */
   openWorkspace: WorkspaceSelectedHandler
+  /** Optional product-owned blank-session Hero headline source. */
+  heroHeadline?: ObservableSnapshot<string | undefined>
 }
 
 /** Business callbacks injected into the shared Conversation content. */

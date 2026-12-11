@@ -290,6 +290,8 @@ export class UiConversation extends Service {
   readonly userText: UserTextRegistry
   /** Plugin-owned handlers for selection and context-menu gestures. */
   readonly interactions: ConversationInteractionRegistry
+  /** Optional product-owned blank-session Hero headline override. */
+  readonly heroHeadline: SnapshotStore<string | undefined> = createSnapshotStore<string | undefined>(undefined)
   private readonly bindings = new WeakMapWithValues<SessionBinding, BindingRecord>()
   private readonly images: HistoricalImageCache
 
@@ -442,6 +444,18 @@ export class UiConversation extends Service {
     system: SystemPromptNode | undefined,
   ): RequestPromptInspection {
     return inspectRequestPrompt(previous, event, system)
+  }
+
+  /**
+   * Override the blank-session Hero headline and hide its default preview badge.
+   * @param headline - localized headline text, or undefined to restore the default.
+   * @returns disposer restoring the default headline if unchanged.
+   */
+  setHeroHeadline(headline: string | undefined): () => void {
+    this.heroHeadline.set(headline)
+    return () => {
+      if (this.heroHeadline.getSnapshot() === headline) this.heroHeadline.set(undefined)
+    }
   }
 
   private drop(record: BindingRecord, releaseScope: boolean): void {

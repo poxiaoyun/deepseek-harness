@@ -458,7 +458,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
             <p className={styles['intro']}>{intro}</p>
           </div>
           <Button
-            variant="outline" icon={<IconPlusOutlineRegular size={14} />}
+            variant="primary" icon={<IconPlusOutlineRegular size={14} />}
             disabled={!state.writable || state.status !== 'ready' || !customEnabled}
             onClick={() => {
               setSavedTarget(undefined)
@@ -475,6 +475,11 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
           <p className={styles['intro']}>{intro}</p>
         </div>
       )}
+      {customOnly && <p className={styles['gatewayNotice']}>
+        {state.gatewayModels === undefined
+          ? t('gatewayModelsManaged')
+          : t('gatewayModelsLoaded').replace('{count}', state.gatewayModels.toLocaleString())}
+      </p>}
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
       {savedIdentity === undefined
         ? null

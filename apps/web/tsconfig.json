@@ -163,6 +163,7 @@
     "tests/models-settings.e2e.ts",
     "tests/rune-custom-model.e2e.ts",
     "tests/rune-monitoring.e2e.ts",
+    "tests/rune-redesign.e2e.ts",
     "tests/model-row-drop.e2e.ts",
     "tests/deepseek-messages-settings.e2e.ts",
     "tests/model-badge.e2e.ts",

@@ -199,6 +199,29 @@
   background: var(--dsw-specific-sidebar-nav-item-active);
 }
 
+:global(body[data-rune-ui]) .panel {
+  background: var(--dsw-alias-bg-base);
+}
+
+:global(body[data-rune-ui]) :is(.nav, .navTitle) {
+  background: var(--dsw-specific-sidebar-fill);
+}
+
+:global(body[data-rune-ui]) .navCell.active {
+  color: var(--rune-accent-ink);
+  background: var(--rune-accent-wash);
+}
+
+@media (min-width: 820px) {
+  :global(body[data-rune-ui]) .panel {
+    width: 1060px;
+  }
+
+  :global(body[data-rune-ui]) :is(.nav, .navTitle) {
+    border-inline-end: 1px solid var(--rune-border);
+  }
+}
+
 .navIcon {
   display: flex;
   flex: none;

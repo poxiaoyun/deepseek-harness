@@ -384,6 +384,8 @@ export interface LlmModelCatalogDetails {
   readonly maxOutputTokens?: number
   readonly recommended?: boolean
   readonly thinking?: { readonly supported: boolean; readonly defaultEffort?: string }
+  /** Whether the provider advertises tool calling for this model. */
+  readonly tools?: boolean
   readonly price?: LlmModelCatalogPrice
 }
 

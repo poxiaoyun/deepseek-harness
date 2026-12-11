@@ -80,28 +80,41 @@ export function renderLoginPage(options: LoginPageOptions = {}): string {
   } = options
   const message = error === undefined ? '' : loginErrorMessage(error)
   const action = escapeHtml(formAction)
+  const dualMode = allowPassword && allowApiKey
   const passwordForm = allowPassword ? `
-    <form method="post" action="${action}" class="form">
+    <form method="post" action="${action}" class="form panel-password">
       <input type="hidden" name="mode" value="password">
       <label class="field">
         <span class="label">用户名</span>
-        <input name="username" autocomplete="username" required autofocus>
+        <input name="username" placeholder="输入晓石 IAM 用户名或邮箱" autocomplete="username" required autofocus>
       </label>
       <label class="field">
         <span class="label">密码</span>
-        <input name="password" type="password" autocomplete="current-password" required>
+        <input name="password" type="password" placeholder="••••••••••" autocomplete="current-password" required>
       </label>
-      <button type="submit" class="submit">登录</button>
+      <button type="submit" class="submit">登 录</button>
     </form>` : ''
   const apiKeyForm = allowApiKey ? `
-    <form method="post" action="${action}" class="form">
+    <form method="post" action="${action}" class="form panel-apikey">
       <input type="hidden" name="mode" value="apikey">
       <label class="field">
         <span class="label">IAM API Key</span>
-        <input name="apikey" autocomplete="off" spellcheck="false" required>
+        <input name="apikey" type="password" placeholder="粘贴晓石 IAM API Key" autocomplete="off" spellcheck="false" required>
       </label>
-      <button type="submit" class="submit secondary">使用 API Key 登录</button>
+      <button type="submit" class="submit">使用 API Key 登录</button>
     </form>` : ''
+  const modeTabs = dualMode ? `
+    <input class="tab-radio" type="radio" name="auth_tab" id="auth-tab-password" checked>
+    <input class="tab-radio" type="radio" name="auth_tab" id="auth-tab-apikey">
+    <div class="segmented" role="group" aria-label="登录方式">
+      <label class="seg-item" for="auth-tab-password">账号密码</label>
+      <label class="seg-item" for="auth-tab-apikey">IAM API Key</label>
+    </div>` : ''
+  const brandGraphic = options.logo !== undefined ? `<img src="${escapeHtml(logo)}" alt="">` : `
+    <svg class="rune-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <rect x="7" y="4" width="9.5" height="28" rx="4.75" transform="rotate(22 11.75 18)" fill="#00D8F5"/>
+      <rect x="20" y="10" width="9.5" height="19" rx="4.75" transform="rotate(22 24.75 19.5)" fill="#5548F9"/>
+    </svg>`
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -109,59 +122,126 @@ export function renderLoginPage(options: LoginPageOptions = {}): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)} 登录</title>
 <style>
-  :root { color-scheme: light dark; }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; min-height: 100vh; display: grid; place-items: center;
-    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    background: #f6f7f9; color: #1c1f23;
+  :root {
+    color-scheme: light dark;
+    --rune-bg: #f7f9fc;
+    --rune-card: #ffffff;
+    --rune-border: #e6e8ec;
+    --rune-text: #0f172a;
+    --rune-muted: #64748b;
+    --rune-subtle: #94a3b8;
+    --rune-accent: #5548f9;
+    --rune-accent-hover: #483be8;
+    --rune-accent-ring: rgba(85, 72, 249, 0.16);
+    --rune-seg-bg: #f1f4f9;
+    --rune-input-bg: #ffffff;
+    --rune-input-border: #d5dae2;
   }
   @media (prefers-color-scheme: dark) {
-    body { background: #16181c; color: #e8eaee; }
-    .card { background: #202329 !important; box-shadow: 0 1px 2px rgba(0,0,0,.4) !important; }
-    input { background: #16181c !important; border-color: #34383f !important; color: inherit !important; }
-    .divider { border-color: #2b2f36 !important; }
-    .hint { color: #9aa0a8 !important; }
+    :root {
+      --rune-bg: #0f1117;
+      --rune-card: #181b23;
+      --rune-border: #272c38;
+      --rune-text: #f1f5f9;
+      --rune-muted: #94a3b8;
+      --rune-subtle: #64748b;
+      --rune-accent: #685df9;
+      --rune-accent-hover: #7970ff;
+      --rune-accent-ring: rgba(104, 93, 249, 0.25);
+      --rune-seg-bg: #11141b;
+      --rune-input-bg: #12151c;
+      --rune-input-border: #2e3442;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background:
+      radial-gradient(640px circle at 18% 14%, rgba(0, 216, 245, 0.08), transparent 60%),
+      radial-gradient(680px circle at 84% 86%, rgba(85, 72, 249, 0.08), transparent 62%),
+      var(--rune-bg);
+    color: var(--rune-text);
+    -webkit-font-smoothing: antialiased;
   }
   .card {
-    width: min(380px, calc(100vw - 32px)); padding: 32px 28px; border-radius: 14px;
-    background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.06);
+    width: min(412px, 100%); padding: 38px 34px 32px; border-radius: 18px;
+    background: var(--rune-card); border: 1px solid var(--rune-border);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03), 0 18px 44px rgba(15, 23, 42, 0.06);
   }
-  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
-  .brand img { width: 36px; height: 36px; display: block; }
-  .brand span { font-weight: 600; font-size: 16px; letter-spacing: .01em; }
-  h1 { font-size: 15px; margin: 0 0 4px; font-weight: 600; }
-  .hint { color: #6b7280; font-size: 12.5px; margin: 0 0 20px; }
+  .brand {
+    display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 22px;
+  }
+  .brand img, .brand .rune-mark { width: 34px; height: 34px; display: block; flex: none; }
+  .brand span { font-weight: 700; font-size: 22px; letter-spacing: -0.02em; color: var(--rune-text); }
+  .header { text-align: center; margin-bottom: 24px; }
+  h1 { font-size: 20px; line-height: 1.35; margin: 0 0 6px; font-weight: 600; letter-spacing: -0.01em; }
+  .hint { color: var(--rune-muted); font-size: 13px; margin: 0; }
   .error {
-    margin: 0 0 16px; padding: 9px 11px; border-radius: 8px; font-size: 12.5px;
+    margin: 0 0 18px; padding: 10px 13px; border-radius: 10px; font-size: 13px;
     color: #b42318; background: #fef3f2; border: 1px solid #fecdca;
   }
-  .form { display: grid; gap: 12px; }
-  .field { display: grid; gap: 6px; }
-  .label { font-size: 12.5px; opacity: .8; }
-  input {
-    height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid #d0d5dd;
-    background: #fff; font: inherit; color: inherit; outline: none;
+  @media (prefers-color-scheme: dark) {
+    .error { color: #fda29b; background: rgba(180, 35, 24, 0.16); border-color: rgba(240, 68, 56, 0.35); }
   }
-  input:focus { border-color: #6058f8; box-shadow: 0 0 0 3px rgba(96,88,248,.14); }
+  .tab-radio { position: absolute; opacity: 0; pointer-events: none; }
+  .segmented {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px;
+    margin-bottom: 22px; border-radius: 11px; background: var(--rune-seg-bg);
+  }
+  .seg-item {
+    display: flex; align-items: center; justify-content: center; height: 34px;
+    border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--rune-muted);
+    cursor: pointer; user-select: none; transition: all 0.16s ease;
+  }
+  #auth-tab-password:checked ~ .segmented label[for="auth-tab-password"],
+  #auth-tab-apikey:checked ~ .segmented label[for="auth-tab-apikey"] {
+    background: var(--rune-card); color: var(--rune-text); font-weight: 600;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  }
+  #auth-tab-password:focus-visible ~ .segmented label[for="auth-tab-password"],
+  #auth-tab-apikey:focus-visible ~ .segmented label[for="auth-tab-apikey"] {
+    outline: 2px solid var(--rune-accent); outline-offset: 2px;
+  }
+  #auth-tab-password:checked ~ .panel-apikey { display: none; }
+  #auth-tab-apikey:checked ~ .panel-password { display: none; }
+  .form { display: grid; gap: 16px; }
+  .field { display: grid; gap: 7px; }
+  .label { font-size: 13px; font-weight: 500; color: var(--rune-text); }
+  input:not(.tab-radio) {
+    height: 40px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--rune-input-border);
+    background: var(--rune-input-bg); font: inherit; font-size: 13.5px; color: inherit; outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  input:not(.tab-radio)::placeholder { color: var(--rune-subtle); }
+  input:not(.tab-radio):focus {
+    border-color: var(--rune-accent); box-shadow: 0 0 0 3.5px var(--rune-accent-ring);
+  }
   .submit {
-    height: 36px; margin-top: 4px; border: 0; border-radius: 8px; cursor: pointer;
-    background: #6058f8; color: #fff; font: inherit; font-weight: 600;
+    height: 42px; margin-top: 6px; border: 0; border-radius: 10px; cursor: pointer;
+    background: var(--rune-accent); color: #fff; font: inherit; font-size: 14px; font-weight: 600;
+    box-shadow: 0 2px 8px rgba(85, 72, 249, 0.24);
+    transition: background-color 0.15s ease, transform 0.1s ease;
   }
-  .submit.secondary { background: transparent; color: inherit; border: 1px solid #d0d5dd; font-weight: 500; }
-  .submit:hover { filter: brightness(1.04); }
-  .divider { margin: 20px 0 16px; border: 0; border-top: 1px solid #eaecf0; }
+  .submit:hover { background: var(--rune-accent-hover); }
+  .submit:active { transform: translateY(0.5px); }
+  .footer-note {
+    margin: 22px 0 0; text-align: center; font-size: 12px; color: var(--rune-subtle);
+  }
 </style>
 </head>
 <body>
 <main class="card">
-  <div class="brand"><img src="${logo}" alt=""><span>${escapeHtml(title)}</span></div>
-  <h1>登录到 ${escapeHtml(title)}</h1>
-  <p class="hint">使用晓石 IAM 账号继续。</p>
+  <div class="brand">${brandGraphic}<span>${escapeHtml(title)}</span></div>
+  <div class="header">
+    <h1>登录到 ${escapeHtml(title)}</h1>
+    <p class="hint">使用晓石 IAM 账号继续访问模型与平台工具</p>
+  </div>
   ${message === '' ? '' : `<div class="error" role="alert">${escapeHtml(message)}</div>`}
+  ${modeTabs}
   ${passwordForm}
-  ${passwordForm !== '' && apiKeyForm !== '' ? '<hr class="divider">' : ''}
   ${apiKeyForm}
+  <p class="footer-note">受晓石 IAM 统一身份认证保护</p>
 </main>
 </body>
 </html>`

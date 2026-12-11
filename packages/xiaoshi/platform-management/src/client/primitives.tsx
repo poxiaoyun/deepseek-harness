@@ -62,7 +62,7 @@ export interface TagProps {
   /** Tag content. */
   readonly children?: ReactNode | undefined
   /** Semantic tone of the tag. */
-  readonly tone?: 'positive' | 'negative' | undefined
+  readonly tone?: 'positive' | 'negative' | 'accent' | undefined
 }
 
 /** Props of {@link CellTitle}. */
@@ -87,6 +87,8 @@ export interface RecordsProps {
 export interface ChoicesProps {
   /** Accessible name of the group. */
   readonly label: string
+  /** Optional title beside the compact section tabs. */
+  readonly heading?: string | undefined
   /** Options as `[id, text]` pairs. */
   readonly options: readonly (readonly [id: string, text: string])[]
   /** Whether the options refuse interaction. */
@@ -241,18 +243,22 @@ export function Records({ label, columns, rows }: RecordsProps): JSX.Element {
  * @param props - accessible name, options, current value and change callback.
  * @returns the group element.
  */
-export function Choices({ label, options, value, change, disabled, children }: ChoicesProps): JSX.Element {
+export function Choices({ label, heading, options, value, change, disabled, children }: ChoicesProps): JSX.Element {
   const id = useId()
+  const control = <SegmentedControl
+    className="xs-choice"
+    id={id}
+    label={label}
+    value={value}
+    options={options.map(([value, label]) => ({ value, label }))}
+    onChange={change}
+    disabled={disabled ?? false}
+  />
   return <div className="xs-content">
-    <SegmentedControl
-      className="xs-choice"
-      id={id}
-      label={label}
-      value={value}
-      options={options.map(([value, label]) => ({ value, label }))}
-      onChange={change}
-      disabled={disabled ?? false}
-    />
+    {heading === undefined ? control : <div className="xs-toolbar">
+      <h3 className="xs-iam-title">{heading}</h3>
+      {control}
+    </div>}
     {options.map(([option]) => {
       const tabId = id + '-' + option
       return <div key={option} role="tabpanel" id={tabId + '-panel'} aria-labelledby={tabId} hidden={option !== value}>

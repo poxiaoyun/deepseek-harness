@@ -69,7 +69,9 @@ it('shows the active tenant and switches through the desktop session', async () 
   })
   const call = vi.fn<ChannelConnection['rpc']['call']>(async (_channel, endpoint) => ({
     ok: true,
-    value: endpoint === 'tenants' ? { tenants } : { signedIn: true, user: { name: 'user' }, tenant: active },
+    value: endpoint === 'tenants' ? { tenants }
+      : endpoint === 'platformScope' ? { clusters: [], workspaces: [] }
+        : { signedIn: true, user: { name: 'user' }, tenant: active },
   }))
   const copy: Record<string, string> = { tenant: '当前租户', tenantId: '租户 ID' }
   render(<IamSection {...({} as GlobalStandardProps)} close={() => {}} t={key => copy[key] ?? key} connection={{ rpc: { call } }} />)
@@ -83,5 +85,5 @@ it('shows the active tenant and switches through the desktop session', async () 
   await waitFor(() => { expect(select).toHaveProperty('value', 'member') })
   expect(selectTenant).toHaveBeenCalledExactlyOnceWith('member')
   expect(screen.getByText('member')).toBeDefined()
-  expect(call.mock.calls.every(([, endpoint]) => endpoint === 'status' || endpoint === 'tenants')).toBe(true)
+  expect(call.mock.calls.every(([, endpoint]) => ['status', 'tenants', 'platformScope'].includes(endpoint))).toBe(true)
 })

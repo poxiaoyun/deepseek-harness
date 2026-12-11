@@ -300,7 +300,7 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
           />
         </div>
       </div>}
-      <div className={simple ? undefined : styles['fieldPair']}>
+      <div className={simple ? styles['customColumn'] : styles['fieldPair']}>
         {!simple && <div className={styles['field']}>
           <span className={styles['fieldLabel']}>{t('customApi')}</span>
           <select
@@ -334,7 +334,7 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
           {reported('baseURL') && !baseUrlInvalid ? <p className={styles['error']}>{t('customNeedsBaseUrl')}</p> : null}
         </div>
       </div>
-      <div className={styles['field']}>
+      <div className={simple ? `${styles['field']} ${styles['customColumn']}` : styles['field']}>
         <span className={styles['fieldLabel']}>{t('keyInput')}</span>
         <div className={simple ? styles['customKeyRow'] : undefined}>
           <ApiKeyInput

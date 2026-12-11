@@ -45,7 +45,7 @@ import type { ModelLabelOwner, ModelMenuControls, ModelMenuPaneRef, ModelSelectI
 import css from './ModelSelect.module.css'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { orderModelProviders } from './provider-order.ts'
-import { ModelCatalogIcon, ModelDetails, ModelRowPrice } from './ModelDetails.tsx'
+import { ModelCatalogIcon, ModelDetails, ModelRowCapabilities, ModelRowPrice } from './ModelDetails.tsx'
 import { modelProviderLabel } from './locales.ts'
 
 /** Which pane the dropdown shows: the root menu, one drilled-in list, or a plugin-owned detail pane. */
@@ -664,6 +664,7 @@ export function ModelSelect(
                               {airouterList && <ModelCatalogIcon model={model} />}
                               <span className={css.optionCopy}>
                                 <span className={css.modelName}>{renderModelLabel(group, model, 'option', selected)}</span>
+                                {airouterList && <ModelRowCapabilities model={model} t={t} />}
                               </span>
                               {airouterList && <ModelRowPrice model={model} t={t} />}
                               <span className={css.check}>

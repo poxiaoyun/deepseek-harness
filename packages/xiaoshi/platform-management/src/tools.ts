@@ -22,6 +22,7 @@ import {
   redact,
   segment,
   toolJsonValue,
+  workspaceInstancesRoute,
   type CatalogRoute,
   type GatewayResponse,
   type PreparedRequest,
@@ -245,7 +246,8 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
           const prepared = prepare(entry, step.input)
           return { ...step, request: structuredClone(prepared), hash: contractHash(entry) }
         })
-        const approve = '确认执行'
+        const deploy = steps.length === 1 && steps[0]?.route.path === workspaceInstancesRoute && steps[0].request.method === 'POST'
+        const approve = deploy ? '批准并部署' : '确认执行'
         const { answers } = await ask([{
           id: 'confirm-platform-operation',
           header: '平台操作',

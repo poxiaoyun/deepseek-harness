@@ -112,6 +112,27 @@ export interface GatewaySettingsProps {
   readonly overview: ChannelState<PlatformOverview>
 }
 
+/** 16px stroke glyphs for capability cards, keyed by service id. */
+function CapabilityIcon({ service }: { readonly service: string }): JSX.Element {
+  return <span className="xs-capability-icon" aria-hidden={true}>
+    <svg width={17} height={17} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
+      {service === 'apps' || service === 'installer'
+        ? <path d="M8 1.8l5.2 3v6.4l-5.2 3-5.2-3V4.8zM2.8 4.8L8 7.8l5.2-3M8 7.8v6.4" />
+        : service === 'cloud'
+          ? <><rect x={2} y={2.5} width={12} height={4.2} rx={1.2} /><rect x={2} y={9.3} width={12} height={4.2} rx={1.2} /></>
+          : service === 'moha'
+            ? <><ellipse cx={8} cy={4} rx={5} ry={2} /><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" /></>
+            : service === 'airouter'
+              ? <><circle cx={8} cy={8} r={2.2} /><ellipse cx={8} cy={8} rx={6} ry={2.6} transform="rotate(30 8 8)" /><ellipse cx={8} cy={8} rx={6} ry={2.6} transform="rotate(-30 8 8)" /></>
+              : service === 'batch'
+                ? <path d="M5 4h8M5 8h8M5 12h8M2.6 4h.01M2.6 8h.01M2.6 12h.01" />
+                : service === 'billing' || service === 'alerting'
+                  ? <><rect x={2.2} y={3.5} width={11.6} height={9} rx={1.6} /><path d="M2.2 6.8h11.6" /></>
+                  : <><circle cx={8} cy={5.5} r={2.5} /><path d="M3.2 13.4c.9-2.2 2.7-3.4 4.8-3.4s3.9 1.2 4.8 3.4" /></>}
+    </svg>
+  </span>
+}
+
 /**
  * Display the active APIServer, its connection probe, and the Desktop settings entry.
  * @param props - translate function, connection and overview state.
@@ -145,8 +166,8 @@ export function GatewaySettings({ t, connection, overview }: GatewaySettingsProp
     setProbing(true)
     try {
       setProbe(await callChannel<GatewayProbe>(connection, PLATFORM_CHANNEL, 'check', {}, undefined, t('failed')))
-    } catch (caught) {
-      setProbe({ ok: false, error: caught instanceof Error ? caught.message : t('failed') })
+    } catch {
+      setProbe({ ok: false, error: t('failed') })
     } finally {
       setProbing(false)
     }
@@ -159,28 +180,31 @@ export function GatewaySettings({ t, connection, overview }: GatewaySettingsProp
         : probe?.error ?? '—'
     : `HTTP ${String(probe.health.status)} · ${probe.health.body}`
   return <SettingsGroup title={t('gateway')} note={t('gatewayHint')}>
-    <div className="xs-box xs-panel">
-      {url ? <div className="xs-inline">
-        <span className="xs-panel-value">{url}</span>
-        <Tag>{sourceLabel(overview.data?.apiserverSource)}</Tag>
-      </div> : null}
-      <div className="xs-inline">
-        {openSettings === undefined ? null : action(t('gatewaySettings'), () => { void open() }, {
-          primary: true, disabled: opening,
-        })}
-        {action(probing ? t('checking') : t('check'), () => { void run() }, {
-          primary: openSettings === undefined, disabled: probing || overview.data === undefined,
-        })}
+    <div className="xs-box xs-panel xs-gateway-card">
+      <div className="xs-gateway-row">
+        {url ? <div className="xs-inline xs-gateway-identity">
+          <span className="xs-panel-value xs-mono-url">{url}</span>
+          <Tag>{sourceLabel(overview.data?.apiserverSource)}</Tag>
+          {probe !== null && probe.ok === true ? <Tag tone="positive">
+            {`${t('reachable')} (${formatNumber(probe.latencyMs)} ${t('milliseconds')})`}
+          </Tag> : null}
+          {probe?.version?.gitVersion ? <Tag>{probe.version.gitVersion}</Tag> : null}
+        </div> : <span />}
+        <div className="xs-inline xs-gateway-actions">
+          {action(probing ? t('checking') : t('check'), () => { void run() }, {
+            primary: openSettings === undefined, disabled: probing || overview.data === undefined,
+          })}
+          {openSettings === undefined ? null : action(t('gatewaySettings'), () => { void open() }, {
+            primary: true, disabled: opening,
+          })}
+        </div>
       </div>
       {settingsFailed ? <p role="alert" className="xs-field-error">{t('gatewaySettingsFailed')}</p> : null}
-      {probe === null ? null : <div className="xs-content" style={{ gap: 4 }}>
+      {probe === null || probe.ok === true ? null : <div className="xs-gateway-probe-details">
         <Detail label={t('health')}>
           <span className="xs-inline">
-            <Tag tone={probe.ok === true ? 'positive' : 'negative'}>
-              {t(probe.ok === true ? 'reachable' : 'unreachable')}
-            </Tag>
-            <span role={probe.ok === true ? undefined : 'alert'}
-              className={probe.ok === true ? undefined : 'xs-field-error'}>{healthLine}</span>
+            <Tag tone="negative">{t('unreachable')}</Tag>
+            <span role="alert" className="xs-field-error">{healthLine}</span>
           </span>
         </Detail>
         <Detail label={t('latency')}>{`${formatNumber(probe.latencyMs)} ${t('milliseconds')}`}</Detail>
@@ -240,17 +264,23 @@ export function WriteSettings({ t, forms, overview, refresh }: WriteSettingsProp
     }
   }
   return <SettingsGroup title={t('operations')}>
-    <div className="xs-box xs-state">
-      <label className="xs-inline">
-        <input
-          type="checkbox"
-          checked={enabled}
-          disabled={!writable || saving}
-          onChange={(event) => { void change(event.target.checked) }}
-        />
-        <span>{t('writes')}</span>
+    <div className="xs-box xs-write-card">
+      <label className="xs-switch-row">
+        <span className="xs-write-copy">
+          <span className="xs-write-title">{t('writes')}</span>
+          <span className="xs-subtext">{t('writesHint')}</span>
+        </span>
+        <span className="xs-switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={enabled}
+            disabled={!writable || saving}
+            onChange={(event) => { void change(event.target.checked) }}
+          />
+          <span className="xs-switch-track" aria-hidden="true" />
+        </span>
       </label>
-      <p className="xs-subtext">{t('writesHint')}</p>
       {writable ? null : <p className="xs-subtext">{t('writesReadonly')}</p>}
       {failed ? <p role="alert" className="xs-field-error">{t('writesFailed')}</p> : null}
     </div>
@@ -287,28 +317,31 @@ export function PlatformSection({ t, connection, forms }: PlatformSectionProps):
       {services.length === 0
         ? coverageState.data?.signedIn === false ? <SettingsState>{t('capabilitiesSignedOut')}</SettingsState> : null
         : <div className="xs-content">
-          <p className="xs-capability-summary">
-            <b>{String(published.length)}</b><span>{t('capabilitiesUnit')}</span>
-            <i className="xs-capability-sep" aria-hidden={true}>·</i>
-            <b>{formatNumber(total)}</b><span>{t('operationsUnit')}</span>
-          </p>
+          <div className="xs-capability-bar">
+            <span className="xs-capability-summary">
+              <b>{String(published.length)}</b><span>{t('capabilitiesUnit')}</span>
+              <i className="xs-capability-sep" aria-hidden={true}>·</i>
+              <b>{formatNumber(total)}</b><span>{t('operationsUnit')}</span>
+            </span>
+          </div>
           {billing?.error === undefined || billing.error === ''
             ? null
             : <p role="alert" className="xs-field-error">{t('billingFallback')}</p>}
-          <div className="xs-box xs-capability-list">
-            {services.map(row => <div className="xs-capability" key={row.service}>
+          <div className="xs-capability-grid">
+            {services.map(row => <div className="xs-box xs-capability-card" key={row.service}>
+              <CapabilityIcon service={row.service} />
               <div className="xs-capability-main">
                 <span className="xs-capability-name">{t(`svc_${row.service}`)}</span>
                 <span className="xs-subtext">{t(`svc_${row.service}_hint`)}</span>
               </div>
               <div className="xs-capability-meta">
                 {row.operations > 0
-                  ? <>
+                  ? <span className="xs-capability-pill">
                     <span className="xs-capability-count">{formatNumber(row.operations)}</span>
                     <span className="xs-capability-unit">
                       {row.executable < row.operations ? t('partiallyLimited') : t('operationsUnit')}
                     </span>
-                  </>
+                  </span>
                   : <Tag tone={row.via === true ? undefined : 'negative'}>
                     {t(row.via === true ? 'viaApps' : 'notPublished')}
                   </Tag>}
@@ -318,11 +351,13 @@ export function PlatformSection({ t, connection, forms }: PlatformSectionProps):
         </div>}
     </SettingsGroup>
     {overview.data === undefined ? null : <SettingsGroup title={t('toolGuide')} note={t('toolGuideHint')}>
-      <div className="xs-tool-list">
+      <div className="xs-tool-grid">
         {PLATFORM_TOOLS.map(tool => <div className="xs-box xs-tool" key={tool.id}>
-          <span className="xs-cell-title">{t(tool.titleKey)}</span>
+          <div className="xs-toolbar">
+            <span className="xs-cell-title">{t(tool.titleKey)}</span>
+            <span className="xs-tool-id">{tool.id}</span>
+          </div>
           <span className="xs-subtext">{t(tool.hintKey)}</span>
-          <span className="xs-tool-id">{tool.id}</span>
         </div>)}
       </div>
     </SettingsGroup>}
