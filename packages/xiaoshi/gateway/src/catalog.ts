@@ -555,7 +555,7 @@ export function coverage(routes: Map<string, CatalogRoute>): CoverageRow[] {
  * Billing may live in a separate document, or not be published at all. A
  * gateway that fronts a single-page application answers an unknown path with
  * 200 and HTML, so the Billing document is loaded on its own and a failure
- * falls back to the built-in read-only supplement instead of taking the whole
+ * falls back to the built-in business supplement instead of taking the whole
  * catalogue down.
  * @param config - cache lifetime and the optional Billing document path.
  * @param request - gateway call used to read the documents.
@@ -586,7 +586,7 @@ export function createCatalog(config: CatalogConfig, request: GatewayCall): Cata
   /**
    * Billing routes. A separate document is optional: when it is missing, not
    * published, or answers with something that is not OpenAPI, the built-in
-   * read-only supplement keeps the rest of the catalogue usable.
+   * business supplement keeps the rest of the catalogue usable.
    */
   async function billingRoutes(
     session: GatewaySession,
@@ -647,6 +647,9 @@ export function createCatalog(config: CatalogConfig, request: GatewayCall): Cata
     if (![...routes.values()].some(route => route.service === 'billing')) {
       const supplement = await billingRoutes(session, cache, force)
       for (const [routeKey, route] of supplement) routes.set(routeKey, route)
+    } else {
+      billing.source = 'gateway'
+      billing.error = null
     }
     return routes
   }) as Catalog

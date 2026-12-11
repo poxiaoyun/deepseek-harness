@@ -104,6 +104,11 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
       }
     }
     const billingPath = '/api/airouter/v2/tenants/team/me/'
+    if (url.pathname === '/api/billing/organizations/team/packages') {
+      expect(url.searchParams.get('service')).toBe('airouter')
+      expect(url.searchParams.get('limit')).toBe('100')
+      return reply({ items: [] })
+    }
     if (url.pathname === billingPath + 'account') return new Response(null, { status: 503 })
     if (url.pathname === billingPath + 'subscription') return reply({ planName: 'Starter', status: 'active' })
     if (url.pathname === billingPath + 'quota') return reply({ creditLimit: '4000', creditRemaining: '1800' })
@@ -225,6 +230,9 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   await expect(ctx.llm.prepareCall({ provider: 'xiaoshi-airouter', model: 'fixture-model' })).rejects.toMatchObject({
     code: 'XIAOSHI_SIGN_IN_REQUIRED',
   })
+  expect(await rpc('/xiaoshi-platform', 'billing.quotas', { tenantId: 'team' })).toMatchObject({
+    result: { ok: false, error: { code: 'xiaoshi-platform/billing-login' } },
+  })
 
   expect(await rpc('/xiaoshi-iam', 'browserLoginOrigin')).toMatchObject({
     result: { ok: true, value: 'https://rune.fixture.test' },
@@ -237,6 +245,9 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   })
   expect(await rpc('/xiaoshi-iam', 'selectTenant', { tenantId: 'team' })).toMatchObject({
     result: { ok: true, value: { signedIn: true, tenant: { id: 'team' } } },
+  })
+  expect(await rpc('/xiaoshi-platform', 'billing.quotas', { tenantId: 'team' })).toMatchObject({
+    result: { ok: true, value: { tenantId: 'team', packages: [], refreshAfterMs: 30_000 } },
   })
   const preferences = join(profileDir, 'rune-tenants')
   const files = await readdir(preferences)
@@ -429,6 +440,9 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   })
   expect(await rpc('/xiaoshi-platform', 'monitoring', { scope, metrics: ['cpuCores'], rangeMinutes: 60 })).toMatchObject({
     result: { ok: false, error: { code: 'xiaoshi-platform/monitoring-tenant' } },
+  })
+  expect(await rpc('/xiaoshi-platform', 'billing.quotas', { tenantId: 'team' })).toMatchObject({
+    result: { ok: false, error: { code: 'xiaoshi-platform/billing-tenant' } },
   })
   expect(await readClusters('personal-clusters')).toMatchObject({ data: { items: [{ id: 'personal-cluster' }] } })
   expect(await instances('personal-instances')).toMatchObject({ status: 200, data: { items: [] } })

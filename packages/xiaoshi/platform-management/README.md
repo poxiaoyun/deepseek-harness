@@ -19,6 +19,7 @@ Mount the row beside `tools`, `xiaoshiAuth`, and `userQuestions`. The runtime en
 | `billingOpenApiPath` | — | Separate Billing OpenAPI document, when one exists |
 | `requestTimeoutMs` | `20000` | Per-request timeout |
 | `catalogTtlMs` | `30000` | How long an indexed catalogue stays valid |
+| `billingRefreshIntervalMs` | `30000` | Visible periodic quota refresh interval, from 5000 to 300000 ms |
 | `allowWrites` | `false` | Volatile write switch; a change applies without a remount |
 
 `allowWrites` is the single gate over every write. With it off the tools still read and still track dataset, application, and batch status.
@@ -32,6 +33,8 @@ New monitoring results render a trend card in Chat. Select a metric or time rang
 The Account page groups profile editing and session details separately from the current tenant, whose ID appears below the tenant selector.
 
 Plans and billing shows AIRouter subscription and balance cards above quota, consumption, and purchase history. An active Plus subscription opens `/console/chatapp/tenants/{tenantId}/subscribe/{productId}` on the configured Rune origin. The route uses the active tenant and the product backing the subscription.
+
+Periodic quota cards read `GET /api/billing/organizations/{tenant}/packages?service=airouter&limit=100` through the current owner session. They show each active or exhausted tenant package separately, including its currency, window balance, pending reservations, and server-projected reset time. Visible views refresh at `billingRefreshIntervalMs`, on window activation, and on request. A failed refresh retains the dated result with a visible failure. The page labels these values as tenant package quotas and preserves each package's independent limits.
 
 Platform Connection opens Desktop's APIServer settings form. The form groups the address, `DSH_HOME`, and the Rune logo and saves environment changes through **Save and restart**.
 

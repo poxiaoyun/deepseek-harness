@@ -20,5 +20,5 @@ The shared library behind the Rune product packages. It carries the APIServer tr
 ## Known Limitations and Deferred Work
 
 - The allowlist is a hand-maintained route table; a gateway operation the Console publishes but the table does not name is invisible to the catalogue and refused by the write guard.
-- The Billing document is read separately and falls back to a small supplement when the gateway publishes none, so Billing coverage can be narrower than the rest of the catalogue.
+- The Billing document is read separately and falls back to a built-in tenant Console supplement when the gateway does not aggregate Billing into `/openapi/openapi.json` yet; newer platform-published routes appear automatically once Billing OpenAPI aggregation is enabled.
 - Response bodies are bounded; an oversized list is truncated with a marker rather than paginated for the caller.

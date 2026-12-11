@@ -47,7 +47,14 @@ const monitoringPaths = Object.values(resourceMonitoringMetrics).flatMap(metric 
 /** Billing Console reads, used to build the supplement for deployments without a published catalogue. */
 export const billingReadPaths = [
   '/billing-status', '/balance', '/transactions', '/transactions/{transaction}', '/summaries',
-  '/orders', '/orders/{order}', '/subscriptions', '/subscriptions/{subscription}',
+  '/usages', '/usages/{usage}', '/usages:resolve',
+  '/orders', '/orders/{order}', '/orders:resolve', '/orders/{order}/refunds', '/refunds/{refund}', '/refunds:resolve',
+  '/subscriptions', '/subscriptions/{subscription}', '/subscriptions:resolve',
+  '/summaries:breakdown', '/summary', '/period-summaries',
+  '/catalog', '/plans', '/plans/{plan}', '/plans:resolve',
+  '/subscriptions/{subscription}/termination:quote',
+  '/packages', '/packages/{package}', '/packages/{package}/allocations',
+  '/vouchers', '/vouchers/{voucher}',
 ].map(path => billing + path)
 
 // Console business endpoints only. Shared service names and OpenAPI publication
@@ -86,6 +93,12 @@ const operations = [
     account + '/subscription', account + '/quota', account + '/prices', account + '/usages',
     account + '/purchases', account + '/purchases/{purchase}'],
   ['GET', ...billingReadPaths],
+  ['POST', billing + '/billing-opening', billing + '/usage-prices:quote',
+    billing + '/orders', billing + '/orders:quote', billing + '/orders/{order}:pay',
+    billing + '/orders/{order}:retry-payment', billing + '/orders/{order}:close',
+    billing + '/subscriptions', billing + '/subscriptions/{subscription}:terminate',
+    billing + '/vouchers:use', billing + '/vouchers/{voucher}:use'],
+  ['PUT', billing + '/subscriptions/{subscription}:cancel', billing + '/subscriptions/{subscription}:resume'],
 ] as const
 
 /** One allowed path template: its matcher and the parameter names it captures. */

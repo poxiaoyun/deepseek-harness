@@ -156,7 +156,7 @@ const SETTINGS_CSS = `
     --dsw-specific-sidebar-nav-item-active-accent: var(--rune-accent-wash);
   }
   body[data-rune-ui][data-ds-dark-theme] { --rune-accent-ink: #b8b1ff; --rune-shadow: 0 2px 10px rgb(0 0 0 / .16); }
-  .xs-hero-quickstart { container: rune-quickstart / inline-size; display: grid; gap: 14px; margin: 2px 0 4px; }
+  .xs-hero-quickstart { container: rune-quickstart / inline-size; display: grid; gap: 14px; margin: 2px 0 6px; padding-inline: var(--dsh-composer-side-clearance, 16px); }
   .xs-hero-tenant {
     display: flex; align-items: center; justify-content: center; gap: 7px; margin: 0;
     color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;
@@ -276,6 +276,8 @@ const SETTINGS_CSS = `
   .xs-billing-link:hover { background: var(--dsw-alias-interactive-bg-hover); }
   .xs-billing-link:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
   .xs-billing-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 164px), 1fr)); gap: 10px; }
+  .xs-billing-window-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+  .xs-billing-package { overflow-wrap: anywhere; }
   .xs-billing-subscription { border-block-start: 3px solid var(--rune-indigo); }
   .xs-billing-details { padding: 14px; }
   .xs-billing-number { color: var(--dsw-alias-label-primary); font-weight: 650; font-size: 23px; line-height: 1.2; }

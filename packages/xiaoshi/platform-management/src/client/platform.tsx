@@ -324,9 +324,8 @@ export function PlatformSection({ t, connection, forms }: PlatformSectionProps):
               <b>{formatNumber(total)}</b><span>{t('operationsUnit')}</span>
             </span>
           </div>
-          {billing?.error === undefined || billing.error === ''
-            ? null
-            : <p role="alert" className="xs-field-error">{t('billingFallback')}</p>}
+          {billing?.source === 'billing-supplement'
+            ? <p className="xs-subtext">{t('billingFallback')}</p> : null}
           <div className="xs-capability-grid">
             {services.map(row => <div className="xs-box xs-capability-card" key={row.service}>
               <CapabilityIcon service={row.service} />

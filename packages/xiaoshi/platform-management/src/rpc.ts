@@ -18,6 +18,7 @@ import type { PlatformConfig } from './config.ts'
 import { refreshResourceMonitoring } from './monitoring.ts'
 import { wrapSession } from './session.ts'
 import { workflowList } from './workflows.ts'
+import { readBillingQuotas } from './billing.ts'
 
 /**
  * Facts the settings page shows about this row, without contacting the platform.
@@ -156,6 +157,22 @@ export function createPlatformRpc(ctx: Context, config: PlatformConfig, fetchImp
         }
         case 'check':
           return { ok: true, value: await probeGateway(config, fetchImpl, signal) }
+        case 'billing.quotas': {
+          const auth = ctx.get('xiaoshiAuth')
+          const session = auth?.surface === 'desktop' ? auth.currentSession() : undefined
+          if (peer?.principal.kind !== 'owner' || !session?.token || !isBusinessTenant(session.tenant?.id)) {
+            return { ok: false, error: { code: 'xiaoshi-platform/billing-login', message: 'Rune owner session required.', details: {} } }
+          }
+          if (!isObject(payload) || payload.tenantId !== session.tenant.id) {
+            return { ok: false, error: { code: 'xiaoshi-platform/billing-tenant', message: 'Rune tenant changed.', details: {} } }
+          }
+          return {
+            ok: true,
+            value: await readBillingQuotas(
+              { ...wrapSession(session, signal), tenant: session.tenant }, request, config.billingRefreshIntervalMs,
+            ),
+          }
+        }
         case 'monitoring': {
           const auth = ctx.get('xiaoshiAuth')
           const session = auth?.surface === 'desktop' ? auth.currentSession() : undefined

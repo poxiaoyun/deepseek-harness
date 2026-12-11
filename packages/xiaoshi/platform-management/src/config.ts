@@ -16,6 +16,7 @@ export const Config = z.object({
   billingOpenApiPath: z.string(),
   requestTimeoutMs: z.number().default(20_000),
   catalogTtlMs: z.number().default(30_000),
+  billingRefreshIntervalMs: z.number().default(30_000),
   allowWrites: z.boolean().default(false).volatile(),
 })
 
@@ -29,6 +30,8 @@ export type Config = {
   requestTimeoutMs: Volatile<number>
   /** How long an indexed catalogue stays valid, in milliseconds. */
   catalogTtlMs: Volatile<number>
+  /** Refresh interval of visible Billing quota views, in milliseconds. */
+  billingRefreshIntervalMs: Volatile<number>
   /** Master switch over every write; a change applies without a remount. */
   allowWrites: Volatile<boolean>
 }
@@ -45,6 +48,8 @@ export interface PlatformConfig {
   requestTimeoutMs: number
   /** How long an indexed catalogue stays valid, in milliseconds. */
   catalogTtlMs: number
+  /** Refresh interval of visible Billing quota views, in milliseconds. */
+  billingRefreshIntervalMs: number
   /** Read the live write switch; a volatile field changes without a remount. */
   allowWrites(): boolean
   /** Whether the settings page may switch `allowWrites` through a config form. */
@@ -79,9 +84,10 @@ export function resolveConfig(input?: Config | undefined, env: NodeJS.ProcessEnv
   const billingOpenApiPath = liveValue(row.billingOpenApiPath)
   const requestTimeoutMs = liveValue(row.requestTimeoutMs) ?? 20_000
   const catalogTtlMs = liveValue(row.catalogTtlMs) ?? 30_000
+  const billingRefreshIntervalMs = liveValue(row.billingRefreshIntervalMs) ?? 30_000
   if (!apiserverUrl) throw new Error('配置 apiserverUrl 或 XIAOSHI_APISERVER_URL')
   if (billingOpenApiPath !== undefined
-    && !/^\/(?:openapi\/[a-z0-9_.-]+|api\/billing\/(?:docs\/)?openapi)\.json$/.test(gatewayPath(billingOpenApiPath))) {
+    && !/^\/(?:openapi\/[a-z0-9_.-]+|api\/billing\/(?:(?:docs|openapi)\/)?openapi)\.json$/.test(gatewayPath(billingOpenApiPath))) {
     throw new Error('billingOpenApiPath 必须指向 Billing OpenAPI JSON 文档')
   }
   for (const [key, value] of [['requestTimeoutMs', requestTimeoutMs], ['catalogTtlMs', catalogTtlMs]] as const) {
@@ -89,12 +95,16 @@ export function resolveConfig(input?: Config | undefined, env: NodeJS.ProcessEnv
       throw new Error(`无效配置 ${key}`)
     }
   }
+  if (!Number.isSafeInteger(billingRefreshIntervalMs) || billingRefreshIntervalMs < 5_000 || billingRefreshIntervalMs > 300_000) {
+    throw new Error('无效配置 billingRefreshIntervalMs')
+  }
   return {
     apiserverUrl,
     apiserverSource: env.XIAOSHI_APISERVER_URL ? 'env' : row.apiserverUrl ? 'config' : 'default',
     ...(billingOpenApiPath === undefined ? {} : { billingOpenApiPath }),
     requestTimeoutMs,
     catalogTtlMs,
+    billingRefreshIntervalMs,
     allowWrites: () => liveValue(row.allowWrites) === true,
     settingsForm: Config !== undefined,
   }

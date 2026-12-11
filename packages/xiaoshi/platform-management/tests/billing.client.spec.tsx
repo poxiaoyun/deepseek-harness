@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { BillingSettings } from '../src/client/billing.tsx'
@@ -46,7 +46,8 @@ it('renders actual subscription credits, quotas, and money and sends plan decisi
   expect(screen.getByText('120.40 CNY')).toBeTruthy()
   expect(screen.getByRole('progressbar', { name: '订阅点数' })).toHaveProperty('value', 0.45)
   expect(screen.getByRole('progressbar', { name: '请求次数' })).toHaveProperty('value', 0.2)
-  expect(call.mock.calls.map(([, endpoint]) => endpoint)).toEqual(['account.overview', 'account.plans'])
+  expect(call.mock.calls.filter(([channel]) => channel === '/xiaoshi-airouter').map(([, endpoint]) => endpoint))
+    .toEqual(['account.overview', 'account.plans'])
 
   fireEvent.click(screen.getByRole('tab', { name: '消耗明细' }))
   const usage = await screen.findByRole('table', { name: '消耗明细' })
@@ -61,9 +62,49 @@ it('renders actual subscription credits, quotas, and money and sends plan decisi
   expect(within(orders).getByText('25.00 CNY')).toBeTruthy()
   expect(within(orders).getAllByRole('columnheader')).toHaveLength(4)
   expect(within(orders).queryByRole('button')).toBeNull()
-  expect(call.mock.calls.map(([, endpoint]) => endpoint)).toEqual([
+  expect(call.mock.calls.filter(([channel]) => channel === '/xiaoshi-airouter').map(([, endpoint]) => endpoint)).toEqual([
     'account.overview', 'account.plans', 'account.usage', 'account.usage', 'account.purchases',
   ])
+})
+
+it('refreshes separate package windows and retains dated data when a refresh fails', async () => {
+  vi.useFakeTimers()
+  try {
+    let remaining = '600'
+    let fail = false
+    const call = vi.fn<ChannelConnection['rpc']['call']>(async (_channel, endpoint) => {
+      if (endpoint !== 'billing.quotas') return { ok: true, value: {} }
+      if (fail) throw new Error('upstream disconnected')
+      return { ok: true, value: {
+        tenantId: scope.tenantId, observedAt: '2026-12-11T09:30:00Z', refreshAfterMs: 30_000, more: false,
+        packages: [{
+          id: 'pkg-a', currency: 'CREDITS', windows: [
+            { name: 'short', interval: '5h0m0s', mode: 'from-first-use', limit: '1000', used: '400',
+              reserved: '0', remaining, nextResetTimestamp: '2026-12-11T14:00:00Z' },
+            { name: 'week', interval: '168h0m0s', mode: 'fixed', limit: '8000', used: '2000',
+              reserved: '0', remaining: '6000', nextResetTimestamp: '2026-12-17T09:30:00Z' },
+          ],
+        }],
+      } }
+    })
+    const view = render(<BillingSettings t={t} scope={scope} connection={{ rpc: { call } }} />)
+    await act(async () => {})
+    expect(screen.getByRole('progressbar', { name: '5 小时额度' })).toHaveProperty('value', 0.6)
+    expect(screen.getByRole('progressbar', { name: '每周额度' })).toHaveProperty('value', 0.75)
+    remaining = '500'
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    expect(screen.getByRole('progressbar', { name: '5 小时额度' })).toHaveProperty('value', 0.5)
+    expect(call.mock.calls.filter(([, endpoint]) => endpoint === 'billing.quotas')).toHaveLength(2)
+    fail = true
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(screen.getByRole('progressbar', { name: '5 小时额度' })).toHaveProperty('value', 0.5)
+    expect(screen.getByText(/^刷新失败，当前展示/)).toBeTruthy()
+    expect(screen.queryByText('upstream disconnected')).toBeNull()
+    view.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('opens the deployed Rune Console path with the current tenant ID and product ID', async () => {

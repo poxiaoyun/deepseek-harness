@@ -28,6 +28,19 @@ it.skipIf(webSnapshotMode() === 'record')('connects Rune quick actions, platform
     ['overview', { apiserverUrl: 'https://rune.test', apiserverSource: 'env', allowWrites: false }],
     ['check', { ok: true, latencyMs: 18, health: { status: 200, body: 'ok' }, version: { gitVersion: 'v1.31.2-rune' } }],
     ['coverage', { signedIn: true, services: [{ service: 'apps', operations: 28, executable: 28 }] }],
+    ['billing.quotas', {
+      tenantId: tenant.id, observedAt: '2026-12-11T09:30:00Z', refreshAfterMs: 30_000, more: false,
+      packages: [{
+        id: 'agent-plus-development-package', currency: 'CREDITS', windows: [
+          { name: '5h', interval: '5h0m0s', mode: 'from-first-use',
+            limit: '1500', used: '500', reserved: '100', remaining: '900',
+            nextResetTimestamp: '2026-12-11T14:30:00Z' },
+          { name: '1w', interval: '168h0m0s', mode: 'fixed',
+            limit: '8000', used: '2000', reserved: '100', remaining: '5900',
+            nextResetTimestamp: '2026-12-17T09:30:00Z' },
+        ],
+      }],
+    }],
   ])
   const account = new Map<string, unknown>([
     ['account.scope', { tenantId: tenant.id, username: 'member', tenantName: tenant.name, consoleOrigin: 'https://rune.test' }],
@@ -82,6 +95,15 @@ it.skipIf(webSnapshotMode() === 'record')('connects Rune quick actions, platform
   const shortcuts = page.getByRole('region', { name: '快速开始' })
   await shortcuts.getByText('已连接 测试租户').waitFor()
   expect(await shortcuts.getByRole('button').count()).toBe(4)
+  const workspaceChip = page.getByRole('button', { name: '选择工作区' })
+  const shortcutsBox = await shortcuts.boundingBox()
+  const workspaceBox = await workspaceChip.boundingBox()
+  const composerBox = await page.locator('[data-composer-input]').first().boundingBox()
+  expect(shortcutsBox).not.toBeNull()
+  expect(workspaceBox).not.toBeNull()
+  expect(composerBox).not.toBeNull()
+  expect(workspaceBox!.y).toBeGreaterThan(shortcutsBox!.y + shortcutsBox!.height - 2)
+  expect(composerBox!.y).toBeGreaterThan(workspaceBox!.y)
   await capture('home')
   const composer = page.locator('[data-composer-input]').first()
   await shortcuts.getByRole('button', { name: /^查看资源监控/ }).click()
@@ -111,7 +133,22 @@ it.skipIf(webSnapshotMode() === 'record')('connects Rune quick actions, platform
   expect(await settings.getByRole('link', { name: '升级套餐' }).getAttribute('href'))
     .toBe('https://rune.test/console/chatapp/tenants/team/subscribe/1')
   await settings.getByRole('progressbar', { name: '订阅剩余点数' }).waitFor()
+  const quotas = settings.getByRole('region', { name: '租户周期额度', exact: true })
+  await quotas.getByRole('progressbar', { name: '5 小时额度' }).waitFor()
+  expect(await quotas.getByRole('progressbar', { name: '每周额度' }).getAttribute('value')).toBe('0.7375')
   await capture('billing')
+  if (process.env['RUNE_REDESIGN_CAPTURE'] === '1') {
+    await quotas.screenshot({ path: '.artifacts/rune-billing-windows-light.png', animations: 'disabled' })
+  }
+  await page.setViewportSize({ width: 420, height: 800 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.locator('body[data-ds-dark-theme]').waitFor()
+  expect(await quotas.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  if (process.env['RUNE_REDESIGN_CAPTURE'] === '1') {
+    await quotas.screenshot({ path: '.artifacts/rune-billing-windows-dark.png', animations: 'disabled' })
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.setViewportSize({ width: 1280, height: 880 })
 
   await settings.getByRole('button', { name: 'API Key', exact: true }).click()
   await settings.getByRole('region', { name: 'AIRouter 当前使用' }).getByText('Chat key').waitFor()

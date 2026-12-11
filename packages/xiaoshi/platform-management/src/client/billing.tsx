@@ -1,5 +1,5 @@
 /** Read-only AIRouter billing views and links to the current tenant in Rune Console. */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { JSX } from 'react'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { AccountViewProps } from './account.tsx'
@@ -9,7 +9,7 @@ import {
   CellTitle, Choices, Failure, Records, SettingsPage, SettingsState, Tag, action, loadStatus, pagination,
 } from './primitives.tsx'
 import {
-  AIROUTER_CHANNEL, useChannel, type AccountOverview, type BillingUsagePage,
+  AIROUTER_CHANNEL, PLATFORM_CHANNEL, useChannel, type AccountOverview, type BillingUsagePage,
   type ChannelConnection, type ChannelState, type Order, type Plan, type PurchasePage, type Subscription,
 } from './wire.ts'
 
@@ -64,6 +64,94 @@ function QuotaMeter({ label, remaining, limit }: {
   const left = Number(remaining)
   if (remaining === '' || !Number.isFinite(total) || !Number.isFinite(left) || total <= 0) return null
   return <progress className="xs-progress" aria-label={label} value={Math.max(0, Math.min(1, left / total))} max={1} />
+}
+
+interface BillingQuotas {
+  readonly tenantId: string
+  readonly observedAt: string
+  readonly refreshAfterMs: number
+  readonly more: boolean
+  readonly packages: readonly {
+    readonly id: string
+    readonly currency: string
+    readonly windows: readonly {
+      readonly name: string
+      readonly interval: string
+      readonly mode: 'fixed' | 'from-first-use'
+      readonly limit: string
+      readonly used: string
+      readonly reserved: string
+      readonly remaining: string
+      readonly nextResetTimestamp?: string
+    }[]
+  }[]
+}
+
+/** Periodic limits are independent caps on each tenant entitlement package. */
+function BillingWindows({ t, connection, scope, revision: pageRevision }: AccountViewProps & { revision: number }): JSX.Element {
+  const [revision, setRevision] = useState(0)
+  const state = useChannel<BillingQuotas>(connection, PLATFORM_CHANNEL, 'billing.quotas',
+    JSON.stringify({ tenantId: scope.tenantId }), pageRevision + revision, t('billingWindowsFailed'))
+  const refresh = (): void => { setRevision(value => value + 1) }
+  const data = state.data?.tenantId === scope.tenantId ? state.data : undefined
+  useEffect(() => {
+    const resume = (): void => { if (document.visibilityState === 'visible') refresh() }
+    window.addEventListener('focus', resume)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      window.removeEventListener('focus', resume)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [])
+  useEffect(() => {
+    if (state.loading || data === undefined || document.visibilityState !== 'visible') return
+    const timer = window.setTimeout(() => { if (document.visibilityState === 'visible') refresh() }, data.refreshAfterMs)
+    return () => { window.clearTimeout(timer) }
+  }, [state.loading, data, revision])
+
+  return <section className="xs-box xs-panel xs-content" aria-label={t('billingWindows')}>
+    <div>
+      <h3>{t('billingWindows')}</h3>
+      <p className="xs-subtext">{t('billingWindowsHint')}</p>
+    </div>
+    {state.error === null ? loadStatus(t, state) : <Failure t={t} message={t('billingWindowsFailed')} retry={refresh} />}
+    {data === undefined ? null : <>
+      {data.packages.length === 0 ? <SettingsState>{t('billingWindowsEmpty')}</SettingsState> : null}
+      {data.packages.map(pkg => <div className="xs-content" key={pkg.id}>
+        <span className="xs-subtext xs-billing-package">{t('billingPackage', { id: pkg.id })}</span>
+        <div className="xs-billing-window-grid">
+          {pkg.windows.map((window) => {
+            const label = /^5h(?:0m)?(?:0s)?$/.test(window.interval) ? t('fiveHourQuota')
+              : /^168h(?:0m)?(?:0s)?$/.test(window.interval) ? t('billingWeeklyQuota') : window.name
+            const total = Number(window.limit)
+            const percent = total > 0 ? Math.max(0, Math.min(100, Number(window.remaining) / total * 100)) : undefined
+            return <section className="xs-panel xs-content" key={window.name} aria-label={label}>
+              <div className="xs-toolbar">
+                <h3>{label}</h3>
+                {percent === undefined ? null : <Tag tone={percent === 0 ? undefined : 'accent'}>
+                  {t('quotaPercentRemaining', { percent: Math.round(percent * 10) / 10 })}
+                </Tag>}
+              </div>
+              <div className="xs-billing-number">{activityNumber(window.remaining)} <span className="xs-subtext">
+                / {activityNumber(window.limit)} {pkg.currency === 'CREDITS' ? t('pointsUnit') : pkg.currency}
+              </span></div>
+              <QuotaMeter label={label} remaining={window.remaining} limit={window.limit} />
+              {Number(window.reserved) > 0 ? <p className="xs-subtext">
+                {t('quotaReserved', { amount: activityNumber(window.reserved) })}
+              </p> : null}
+              <p className="xs-subtext">{window.nextResetTimestamp === undefined
+                ? t(window.mode === 'from-first-use' ? 'quotaStartsOnUse' : 'quotaResetUnknown')
+                : t('quotaNextReset', { time: timestamp(window.nextResetTimestamp) })}</p>
+            </section>
+          })}
+        </div>
+      </div>)}
+      <p className="xs-subtext" role="status">{state.error === null
+        ? t('quotaUpdatedAt', { time: timestamp(data.observedAt) })
+        : t('quotaStaleAt', { time: timestamp(data.observedAt) })}</p>
+      {data.more ? <p className="xs-subtext">{t('quotaMorePackages')}</p> : null}
+    </>}
+  </section>
 }
 
 /** Scope and refresh arguments shared by the read-only ledgers. */
@@ -205,6 +293,7 @@ export function BillingSettings({ t, connection, scope }: AccountViewProps): JSX
           </div>}
         </section> : null}
       </div>}
+      <BillingWindows t={t} connection={connection} scope={scope} revision={revision} />
       <section className="xs-box xs-content xs-billing-details" aria-label={t('billingDetails')}>
         <Choices label={t('billingDetails')} heading={t('billingDetails')} value={pane} change={setPane} options={[
           ['overview', t('quotaOverview')], ['usage', t('consumption')], ['orders', t('orders')],

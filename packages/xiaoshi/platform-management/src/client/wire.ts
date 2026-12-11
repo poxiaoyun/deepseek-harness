@@ -421,7 +421,10 @@ export interface Coverage {
   /** Every declared capability. */
   readonly services?: readonly CoverageRow[]
   /** Billing catalogue read state. */
-  readonly billing?: { readonly error?: string }
+  readonly billing?: {
+    readonly source?: 'gateway' | 'billing-openapi' | 'billing-supplement' | null
+    readonly error?: string | null
+  }
   /** Whether a user is signed in. */
   readonly signedIn?: boolean
 }
