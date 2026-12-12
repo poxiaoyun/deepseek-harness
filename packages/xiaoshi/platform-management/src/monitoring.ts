@@ -9,6 +9,7 @@ import {
   resourceMonitoringRoutes,
   segment,
   workspaceOverviewRoute,
+  workspaceInstancesRoute,
   type GatewayCall,
 } from '@xiaoshiai/dsh-gateway'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -123,7 +124,7 @@ async function queryMonitoring(
   const endTime = Date.now()
   const end = new Date(endTime).toISOString()
   const start = new Date(endTime - minutes * 60_000).toISOString()
-  const step = Math.max(15, Math.ceil(minutes * 60 / 96)) + 's'
+  const step = `${Math.max(15, Math.ceil(minutes * 60 / 96))}s`
   const params: Record<string, string | undefined> = { ...scope }
   const readings = await Promise.all(metrics.map(async ({ name, metric, route }): Promise<MonitoringReading> => {
     const path = resourceMonitoringRoutes[route].replace(/\{(\w+)\}/gu, (_match, field: string) => segment(params[field])) + metric.id
@@ -183,7 +184,30 @@ export async function readResourceMonitoring(args: Record<string, unknown>, cont
   }
   let instance: string | undefined
   if (target === 'instance') {
-    const id = args.instance ?? (await collect([{ id: 'instance', question: '请输入要监控的实例 ID' }])).instance
+    let id = args.instance
+    if (id === undefined) {
+      const path = workspaceInstancesRoute.replace('{tenant}', segment(tenant)).replace('{cluster}', segment(cluster))
+        .replace('{workspace}', segment(workspace))
+      const operation = { method: 'GET', path, query: { page: 1, size: 50 } }
+      assertBusinessOperation(operation, session.identity)
+      const { data } = await request(session, operation, { limit: 4_000_000 })
+      const choices = new Map<string, string>()
+      if (isObject(data) && Array.isArray(data.items)) {
+        for (const item of data.items) {
+          if (isObject(item) && isBusinessTenant(item.id)) {
+            choices.set(typeof item.name === 'string' ? item.name + '（' + item.id + '）' : item.id, item.id)
+          }
+        }
+      }
+      if (!choices.size) throw new Error('当前工作空间没有可监控的实例')
+      if (choices.size === 1 && isObject(data) && !data.continue && !data.hasMore && !(Number(data.total) > 1)) {
+        id = [...choices.values()][0]
+      } else {
+        const answer = await collect([{ id: 'instance', question: '选择要监控的实例',
+          options: [...choices.keys()].map(label => ({ label })) }])
+        id = choices.get(answer.instance ?? '')
+      }
+    }
     if (!isBusinessTenant(id)) throw new Error('请输入有效的实例 ID')
     instance = id
   }

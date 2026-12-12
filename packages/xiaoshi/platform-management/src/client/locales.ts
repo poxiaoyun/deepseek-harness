@@ -353,6 +353,12 @@ const PLATFORM: Record<'en' | 'zh', Dict> = {
 
 const MONITORING: Record<'en' | 'zh', Dict> = {
   en: {
+    refreshReport: 'Refresh', stopTracking: 'Stop tracking', inspect: 'Monitor', hidePlot: 'Hide monitor',
+    moreRows: 'Partial results. Request the next page to see more.', noRows: 'No records returned.',
+    resultFailed: 'Refresh failed. Showing the last result.', upgradePlan: 'Upgrade plan ↗',
+    hiddenReport: 'Switch to the original account and tenant to see this result.', preview: 'Preview only',
+    submitted: 'Submitted', pending: 'Not submitted', unknown: 'Verify outcome', taskFailed: 'Failed',
+    verifyLater: 'Unavailable', notFound: 'Not found yet', observed: 'Found', tracking: 'Checking status…',
     title: 'Resource monitoring', range: 'Time range', metrics: 'Resource metrics', plot: '{metric} trend',
     minutes: 'Last {count} min', hours: 'Last {count} hr', days: 'Last {count} d',
     cpu: 'CPU', memory: 'Memory', accelerator: 'GPU / Accelerator', acceleratorMemory: 'Accelerator memory',
@@ -365,6 +371,12 @@ const MONITORING: Record<'en' | 'zh', Dict> = {
     formatLocale: 'en',
   },
   zh: {
+    refreshReport: '刷新', stopTracking: '停止跟踪', inspect: '查看监控', hidePlot: '收起监控',
+    moreRows: '仅展示部分结果，可继续查询下一页。', noRows: '当前范围暂无记录。',
+    resultFailed: '刷新失败，已保留上次结果。', upgradePlan: '升级套餐 ↗',
+    hiddenReport: '请切换至原账号和租户查看此结果。', preview: '仅预览 · 未提交',
+    submitted: '已受理', pending: '未提交', unknown: '结果待核对', taskFailed: '执行失败',
+    verifyLater: '暂时无法读取', notFound: '暂未查到', observed: '已查到资源', tracking: '正在核对状态…',
     title: '资源监控', range: '时间范围', metrics: '资源指标', plot: '{metric}趋势',
     minutes: '最近 {count} 分钟', hours: '最近 {count} 小时', days: '最近 {count} 天',
     cpu: 'CPU', memory: '内存', accelerator: 'GPU / 加速卡', acceleratorMemory: '加速卡显存',

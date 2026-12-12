@@ -642,3 +642,88 @@
     transition: none;
   }
 }
+
+.card[data-question-form] {
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 16px;
+}
+.card[data-question-form] .header {
+  align-items: center;
+  padding: 10px 16px;
+  background: var(--rune-accent-wash, var(--dsw-alias-bg-base));
+}
+.card[data-question-form] .eyebrow {
+  margin: 0;
+  color: var(--rune-accent-ink, var(--dsw-alias-label-primary));
+  font-size: 14px;
+  font-weight: 600;
+}
+.fields {
+  display: grid;
+  min-height: 0;
+  overflow: auto;
+  gap: 18px;
+  padding: 16px;
+}
+.field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.field legend {
+  padding: 0;
+  font-weight: 600;
+  margin-block-end: 8px;
+}
+.field p, .field small {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 8px;
+}
+.tiles label, .field input[type="text"], .field select {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base);
+  color: inherit;
+  font: inherit;
+}
+.tiles label, .field select { cursor: pointer; }
+.tiles label:hover, .tiles label:focus-within, .tiles label[data-selected="true"] {
+  border-color: var(--rune-indigo, currentColor);
+  background: var(--rune-accent-wash, var(--dsw-alias-bg-base));
+}
+.tiles input { accent-color: var(--rune-indigo, auto); margin: 0; flex-shrink: 0; }
+.tiles + input { margin-top: 8px; }
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 16px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+.formActions span {
+  flex: 1;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--dsw-alias-label-secondary);
+}

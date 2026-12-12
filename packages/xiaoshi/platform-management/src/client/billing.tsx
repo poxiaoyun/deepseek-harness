@@ -14,7 +14,7 @@ import {
 } from './wire.ts'
 
 /** @returns the Console product route for an active Plus subscription. */
-function upgradePath(subscription: Subscription | null | undefined, plan: Plan | undefined): string | undefined {
+export function upgradePath(subscription: Subscription | null | undefined, plan: Plan | undefined): string | undefined {
   if (subscription?.status !== 'active' || (subscription.planName || plan?.name)?.trim().toLowerCase() !== 'plus') return undefined
   const productId = subscription.productId || plan?.productId || plan?.id
   if (productId === undefined || productId === '' || productId === '.' || productId === '..') return undefined

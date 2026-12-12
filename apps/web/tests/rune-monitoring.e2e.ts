@@ -32,12 +32,26 @@ function monitoringFixture(): string {
   session.append('step/start', { turn: 1, step: 1 })
   const name = 'xiaoshi_monitor'
   const callId = brandString<ToolCallId>('monitor-instance')
+  const listId = brandString<ToolCallId>('list-instances')
+  const list = { id: listId, name: 'xiaoshi_call', arguments: JSON.stringify({ action: 'apps.instance.list' }) }
   const args = JSON.stringify({ instance: scope.instance })
   const source = { provider: 'deepseek-official', model: 'deepseek-v4-flash' }
   session.append('assistant/message', {
     turn: 1, step: 1, stream: [],
-    message: createAssistantMessage({ source, content: [{ type: 'tool-call', id: callId, name, arguments: args }] }),
+    message: createAssistantMessage({ source, content: [
+      { type: 'tool-call', ...list }, { type: 'tool-call', id: callId, name, arguments: args },
+    ] }),
   }, { surfaceOp: 'append' })
+  const listed = session.append('tool/call', { turn: 1, step: 1, callId: listId, name: list.name, arguments: list.arguments })
+  session.append('tool/result', {
+    turn: 1, step: 1,
+    message: createToolResultMessage({ callId: listId, content: [{ type: 'text', text: 'Instance list' }], isError: false }),
+    meta: { kind: 'rune-business-result', report: {
+      kind: 'list', title: '应用实例', owner: 'member', tenant: scope.tenant, origin: 'http://127.0.0.1:1',
+      scope: { cluster: scope.cluster, workspace: scope.workspace }, at: Date.parse(end),
+      rows: [{ name: 'Ubuntu 开发环境', detail: 'ubuntu-dev · system/ubuntu', state: 'Running', instance: scope.instance }],
+    } },
+  }, { surfaceOp: 'append', sourceEventSeqs: [listed.seq] })
   const call = session.append('tool/call', { turn: 1, step: 1, callId, name, arguments: args })
   session.append('tool/result', {
     turn: 1, step: 1,
@@ -75,13 +89,15 @@ it('renders the recorded chart outside the process disclosure and refreshes the 
     const session = await seedSession(scaffold, monitoringFixture(), 'rune-monitoring')
     const page = await browser.newPage({ viewport: { width: 1280, height: 880 }, locale: 'zh-CN' })
     await page.addInitScript((tenant) => {
-      Object.assign(window, { dshDesktop: { protocolVersion: 1, xiaoshiIdentity: () => ({ signedIn: true, tenant }) } })
+      Object.assign(window, { dshDesktop: {
+        protocolVersion: 1, xiaoshiIdentity: () => ({ signedIn: true, user: { name: 'member' }, tenant }),
+      } })
     }, { id: scope.tenant, name: 'Demo' })
     const requests: unknown[] = []
     await page.route('**/xiaoshi-platform/monitoring', async (route) => {
-      const { payload, rpcId } = route.request().postDataJSON()
+      const { payload, rpcId } = route.request().postDataJSON() as { payload: { rangeMinutes: number }; rpcId: string }
       requests.push(payload)
-      const minutes = Number(payload.rangeMinutes)
+      const minutes = payload.rangeMinutes
       const start = new Date(Date.parse(end) - minutes * 60_000).toISOString()
       await route.fulfill({ json: { type: 'server-response', rpcId, result: { ok: true, value: {
         scope, window: { start, end, step: '38s', minutes }, metrics: [metric('memory', start, minutes === 60 ? 22.5 : 34)],
@@ -119,6 +135,16 @@ it('renders the recorded chart outside the process disclosure and refreshes the 
     expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
     const screenshot = process.env['RUNE_MONITORING_SCREENSHOT']
     if (screenshot !== undefined) await card.screenshot({ path: screenshot })
+    const list = page.getByRole('region', { name: '应用实例', exact: true })
+    await list.getByRole('button', { name: '查看监控' }).click({ timeout: 6000 })
+    await list.getByRole('slider', { name: '内存趋势' }).waitFor({ timeout: 6000 })
+    expect(requests.at(-1)).toEqual({ scope, rangeMinutes: 1440 })
+    if (process.env['RUNE_REDESIGN_CAPTURE'] === '1') {
+      await page.setViewportSize({ width: 720, height: 1050 })
+      await list.evaluate((element) => { element.scrollIntoView({ block: 'center' }) })
+      await list.screenshot({ path: '.artifacts/rune-task-monitor.png', animations: 'disabled' })
+    }
+    await list.getByRole('button', { name: '收起监控' }).click()
   } finally {
     await browser.close()
     await scaffold.close()

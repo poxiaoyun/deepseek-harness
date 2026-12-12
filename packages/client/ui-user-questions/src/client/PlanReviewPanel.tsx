@@ -55,6 +55,7 @@ export function PlanReviewPanel({ pending, review, t, renderSlot, markdownLabels
     return { title, description: description === title ? '' : description }
   }, [review.plan])
   const inline = review.presentation === 'inline'
+  const revise = inline ? review.revise : undefined
   const decline = inline ? review.decline : undefined
 
   return (
@@ -98,6 +99,8 @@ export function PlanReviewPanel({ pending, review, t, renderSlot, markdownLabels
                   {decline.label}
                 </Button>
               )}
+            {revise && <Button variant="outline" icon={<IconEditOutlineRegular size={14} />}
+              disabled={busy} onClick={() => { decide(revise.label) }}>{revise.label}</Button>}
             <Button
               variant="primary" {...tooltip(review.approve.description)}
               disabled={busy} onClick={() => { decide(review.approve.label) }}

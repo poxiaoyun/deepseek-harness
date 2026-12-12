@@ -328,6 +328,10 @@ export class UserQuestionService extends TypertRemoteService {
         ? [intent.approve, intent.reject, ...intent.always === undefined ? [] : [intent.always]]
         : [intent.approve]
       const options = question.options ?? []
+      if (intent.kind === 'plan-review' && intent.revise !== undefined
+        && (intent.presentation !== 'inline' || intent.revise === intent.approve || !options.some(item => item.label === intent.revise))) {
+        throw new UserQuestionError('An inline revision must name a distinct, non-approving option.', 'BAD_INTENT')
+      }
       const unoffered = labels.find(label => !options.some(option => option.label === label))
       if (unoffered !== undefined) {
         if (intent.kind === 'plan-review') {

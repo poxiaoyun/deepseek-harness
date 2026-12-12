@@ -191,6 +191,11 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
     const recorded = new Map((review ?? []).map(answer => [answer.id, answer]))
     return questions.map((item) => {
       const answer = recorded.get(item.id)
+      if (review === undefined && item.form) {
+        const value = item.form.value ?? ''
+        const selected = item.options?.some(option => option.label === value) ? [value] : []
+        return { selected, custom: selected.length ? '' : value, skipped: false }
+      }
       const custom = answer?.custom ?? ''
       return {
         selected: answer !== undefined ? [...answer.selected] : review === undefined ? recommendedOptions(item) : [],
@@ -453,6 +458,15 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
     continueFlow()
   }
 
+  const form = review === undefined && questions.every(item => item.form && !item.intent && !item.multiSelect)
+  const setField = (at: number, value: string, choice: boolean) => {
+    engage()
+    replaceProgress(index, drafts.map((item, i) => i !== at ? item : {
+      selected: choice && value ? [value] : [], custom: choice ? '' : value, skipped: false,
+    }))
+    setError(null)
+  }
+
   const skipQuestion = (): void => {
     engage()
     const nextDrafts = drafts.map((item, itemIndex) => itemIndex === index
@@ -470,7 +484,9 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
     <div className={css.frame} data-question-key={pending.key}>
       <section
         className={clsx(css.card, minimized && css.cardMinimized)}
-        aria-labelledby={`question-${pending.key}-${String(index)}`}
+        data-question-form={form || undefined}
+        aria-labelledby={form ? undefined : `question-${pending.key}-${String(index)}`}
+        aria-label={form ? question.header : undefined}
       >
         <header className={css.header}>
           {(question.header !== undefined || minimized) && (
@@ -524,7 +540,43 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
           </div>
         </header>
 
-        {!minimized && (
+        {!minimized && form && <>
+          <div ref={answerSurface} className={css.fields} data-question-scroll
+            onFocusCapture={focusAnswerSurface} onBlurCapture={blurAnswerSurface}>
+            {questions.map((item, i) => {
+              const value = drafts[i]
+              const choices = item.options ?? []
+              const selected = value?.selected[0] ?? ''
+              return <fieldset key={item.id} disabled={locked} className={css.field}>
+                <legend>{item.question}</legend>
+                {item.detail && <p>{item.detail}</p>}
+                {choices.length > 6 ? (
+                  <select value={selected} aria-label={item.question} onChange={(event) => { setField(i, event.target.value, true) }}>
+                    <option value="" disabled>{t('custom.placeholder')}</option>
+                    {choices.map(option => <option key={option.label}>{option.label}</option>)}
+                  </select>
+                ) : choices.length > 0 && <div className={css.tiles}>
+                  {choices.map(option => <label key={option.label} data-selected={selected === option.label}>
+                    <input type="radio" name={descriptionIdPrefix + item.id} checked={selected === option.label}
+                      onChange={() => { setField(i, option.label, true) }} />
+                    <span>{option.label}{option.description && <small>{option.description}</small>}</span>
+                  </label>)}
+                </div>}
+                {(!choices.length || item.form?.allowCustom) && <input type="text" aria-label={item.question}
+                  value={value?.custom ?? ''} placeholder={t('custom.placeholder')}
+                  onChange={(event) => { setField(i, event.target.value, false) }} />}
+              </fieldset>
+            })}
+          </div>
+          <footer className={css.formActions}>
+            <span role="status">{error === null ? `${drafts.filter(answered).length} / ${questions.length}`
+              : 'key' in error ? t(error.key) : error.text}</span>
+            <Button variant="outline" disabled={locked} onClick={dismissFlow}>{t('form.cancel')}</Button>
+            <Button variant="primary" disabled={locked || !canSubmit || !drafts.every(answered)}
+              onClick={() => { submitDrafts(drafts) }}>{busy === 'answer' ? t('submitting') : t('form.continue')}</Button>
+          </footer>
+        </>}
+        {!minimized && !form && (
           <>
             <div
               ref={answerSurface}

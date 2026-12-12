@@ -211,6 +211,24 @@ function wait(questions: PendingQuestion['questions'] = QUESTIONS, deadline?: nu
 const answerBatch = (answers: object[]) => ({ answers })
 
 describe('QuestionComposer', () => {
+  it('groups required fields, preserves editable defaults and submits a single validated answer', async () => {
+    const { carrier, answer } = wait([
+      { id: 'n', header: 'Rune', question: '实例名称', form: { value: 'Ubuntu' } },
+      { id: 'f', header: 'Rune', question: '规格', form: {}, options: [{ label: '4 CPU' }, { label: '8 CPU' }] },
+    ])
+    render(<QuestionComposer matched={carrier} {...kit} />)
+    expect(screen.queryByText('跳过')).toBeNull()
+    const next = screen.getByRole('button', { name: zh['form.continue'] })
+    expect(next.hasAttribute('disabled')).toBe(true)
+    fireEvent.change(screen.getByDisplayValue('Ubuntu'), { target: { value: 'my-dev' } })
+    fireEvent.click(screen.getByRole('radio', { name: '4 CPU' }))
+    await act(async () => { fireEvent.click(next) })
+    expect(answer).toHaveBeenCalledExactlyOnceWith({ answers: [
+      { id: 'n', selected: [], custom: 'my-dev' }, { id: 'f', selected: ['4 CPU'] },
+    ] })
+  })
+
+
   it('a blocking request shows no wait status before or after the first edit, exactly as before timed questions', () => {
     // The blocking card never carried a countdown, so there is nothing for a
     // held or frozen label to describe; the header keeps only the question and its two controls.

@@ -47,6 +47,12 @@ async function choose<T>(runtime: WorkflowRuntime, id: string, question: string,
   return value
 }
 
+function completePage(data: unknown, limit: number): boolean {
+  if (!isObject(data) || data.continue || data.next || data.hasMore) return false
+  const count = rows(data).length
+  return data.total === undefined ? count < limit : Number(data.total) === count
+}
+
 async function findChart(runtime: WorkflowRuntime, tenant: string, hint: string | undefined): Promise<Chart> {
   const qualified = /^([^/]+)\/([^/:@]+)/.exec(hint ?? '')
   const preferredOwner = qualified?.[1]
@@ -55,7 +61,8 @@ async function findChart(runtime: WorkflowRuntime, tenant: string, hint: string 
     const sources = [...new Set([tenant, 'system', undefined])]
     const catalogs = await Promise.all(sources.map(async (owner) => {
       try {
-        return { owner, items: rows((await runtime.readDeploymentChart({ owner, search })).data) }
+        const { data } = await runtime.readDeploymentChart({ owner, search })
+        return { owner, items: rows(data), complete: completePage(data, 20) }
       } catch (error) {
         if (error instanceof GatewayError && [403, 404].includes(error.status ?? 0)) return { owner, items: [] }
         throw error
@@ -81,8 +88,11 @@ async function findChart(runtime: WorkflowRuntime, tenant: string, hint: string 
         const rank = (chart: Chart): number => Number(chart.id === search) + Number(chart.owner === preferredOwner)
         return rank(b) - rank(a)
       })
+      const exact = ordered.filter(chart => (chart.id === search || chart.name === search)
+        && (preferredOwner === undefined || preferredOwner === chart.owner))
+      if (exact.length === 1 && exact[0] && catalogs.every(page => page.complete !== false)) return exact[0]
       const options = new Map<string, Chart | 'search'>(ordered.map(chart => [
-        `${chart.name}（${chart.owner}/${chart.id}）`, chart,
+        `${chart.name}（${chart.owner}/${chart.id}）${chart.latest ? ' · ' + chart.latest : ''}`, chart,
       ]))
       options.set('按名称重新搜索', 'search')
       const selected = await choose(runtime, 'chart', '选择要部署的应用', options)
@@ -102,13 +112,15 @@ async function readVersion(
   chart: Chart,
   requested: string | undefined,
   hint: string | undefined,
+  editing: boolean,
 ): Promise<{ reference: string; schema: Record<string, unknown> }> {
   const base = { owner: chart.owner, application: chart.id }
   const qualifiedPrefix = `${chart.owner}/${chart.id}:`
   const hintedVersion = hint?.startsWith(qualifiedPrefix) === true ? hint.slice(qualifiedPrefix.length).split('@')[0] : undefined
   const preferredVersion = requested ?? hintedVersion
   // Console lists the visible versions first and reads the full artifact only for the selected version.
-  const listed = rows((await runtime.readDeploymentChart(base)).data)
+  const { data } = await runtime.readDeploymentChart(base)
+  const listed = rows(data)
   const options = new Map<string, string>()
   for (const item of listed) {
     if (typeof item.id !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9.+_-]*$/.test(item.id)) continue
@@ -118,7 +130,10 @@ async function readVersion(
   if (options.size === 0) throw new Error('所选应用没有可部署的版本')
   if (preferred !== undefined) options.delete(preferred[0])
   const ordered = preferred === undefined ? options : new Map([preferred, ...options])
-  const version = await choose(runtime, 'chart-version', '选择应用版本', ordered)
+  const recommended = preferred?.[1] ?? (preferredVersion === undefined && options.size === 1 && completePage(data, 25)
+    ? [...options.values()][0] : undefined)
+  const version = !(editing && ordered.size > 1) && recommended && listed.some(item => item.id === recommended && item.deprecated !== true)
+    ? recommended : await choose(runtime, 'chart-version', '选择应用版本', ordered)
   const selected = await chartVersion(runtime, base, version)
   if (hint?.startsWith(`${qualifiedPrefix}${version}@`) === true && selected.reference !== hint) {
     throw new Error('所选应用版本的内容已变化，请重新选择部署版本')
@@ -150,30 +165,32 @@ async function chartVersion(runtime: WorkflowRuntime, base: { owner: string; app
  * @param runtime - signed-in reads and question cards for this operation.
  * @param input - user-provided scope, chart hint, and known settings.
  * @param create - bound workspace instance creation route.
+ * @param editing - reopen the previous plan with the same target and instance ID.
  * @returns the plan and the reference used to query deployment status.
  */
-export async function planDeployment(runtime: WorkflowRuntime, input: Record<string, unknown>, create: RouteBinding) {
+export async function planDeployment(runtime: WorkflowRuntime, input: Record<string, unknown>, create: RouteBinding, editing = false) {
   const requestedScope = { tenant: input.tenant, cluster: input.cluster, workspace: input.workspace }
   const operation = await runtime.input(create, {
     pathParams: requestedScope,
     ...(isObject(input.query) ? { query: input.query } : {}),
-  }, { scopeOnly: true, preferActiveScope: true })
+  }, { scopeOnly: true })
   const { pathParams } = operation
   if (typeof pathParams?.tenant !== 'string') throw new Error('请先选择 Rune 业务租户')
   const known = isObject(input.body) ? input.body : {}
   const hint = text(input.application ?? known.application)
   const chart = await findChart(runtime, pathParams.tenant, hint)
-  const { reference, schema } = await readVersion(runtime, chart, text(input.version), hint)
+  const { reference, schema } = await readVersion(runtime, chart, text(input.version), hint, editing)
   const suppliedId = text(input.instanceId) ?? text(known.id)
   const suppliedName = text(input.name) ?? text(known.name)
-  const name = suppliedName ?? suppliedId ?? chart.name
+  let name = suppliedName ?? suppliedId ?? chart.name
   const slug = instanceIdFor(name)
   const id = suppliedId ?? (suppliedName === undefined
     ? `${slug.slice(0, 54).replace(/-+$/, '')}-${randomUUID().slice(0, 8)}`
     : slug)
   if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(id)) throw new Error('实例 ID 格式无效')
   const description = text(input.description ?? known.description)
-  const values = await chartValues(runtime, schema, pathParams, input.values ?? known.values)
+  const values = await chartValues(runtime, schema, pathParams, input.values ?? known.values, editing,
+    editing ? { name, update(value) { name = value } } : undefined)
   const body = { ...known, id, name, ...(description === undefined ? {} : { description }), application: reference, values }
   return {
     title: `部署计划 · ${name}`,

@@ -22,6 +22,9 @@ import {
   BillingEntry, KeysEntry, VoiceComposer, VoiceEntry,
 } from './account.tsx'
 import { PlatformSection, sectionIcon, type SectionIconKind } from './platform.tsx'
+import { BusinessCard } from './BusinessCard.tsx'
+import { businessDefinition } from './business-definition.ts'
+import { BUSINESS_PRESENTATION } from '../business-report.ts'
 import { MonitoringCard } from './MonitoringCard.tsx'
 import { HeroQuickStart } from './HeroQuickStart.tsx'
 import { ComposerRuneScope } from './scope.tsx'
@@ -99,6 +102,14 @@ export function apply(ctx: Context): void {
     const target = ctx.get('uiSession')?.adapter.current.getSnapshot().props['inputActions'] as InputActions | undefined
     return target?.insertText(text, target.captureInsertion()) === true
   }
+
+  ctx.effect(() => ctx.uiConversation.events.register(businessDefinition), 'rune: business results')
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node',
+    key: BUSINESS_PRESENTATION,
+    locale: MONITORING_NS,
+    inject: () => ({ connection }),
+  }, BusinessCard))
 
   ctx.effect(() => ctx.uiConversation.events.register(monitoringDefinition), 'rune: monitoring conversation definition')
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({

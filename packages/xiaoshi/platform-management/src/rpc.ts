@@ -18,6 +18,8 @@ import type { PlatformConfig } from './config.ts'
 import { refreshResourceMonitoring } from './monitoring.ts'
 import { wrapSession } from './session.ts'
 import { workflowList } from './workflows.ts'
+import { quotaReport } from './reports.ts'
+import { taskStore } from './tasks.ts'
 import { readBillingQuotas } from './billing.ts'
 
 /**
@@ -64,7 +66,7 @@ function looksLikeHtml(text: string): boolean {
 export async function probeGateway(
   config: PlatformConfig,
   fetchImpl: typeof fetch = fetch,
-  signal?: AbortSignal | undefined,
+  signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
   const base = new URL(config.apiserverUrl)
   const timeout = AbortSignal.timeout(Math.min(config.requestTimeoutMs || 10_000, 10_000))
@@ -93,7 +95,7 @@ export async function probeGateway(
         // A proxy may answer with HTML.
       }
       if (parsed !== null && typeof parsed === 'object' && 'gitVersion' in parsed) {
-        gitVersion = (parsed as { gitVersion: unknown }).gitVersion
+        gitVersion = parsed.gitVersion
       }
     }
     const notGateway = version !== undefined && looksLikeHtml(version.text)
@@ -140,7 +142,7 @@ export function createPlatformRpc(ctx: Context, config: PlatformConfig, fetchImp
           return { ok: true, value: platformOverview(config, catalog.billing()) }
         case 'coverage': {
           const session = ctx.get('xiaoshiAuth')?.currentSession()
-          if (!session?.token || !session.signal || !isBusinessTenant(session.tenant?.id)) {
+          if (!session?.token || session.signal.aborted || !isBusinessTenant(session.tenant?.id)) {
             return { ok: true, value: { signedIn: false } }
           }
           const services = coverage(await catalog(wrapSession(session), { force: isObject(payload) && payload.refresh === true }))
@@ -148,7 +150,7 @@ export function createPlatformRpc(ctx: Context, config: PlatformConfig, fetchImp
             ok: true,
             value: {
               signedIn: true,
-              tenant: session.tenant?.id,
+              tenant: session.tenant.id,
               total: services.reduce((sum, row) => sum + row.operations, 0),
               services,
               billing: catalog.billing(),
@@ -157,6 +159,14 @@ export function createPlatformRpc(ctx: Context, config: PlatformConfig, fetchImp
         }
         case 'check':
           return { ok: true, value: await probeGateway(config, fetchImpl, signal) }
+        case 'task.observe': {
+          const current = ctx.get('xiaoshiAuth')?.currentSession()
+          if (!current?.tenant || peer?.principal.kind !== 'owner' || !isObject(payload)
+            || payload.tenantId !== current.tenant.id || typeof payload.taskId !== 'string') throw new Error('请切换至任务所属账号及租户')
+          const tasks = taskStore(ctx, wrapSession(current, signal), config.apiserverUrl, request)
+          return { ok: true, value: await tasks.refresh(payload.taskId) }
+        }
+        case 'quota.observe':
         case 'billing.quotas': {
           const auth = ctx.get('xiaoshiAuth')
           const session = auth?.surface === 'desktop' ? auth.currentSession() : undefined
@@ -166,12 +176,12 @@ export function createPlatformRpc(ctx: Context, config: PlatformConfig, fetchImp
           if (!isObject(payload) || payload.tenantId !== session.tenant.id) {
             return { ok: false, error: { code: 'xiaoshi-platform/billing-tenant', message: 'Rune tenant changed.', details: {} } }
           }
-          return {
-            ok: true,
-            value: await readBillingQuotas(
-              { ...wrapSession(session, signal), tenant: session.tenant }, request, config.billingRefreshIntervalMs,
-            ),
+          const active = { ...wrapSession(session, signal), tenant: session.tenant }
+          if (endpoint === 'quota.observe' && (payload.owner !== session.user.name || payload.origin !== new URL(config.apiserverUrl).origin)) {
+            throw new Error('账号或平台已变化')
           }
+          const value = await readBillingQuotas(active, request, config.billingRefreshIntervalMs)
+          return { ok: true, value: endpoint === 'quota.observe' ? quotaReport(active, config.apiserverUrl, value) : value }
         }
         case 'monitoring': {
           const auth = ctx.get('xiaoshiAuth')
@@ -190,8 +200,8 @@ export function createPlatformRpc(ctx: Context, config: PlatformConfig, fetchImp
             ok: false,
             error: {
               code: 'xiaoshi-platform/unknown-endpoint',
-              message: `Unknown platform endpoint "${String(endpoint)}".`,
-              details: { endpoint: String(endpoint) },
+              message: `Unknown platform endpoint "${endpoint}".`,
+              details: { endpoint: endpoint },
             },
           }
       }
@@ -203,7 +213,7 @@ export function createPlatformRpc(ctx: Context, config: PlatformConfig, fetchImp
         error: {
           code: 'xiaoshi-platform/failed',
           message: error instanceof Error ? error.message : String(error),
-          details: { endpoint: String(endpoint) },
+          details: { endpoint: endpoint },
         },
       }
     }

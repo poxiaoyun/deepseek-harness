@@ -75,6 +75,8 @@ function parseAnswer(answer: string, schema: Record<string, unknown>, title: str
  * @param schema - published values schema and local reference root.
  * @param scope - selected deployment target.
  * @param supplied - values the user explicitly supplied.
+ * @param editing - expose previously resolved choices when revising a plan.
+ * @param identity - editable display name on an existing plan.
  * @returns the values override sent with the instance.
  */
 export async function chartValues(
@@ -82,9 +84,18 @@ export async function chartValues(
   schema: Record<string, unknown>,
   scope: Record<string, unknown>,
   supplied: unknown,
+  editing = false,
+  identity?: { name: string; update(value: string): void },
 ): Promise<Record<string, unknown>> {
   const values = isObject(supplied) ? structuredClone(supplied) : {}
   const fields: FormField[] = []
+  if (identity) fields.push({
+    card: { id: 'displayName', question: '实例名称', form: { value: identity.name } },
+    apply(answer) {
+      if (!answer?.trim()) throw new Error('请填写实例名称')
+      identity.update(answer.trim())
+    },
+  })
   const flavorLists = new Map<string, Promise<unknown>>()
 
   async function visit(
@@ -108,6 +119,9 @@ export async function chartValues(
       const title = typeof property.title === 'string' ? property.title : parts.join(' · ')
       const id = 'values/' + parts.map(part => part.replaceAll('~', '~0').replaceAll('/', '~1')).join('/')
       const detail = typeof property.description === 'string' ? property.description : undefined
+      if (suppliedValue !== undefined && (secretField(key) || property.format === 'password')) {
+        throw new Error('敏感字段请在 Rune Console 中配置')
+      }
       if (property['x-hidden'] === true || property.readOnly === true || secretField(key) || property.format === 'password') {
         if (mandatory && suppliedValue === undefined) throw new Error(`${title}需要在 Rune Console 中配置`)
         continue
@@ -125,7 +139,18 @@ export async function chartValues(
           }).then(response => response.data)
           flavorLists.set(type, result)
         }
-        options = flavorRows(await result, property.type === 'string')
+        const page = await result
+        options = flavorRows(page, property.type === 'string')
+        const wanted = isObject(suppliedValue) ? suppliedValue.id ?? suppliedValue.name : suppliedValue
+        const matches = [...options].filter(([label, value]) => label === wanted || value === wanted ||
+          (isObject(value) && (value.id === wanted || value.name === wanted)))
+        const unique = options.size === 1 && isObject(page) && Array.isArray(page.items) && page.items.length < 50
+          && !page.continue && !page.hasMore && !page.next && (page.total === undefined || Number(page.total) === page.items.length)
+        if (!editing && (matches.length === 1 || (wanted === undefined && mandatory && unique))) {
+          setValue(target, key, matches[0]?.[1] ?? [...options.values()][0])
+          continue
+        }
+        if (!editing && !mandatory && wanted === undefined) continue
         if (options.size === 0) {
           if (!mandatory && suppliedValue === undefined) continue
           throw new Error(`当前集群和工作空间没有可用的${title}`)
@@ -140,11 +165,19 @@ export async function chartValues(
         }
         continue
       } else {
-        if (suppliedValue !== undefined) continue
-        // Surface enumerated Chart settings and required fields. Leave the remaining
-        // optional settings to the Chart unless the user supplied an override.
+        if (editing && suppliedValue !== undefined && !options.size && !scalar(suppliedValue)) continue
+        if (suppliedValue !== undefined && !editing && (options.size === 0 || [...options.values()].includes(suppliedValue))) continue
         const keyChoice = Array.isArray(property['x-enum']) || resource.resource === 'images'
-        if (!keyChoice && (!mandatory || (optionalGroup && property.default !== undefined))) continue
+        if (!keyChoice && suppliedValue === undefined && (!mandatory || (optionalGroup && property.default !== undefined))) continue
+        if (!editing && suppliedValue === undefined && scalar(property.default)
+          && (!options.size || [...options.values()].includes(property.default))) {
+          setValue(target, key, property.default)
+          continue
+        }
+        if (!editing && mandatory && suppliedValue === undefined && options.size === 1) {
+          setValue(target, key, [...options.values()][0])
+          continue
+        }
         if (resource.resource !== undefined && resource.resource !== 'images' && options.size === 0) {
           throw new Error(`${title}需要在 Rune Console 中选择平台资源`)
         }
@@ -162,13 +195,17 @@ export async function chartValues(
           allowCustom = true
         }
       }
+      const current = [...options].find(([, value]) => value === suppliedValue
+        || (isObject(suppliedValue) && isObject(value) && suppliedValue.id !== undefined && suppliedValue.id === value.id))
       const optional = !mandatory && suppliedValue === undefined
       const skip = '沿用应用默认值'
       const ordered = [...options].sort(([, a], [, b]) => Number(b === property.default) - Number(a === property.default))
       if (optional && ordered.length > 0 && resource.resource === 'flavors') ordered.push([skip, undefined])
       fields.push({
         card: {
-          id, question: title, ...(detail === undefined ? {} : { detail }),
+          id, question: title, acceptCustom: allowCustom,
+          form: { value: current?.[0] ?? (scalar(suppliedValue) && !options.size ? String(suppliedValue) : '') },
+          ...(detail === undefined ? {} : { detail }),
           ...(ordered.length === 0 ? {} : { options: ordered.map(([label]) => ({ label })) }),
         },
         apply(answer) {

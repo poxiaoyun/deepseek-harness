@@ -423,6 +423,33 @@ it.skipIf(MODE === 'record')('reviews a Rune deployment inline and approves with
     await expect.poll(() => scaffold?.ctx.agents.get(session) !== undefined, { timeout: 10_000 }).toBe(true)
     const agent = scaffold.ctx.agents.get(session)
     if (agent === undefined) throw new Error('The reviewed Session has no active agent')
+    await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
+    const form = scaffold.ctx.userQuestions.ask({
+      agent, signal: controller.signal,
+      questions: [
+        { id: 'name', header: 'Rune · 补充信息', question: '实例名称', form: { value: 'Ubuntu 开发环境' } },
+        { id: 'flavor', header: 'Rune · 补充信息', question: '资源规格', form: {},
+          options: [{ label: '小型 CPU（cpu-small）' }, { label: '大型 CPU（cpu-large）' }] },
+      ],
+    }).catch((error: unknown) => ({ error }))
+    const fields = page.locator('[data-question-form]')
+    await fields.waitFor({ timeout: 8000 })
+    await fields.getByRole('radio', { name: '小型 CPU（cpu-small）' }).click()
+    await page.setViewportSize({ width: 420, height: 720 })
+    await expect.poll(() => fields.evaluate(node =>
+      node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().left >= 0)).toBe(true)
+    if (process.env['RUNE_REDESIGN_CAPTURE'] === '1') {
+      await fields.screenshot({ path: '.artifacts/rune-task-form.png' })
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await page.locator('body[data-ds-dark-theme]').waitFor()
+      await fields.screenshot({ path: '.artifacts/rune-task-form-dark.png' })
+      await page.emulateMedia({ colorScheme: 'light' })
+    }
+    await fields.getByRole('button', { name: 'Continue', exact: true }).click()
+    expect(await form).toEqual({ answers: [
+      { id: 'name', custom: 'Ubuntu 开发环境', selected: [] }, { id: 'flavor', selected: ['小型 CPU（cpu-small）'] },
+    ] })
+    await page.setViewportSize({ width: 1280, height: 880 })
     const detail = [
       '**部署计划 · Ubuntu 开发环境**', '', '**1. 创建应用实例**', '',
       '- **租户** · team',
@@ -451,8 +478,11 @@ it.skipIf(MODE === 'record')('reviews a Rune deployment inline and approves with
     expect(await page.locator('[data-plan-preview]').count()).toBe(0)
     expect(await page.locator('[data-plan-card]').count()).toBe(0)
     await compareOrRefreshGolden(INLINE_EXPECTED, await captureStableAria(page, '[data-plan-review-key]', scaffold.workspaceCwd), MODE)
-    await page.setViewportSize({ width: 980, height: 580 })
-    expect(await plan.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true)
+    if (process.env['RUNE_REDESIGN_CAPTURE'] === '1') {
+      await card.screenshot({ path: '.artifacts/rune-task-approval.png' })
+    }
+    await page.setViewportSize({ width: 420, height: 580 })
+    await expect.poll(() => plan.evaluate(node => node.scrollHeight > node.clientHeight && node.scrollWidth <= node.clientWidth)).toBe(true)
     const confirm = card.getByRole('button', { name: '确认执行', exact: true })
     await confirm.click()
     expect(await asked).toEqual({ answers: [{ id: 'rune-deployment', selected: ['确认执行'] }] })

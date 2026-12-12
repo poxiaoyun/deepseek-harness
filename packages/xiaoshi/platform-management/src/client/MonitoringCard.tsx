@@ -140,7 +140,11 @@ function MonitoringPlot({ metric, window, t }: {
 /** Render and update one monitoring result in Chat. */
 export function MonitoringCard({ node, connection, t }:
 PropsRuntime<'conversation.chat.node', typeof MONITORING_PRESENTATION> & PropsLocale<'xiaoshiMonitoring'> & InjectFace<MonitoringCardInjected>) {
-  const initial = node.data
+  return <MonitoringView initial={node.data} connection={connection} t={t} />
+}
+
+export function MonitoringView({ initial, connection, t }: MonitoringCardInjected & PropsLocale<'xiaoshiMonitoring'>
+  & { initial: MonitoringReport }) {
   const { scope } = initial
   const metrics = [...defaultMetrics, ...extraMetrics.filter(name => name !== 'storage' || scope.instance === undefined)]
   const initialMetric = initial.metrics[0]?.name ?? 'cpu'

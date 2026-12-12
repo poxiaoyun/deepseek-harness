@@ -62,8 +62,6 @@ async function choose(collect: Collect, { id, question, choices, preferred }: Ch
 export interface ScopeInputOptions {
   /** Keep a reference value the configured scope no longer contains instead of asking again. */
   readonly preserveReference?: boolean | undefined
-  /** Guided deployment uses the configured scope or last human-confirmed target before considering hints. */
-  readonly preferActiveScope?: boolean | undefined
 }
 
 /** Resolve the tenant, organization, cluster, and workspace one operation runs in. */
@@ -86,7 +84,7 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
   // calls, follow-up turns and freshly created agents all reuse it.
   const inflight = new WeakMap<DesktopSession, Map<string, Promise<ScopeOption>>>()
 
-  function listOptions(session: PlatformSession, agent: Agent | undefined, cluster?: string | undefined): Promise<ScopeOption[]> {
+  function listOptions(session: PlatformSession, agent: Agent | undefined, cluster?: string): Promise<ScopeOption[]> {
     if (agent === undefined) throw new Error('请从已登录的主会话发起需要交互的操作')
     return auth.scopeOptions(identityOf(session), cluster, session.signal)
   }
@@ -120,7 +118,7 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
     collect: Collect,
     options: ScopeInputOptions = {},
   ): Promise<CollectedInput> {
-    const { preserveReference = false, preferActiveScope = false } = options
+    const { preserveReference = false } = options
     if (input.pathParams !== undefined && !isObject(input.pathParams)) throw new Error('pathParams 必须是对象')
     session.signal.throwIfAborted()
     const identity = identityOf(session)
@@ -134,10 +132,10 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
       params.set(names.tenant, tenant)
     }
     if (names.mohaOrganization !== undefined) {
-      const choices = [...new Set([tenant, identity.user?.name].filter(isBusinessTenant))]
+      const choices = [...new Set([tenant, identity.user.name].filter(isBusinessTenant))]
       const submitted = params.get(names.mohaOrganization)
       if (submitted === undefined) {
-        const organization = await askOnce(session, 'organization', async () =>
+        const organization = choices.length === 1 ? { id: tenant } : await askOnce(session, 'organization', async () =>
           choose(collect, { id: 'organization', question: '选择 Moha 组织', choices: choices.map(id => ({ id, name: id })) }))
         params.set(names.mohaOrganization, organization.id)
       } else if (typeof submitted !== 'string' || !choices.includes(submitted)) {
@@ -161,7 +159,7 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
         ? auth.scopeLocation(identity)?.cluster
         : auth.scopeWorkspace(identity, cluster)
       const active = activeLocation()
-      if (active !== undefined && (hint === undefined || hint === active || preferActiveScope)) {
+      if (active !== undefined && (hint === undefined || hint === active)) {
         return { id: active, name: active }
       }
       const choices = (await listOptions(session, agent, cluster)).filter(item => isBusinessTenant(item.id))
@@ -172,9 +170,10 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
         return suggested ?? { id: latest, name: latest }
       }
       const key = JSON.stringify([id, cluster, suggested?.id])
-      const selected = (choices.length === 1 ? choices[0] : undefined) ?? await askOnce(session, key, () => choose(collect, {
-        id, question: id === 'cluster' ? '选择集群' : '选择工作空间',
-        choices, preferred: suggested?.id ?? latest,
+      const automatic = suggested ?? (hint === undefined && choices.length === 1 ? choices[0] : undefined)
+      const selected = automatic ?? await askOnce(session, key, () => choose(collect, {
+        id, question: (hint === undefined ? '' : '指定目标无法唯一匹配，请重新') + (id === 'cluster' ? '选择集群' : '选择工作空间'),
+        choices, preferred: latest,
       }))
       session.signal.throwIfAborted()
       if (!preserveReference) {

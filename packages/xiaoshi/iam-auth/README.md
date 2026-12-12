@@ -43,7 +43,7 @@ On the Desktop surface the plugin registers one `xiaoshi:platform-scope` system 
 ##### Registered section text
 
 ```markdown
-The user selected this XiaoShi platform scope: {"tenant":"<tenant id>","cluster":"<cluster id>","workspace":"<workspace id>"}. Use these IDs as defaults for platform operations. Ask for any scope still required by the operation.
+The user selected this XiaoShi platform scope: {"tenant":"<tenant id>","cluster":"<cluster id>","workspace":"<workspace id>"}. Use these IDs as defaults for platform operations. Omit missing scope fields. The platform tool resolves them. Never override a target explicitly named by the user.
 ```
 
 #### Token effect

@@ -28,6 +28,10 @@ import {
   type PreparedRequest,
   type RouteSelector,
 } from '@xiaoshiai/dsh-gateway'
+import { resourceReport, quotaReport } from './reports.ts'
+import { readBillingQuotas } from './billing.ts'
+import { BUSINESS_PRESENTATION, isBusinessReport } from './business-report.ts'
+import { reportIdentity, taskStore } from './tasks.ts'
 import { resolveConfig, type Config } from './config.ts'
 import { monitoringParameters, readResourceMonitoring } from './monitoring.ts'
 import { isMonitoringReport, MONITORING_PRESENTATION } from './monitoring-report.ts'
@@ -39,10 +43,11 @@ import { sessionFor, type PlatformSession } from './session.ts'
 import { isUnset } from './values.ts'
 import {
   governedWorkflow,
+  resolveInstance,
   runWorkflow,
+  runCombinedWorkflow,
   workflowList,
   workflowStatus,
-  type PlannedStep,
   type RouteBinding,
   type SubmittedStep,
   type SubmitResult,
@@ -59,9 +64,12 @@ const selectorProperties = {
 }
 const inputProperties = {
   ...selectorProperties,
+  action: { type: 'string', enum: ['billing.quota.read', 'apps.instance.list', 'alerting.rule.list'],
+    description: 'Use a named read directly for 5-hour and weekly package windows, workspace instances, or an instance’s alerts (pathParams.instance or omit to resolve).' },
   pathParams: jsonObject,
   query: jsonObject,
   body: {},
+  preview: { type: 'boolean', description: 'Only prepare a read-only plan. No approval or submission.' },
   mediaType: str('JSON content type from the operation definition.'),
   ifMatch: str('Resource ETag when the operation requires If-Match.'),
   idempotencyKey: str('A client-generated key only for endpoints that support this header.'),
@@ -149,7 +157,15 @@ function registeredTool(
     parameters: { type: 'object', properties, required, additionalProperties: false },
     output: {
       schema: jsonObject,
-      render: (_args, result) => [{ type: 'text', text: JSON.stringify(result) }],
+      render: (_args, result) => {
+        if (isObject(result) && isBusinessReport(result.report) && ['list', 'detail'].includes(result.report.kind)) {
+          const { report, ...response } = result
+          return [{ type: 'text', text: JSON.stringify({ ...response, scope: report.scope, more: report.more }) }]
+        }
+        return [{ type: 'text', text: JSON.stringify(result) }]
+      },
+      presentationMeta: (_args, value) => isObject(value) && isBusinessReport(value.report)
+        ? { kind: BUSINESS_PRESENTATION, report: value.report } : null,
       ...presentation,
     },
     async execute(args: unknown, exec: ToolRunContext): Promise<unknown> {
@@ -170,7 +186,7 @@ function registeredTool(
  * @param fetchImpl - fetch implementation, for tests.
  * @returns the tool definitions.
  */
-export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchImpl?: typeof fetch | undefined): ToolDefinition[] {
+export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof fetch): ToolDefinition[] {
   const config = resolveConfig(rawConfig)
   const request = createTransport(config, fetchImpl)
   const catalog = createCatalog(config, request)
@@ -181,6 +197,7 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
   }
   const userQuestions = questionService
   const scopeInput = createScopeInput(auth)
+  const alerts = '/api/alerting/tenants/{tenant}/clusters/{cluster}/workspaces/{workspace}/instances/{instance}/alertrules'
 
   function runtime(session: PlatformSession, exec: ToolRunContext): WorkflowRuntime {
     let routes: Map<string, CatalogRoute> | undefined
@@ -197,7 +214,10 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
     }
     const client: WorkflowRuntime = {
       async collect(questions: QuestionCard[]): Promise<Record<string, string | undefined>> {
-        const { answers } = await ask(questions.map(({ acceptCustom: _acceptCustom, ...question }) => question))
+        const { answers } = await ask(questions.map(({ acceptCustom, ...question }) => ({
+          ...question, header: 'Rune · 补充信息',
+          form: { ...question.form, ...(acceptCustom ? { allowCustom: true } : {}) },
+        })))
         return Object.fromEntries(answers.map(answer => [answer.id,
           typeof answer.custom === 'string' ? answer.custom : answer.selected.length === 1 ? answer.selected[0] : undefined]))
       },
@@ -219,7 +239,15 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
         if (!isBusinessOperation(candidate, { template: true })) {
           throw new Error('该操作超出当前租户的 Rune 业务权限范围')
         }
-        const scoped = await scopeInput(entry, args, session, exec.agent, client.collect, options)
+        const scoped = await scopeInput(entry, args, session, exec.agent, questions => client.collect(questions), options)
+        if (entry.path.startsWith(alerts) && scoped.pathParams && isUnset(scoped.pathParams.instance)) {
+          const { tenant, cluster, workspace } = scoped.pathParams
+          scoped.pathParams.instance = await resolveInstance(client, { tenant, cluster, workspace }, undefined, undefined, '查看告警')
+        }
+        if (entry.path.startsWith(alerts) && ['POST', 'PUT'].includes(entry.method)
+          && (!isObject(scoped.body) || !isBusinessTenant(scoped.body.templateRef))) {
+          throw new Error('请在 Rune Console 的实例告警中选择告警模板和通知渠道')
+        }
         return options?.scopeOnly === true ? scoped : collectRequired(client, entry, scoped, options)
       },
       // Keep mirror endpoint discovery internal to the dataset wizard.
@@ -235,11 +263,14 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
           : { view: 'catalog' }
         return request(session, { path, query }, { limit: 4_000_000 })
       },
-      async submit(planned: readonly PlannedStep[], title: string): Promise<SubmitResult> {
-        if (!config.allowWrites()) throw new Error('该插件配置已禁用写入')
+      async submit(planned, title, options = {}): Promise<SubmitResult> {
+        if (!options.preview && !config.allowWrites()) throw new Error('该插件配置已禁用写入')
+        if (!planned.length || planned.length > 10) throw new Error('一次计划最多包含 10 个操作')
         const initial = await load()
         const steps = planned.map((step) => {
           const entry = select(initial, step.route)
+          if (entry.unsupported) throw new Error(entry.unsupported)
+          if (entry.service === 'billing' && !entry.path.endsWith(':quote')) throw new Error('请前往 Rune Console 办理账单和订阅变更')
           if (!isWrite(entry.method)) throw new Error('执行计划必须由写操作组成')
           assertNoSecrets(step.input.body)
           assertNoSecrets(step.input.query)
@@ -247,45 +278,77 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
           return { ...step, request: structuredClone(prepared), hash: contractHash(entry) }
         })
         const deploy = steps.length === 1 && steps[0]?.route.path === workspaceInstancesRoute && steps[0].request.method === 'POST'
-        const approve = deploy ? '批准并部署' : '确认执行'
-        const { answers } = await ask([{
-          id: 'confirm-platform-operation',
-          header: '平台操作',
-          question: title,
-          options: [{ label: approve }, { label: '取消操作' }],
-          detail: approvalDetails(title, steps),
-          intent: { kind: 'plan-review', approve, presentation: 'inline' },
-        }])
-        const answer = answers.find(item => item.id === 'confirm-platform-operation')
-        if (answer?.custom !== undefined || answer?.selected?.length !== 1 || answer.selected[0] !== approve) {
-          return { outcome: 'cancelled', steps: [] }
+        const detail = approvalDetails(title, steps)
+        if (options.preview) return {
+          outcome: 'preview', steps: [], report: { ...reportIdentity(session, config.apiserverUrl),
+            kind: 'preview', title, at: Date.now(), rows: [], plan: detail },
         }
-        const refreshed = await catalog(session, { force: true })
-        for (const step of steps) {
-          if (contractHash(select(refreshed, step.route)) !== step.hash) {
-            throw new Error('确认期间接口契约已变更，请刷新目录并重新发起操作')
+        const power = steps.length === 1 && steps[0]?.request.path.endsWith(':stop') ? '确认停止实例'
+          : steps.length === 1 && steps[0]?.request.path.endsWith(':start') ? '确认启动实例' : undefined
+        const approve = deploy ? '批准并部署' : power ? power : steps.some(step => step.request.method === 'DELETE') ? '确认删除'
+          : steps.length > 1 ? `批准全部 ${steps.length} 项操作` : '确认执行'
+        const revise = '修改配置'
+        const deadline = Date.now() + 300_000
+        if (!exec.agent) throw new Error('请从已登录的主会话发起操作')
+        const tasks = taskStore(ctx, session, config.apiserverUrl, request)
+        const task = await tasks.begin([exec.agent.id, exec.callId], title, steps, deadline)
+        let approved = false
+        try {
+          const { answers } = await ask([{
+            id: 'confirm-platform-operation',
+            header: '平台操作',
+            question: title,
+            options: [{ label: approve }, { label: '取消操作' }, ...(options.editable ? [{ label: revise }] : [])],
+            detail,
+            intent: { kind: 'plan-review', approve, presentation: 'inline', ...(options.editable ? { revise } : {}) },
+          }])
+          const answer = answers.find(item => item.id === 'confirm-platform-operation')
+          if (!answer || answer.custom !== undefined || !Array.isArray(answer.selected) || answer.selected.length !== 1) {
+            return { outcome: 'cancelled', steps: [] }
           }
+          if (options.editable && answer.selected[0] === revise) {
+            return { outcome: 'revise', steps: [] }
+          }
+          if (answer.selected[0] !== approve) {
+            return { outcome: 'cancelled', steps: [] }
+          }
+          const refreshed = await catalog(session, { force: true })
+          for (const step of steps) {
+            if (contractHash(select(refreshed, step.route)) !== step.hash) {
+              throw new Error('确认期间接口契约已变更，请刷新目录并重新发起操作')
+            }
+          }
+          if (!auth || auth.currentSession() !== session.identity || Date.now() >= deadline) {
+            throw new Error('本次审批已过期，请重新核对计划')
+          }
+          approved = true
+        } finally {
+          if (!approved) await task.discardDraft()
         }
         const results: SubmittedStep[] = []
-        for (const step of steps) {
+        for (const [index, step] of steps.entries()) {
+          await task.mark(index, 'unknown')
           try {
-            if (!config.allowWrites()) throw new Error('该插件配置已禁用写入')
+            session.signal.throwIfAborted()
+            if (!config.allowWrites() || auth.currentSession() !== session.identity || Date.now() >= deadline) {
+              throw new Error('写入权限或审批已失效')
+            }
             assertBusinessOperation(step.request, session.identity)
             const response = await request(session, step.request)
             results.push({ step: step.name, ...response })
           } catch (error) {
-            if ((error instanceof GatewayError && error.outcomeUnknown) || results.length) {
-              return {
-                outcome: error instanceof GatewayError && error.outcomeUnknown ? 'unknown' : 'partial',
-                failedStep: step.name,
-                message: error instanceof Error ? error.message : String(error),
-                steps: results,
-              }
+            const unknown = error instanceof GatewayError && error.outcomeUnknown
+            if (!unknown) await task.mark(index, 'failed')
+            return {
+              outcome: unknown ? 'unknown' : results.length ? 'partial' : 'failed',
+              failedStep: step.name, report: await task.report(),
+              message: unknown ? '执行结果待核对，请勿重复提交' : '操作未成功，请核对目标、权限和参数',
+              steps: results,
             }
-            throw error
           }
+          await task.mark(index, 'submitted', results[index]?.data)
         }
-        return { outcome: 'submitted', steps: results }
+        return { outcome: 'submitted', steps: results, report: await task.report() }
       },
     }
     return client
@@ -299,7 +362,7 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
       monitoringParameters, [], async (args, exec) => {
         const session = sessionFor(ctx, exec)
         return readResourceMonitoring(args, {
-          session, agent: exec.agent, resolveScope: scopeInput, collect: runtime(session, exec).collect, request,
+          session, agent: exec.agent, resolveScope: scopeInput, collect: questions => runtime(session, exec).collect(questions), request,
         })
       }, {
         render: (args, result) => {
@@ -352,48 +415,79 @@ export function createTools(ctx: Context, rawConfig?: Config | undefined, fetchI
     registeredTool('xiaoshi_call',
       'Read or start a user-confirmed Rune business JSON operation from xiaoshi_catalog. Call with the known parameters; the Host fills selected scope and asks the user in a choice card for missing scope or required inputs. Instance lists use compact paginated summaries. Use resultFields to narrow unusually large reads. Use xiaoshi_workflow for dataset creation, app deployment, and batch submission.',
       inputProperties, [], async (args, exec) => {
-        if (!args.operationId && (!args.method || !args.path)) throw new Error('请指定 operationId，或同时指定 method 和目录路径')
         const session = sessionFor(ctx, exec)
+        if (args.action !== undefined && (args.method || args.path || args.operationId || args.body !== undefined)) {
+          throw new Error('指定业务查询时请勿同时指定接口')
+        }
+        if (args.action === 'billing.quota.read') {
+          const quotas = await readBillingQuotas({ ...session, tenant: session.identity.tenant }, request, config.billingRefreshIntervalMs)
+          return { report: quotaReport(session, config.apiserverUrl, quotas) }
+        }
+        if (args.action === 'alerting.rule.list') args = { ...args, method: 'GET', path: alerts }
+        if (args.action === 'apps.instance.list') args = { ...args, method: 'GET', path: workspaceInstancesRoute }
+        if (!args.operationId && (!args.method || !args.path)) throw new Error('请指定 operationId，或同时指定 method 和目录路径')
         const routes = await catalog(session)
         const entry = findRoute(routes, selectorOf(args))
         const client = runtime(session, exec)
         const binding: RouteBinding = { method: entry.method, path: entry.path }
-        if (!isWrite(entry.method)) return client.read(binding, await client.input(binding, toInput(args)))
-        if (!config.allowWrites()) throw new Error('该插件配置已禁用写入')
+        if (!isWrite(entry.method)) {
+          const input = await client.input(binding, toInput(args))
+          const result = await client.read(binding, input)
+          const report = resourceReport(session, config.apiserverUrl, entry.path, input.pathParams ?? {}, redact(result.data), input.query)
+          return report ? { ...result, report } : result
+        }
+        if (!config.allowWrites() && args.preview !== true) throw new Error('该插件配置已禁用写入')
+        if (entry.service === 'billing' && !entry.path.endsWith(':quote')) throw new Error('请在 Rune Console 中办理账单和订阅变更')
         if (entry.unsupported) throw new Error(entry.unsupported)
         const knownWorkflow = governedWorkflow(entry, args)
         if (knownWorkflow) throw new Error(`该写操作由业务流程接管，请调用 xiaoshi_workflow，id=${knownWorkflow}`)
         const input = await client.input(binding, toInput(args))
         const workflow = governedWorkflow(entry, input)
         if (workflow) throw new Error(`该写操作由业务流程接管，请调用 xiaoshi_workflow，id=${workflow}`)
-        return client.submit([{ route: binding, input, name: `${entry.method} ${entry.path}` }],
-          `确认 ${entry.method} ${entry.path}`)
+        const verb = entry.method === 'DELETE' ? '删除' : entry.method === 'POST' ? '提交' : '更新'
+        const name = entry.summary || entry.path.split('/').filter(part => part && !part.startsWith('{')).slice(-1)[0] || entry.service
+        return client.submit([{ route: binding, input, name }], verb + ' · ' + name, { preview: args.preview === true })
       }),
     registeredTool('xiaoshi_workflow',
-      'Start a guided Rune workflow. For an app, call start with id apps.instance.create and pass the requested chart name or reference (for example ubuntu or system/golang) in fields.application. Set fields.name only when the user named the instance. The workflow collects scope and required settings, shows an inline plan, and submits after the user approves. For status, use the returned reference after submission or a known existing resource. Also supports datasets and batch jobs.',
+      'Start a guided Rune workflow. For an app, call start with id apps.instance.create and pass the requested chart name or reference (for example ubuntu or system/golang) in fields.application. Set fields.monitorAfter only if monitoring is requested after a single deployment or start. Set fields.name only when the user named the instance. The workflow collects scope and required settings, shows an inline plan, and submits after the user approves. For status, use the returned reference after submission or a known existing resource. Also supports datasets and batch jobs.',
       {
-        action: { type: 'string', enum: ['start', 'status'] },
-        id: str('Workflow ID, such as moha.dataset.create, apps.instance.create, batch.job.submit.'),
+        action: { type: 'string', enum: ['start', 'preview', 'status', 'recent'] },
+        taskId: str('Receipt ID to verify with status. Use recent to find interrupted tasks.'),
+        id: str('Workflow ID. Use apps.instance.start or apps.instance.stop with fields.instanceId or fields.name for power changes.'),
+        steps: {
+          type: 'array', minItems: 2, maxItems: 5,
+          description: 'Independent user-requested actions in one plan. Use with start or preview, instead of id and fields.',
+          items: { type: 'object', required: ['id', 'fields'], additionalProperties: false,
+            properties: { id: { type: 'string', enum: workflowList.map(item => item.id) }, fields: jsonObject } },
+        },
         fields: jsonObject,
         reference: jsonObject,
       }, ['action'], async (args, exec) => {
         const session = sessionFor(ctx, exec)
         const client = runtime(session, exec)
+        const tasks = taskStore(ctx, session, config.apiserverUrl, request)
+        if (args.action === 'recent') return { tasks: await tasks.recent() }
+        if (args.action === 'status' && typeof args.taskId === 'string') return { report: await tasks.refresh(args.taskId) }
         if (args.action === 'status') {
           return workflowStatus(client, { workflow: args.id, ...(isObject(args.reference) ? args.reference : {}) })
         }
-        if (args.action !== 'start') throw new Error('无效流程动作')
-        if (!config.allowWrites()) throw new Error('该插件配置已禁用写入')
+        const preview = args.action === 'preview'
+        if (!preview && args.action !== 'start') throw new Error('无效流程动作')
+        if (!preview && !config.allowWrites()) throw new Error('该插件配置已禁用写入')
         const fields = isObject(args.fields) ? args.fields : {}
         const tenant = session.identity.tenant?.id
         if (tenant === undefined) throw new Error('请先选择 Rune 业务租户')
         if (!isUnset(fields.tenant) && fields.tenant !== tenant) throw new Error('请先切换到目标业务租户')
-        const organizations = [...new Set([tenant, session.identity.user?.name].filter(isBusinessTenant))]
+        const organizations = [...new Set([tenant, session.identity.user.name].filter(isBusinessTenant))]
         if (!isUnset(fields.organization)
           && (typeof fields.organization !== 'string' || !organizations.includes(fields.organization))) {
           throw new Error('请使用当前租户或个人的 Moha 组织')
         }
-        return runWorkflow(client, { id: args.id, fields }, organizations)
+        if (Array.isArray(args.steps)) {
+          if (args.id !== undefined || args.fields !== undefined) throw new Error('请仅通过 steps 指定组合任务')
+          return runCombinedWorkflow(client, args.steps, organizations, preview)
+        }
+        return runWorkflow(client, { id: args.id, fields, preview }, organizations)
       }),
   ]
 }

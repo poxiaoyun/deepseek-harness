@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   GatewayError,
+  isBusinessTenant,
   isObject,
   segment,
   workspaceInstancesRoute,
@@ -30,6 +31,7 @@ export interface PlannedStep {
   readonly input: CollectedInput
   /** Step name shown in the confirmation card. */
   readonly name: string
+  readonly monitorAfter?: boolean
 }
 
 /** One executed step, with the gateway response attached. */
@@ -38,7 +40,8 @@ export type SubmittedStep = { readonly step: string } & GatewayResponse
 /** The outcome of one submitted plan. */
 export interface SubmitResult {
   /** Whether every step ran, the user cancelled, or a step failed. */
-  readonly outcome: 'submitted' | 'cancelled' | 'partial' | 'unknown'
+  readonly outcome: 'preview' | 'revise' | 'failed' | 'submitted' | 'cancelled' | 'partial' | 'unknown'
+  readonly report?: import('./business-report.ts').BusinessReport
   /** Steps that completed. */
   readonly steps: readonly SubmittedStep[]
   /** Name of the step that failed. */
@@ -60,7 +63,7 @@ export interface WorkflowRuntime {
   /** Read Apps catalog and version data for the deployment wizard. */
   readDeploymentChart(read: DeploymentChartRead): Promise<GatewayResponse>
   /** Confirm and submit one write plan. */
-  submit(planned: readonly PlannedStep[], title: string): Promise<SubmitResult>
+  submit(planned: readonly PlannedStep[], title: string, options?: { preview?: boolean; editable?: boolean }): Promise<SubmitResult>
 }
 
 /** One field a workflow fills, either from the model's input or from a question card. */
@@ -155,6 +158,11 @@ async function fill<T extends string>(
   input: Record<string, unknown>,
   fields: readonly (FillField & { readonly id: T })[],
 ): Promise<Record<T, string>> {
+  const resolved = { ...input }
+  for (const field of fields) {
+    if (isUnset(resolved[field.id]) && field.options?.length === 1) resolved[field.id] = field.options[0]?.label
+  }
+  input = resolved
   const missing = fields.filter(field => isUnset(input[field.id]))
   const answers = missing.length ? await runtime.collect(missing) : {}
   const filled = Object.fromEntries(fields.map((field) => {
@@ -190,13 +198,17 @@ async function datasetPlan(
   input: Record<string, unknown>,
   organizations: readonly string[],
 ): Promise<WorkflowPlan> {
-  // Always ask the operator to choose the source branch, even if the model supplied a preference.
   const empty = '创建空数据集'
   const mirror = '从已配置的镜像站同步'
   const sourceChoices = [empty, mirror].map(option)
-  if (input.source === 'mirror') sourceChoices.reverse()
-  const { source } = await fill(runtime, {}, [{ id: 'source', question: '选择数据集来源', options: sourceChoices }])
-  const { organization, name, visibility } = await fill(runtime, input, [
+  const preferred = input.source === 'empty' ? empty : input.source === 'mirror' || input.sourceRepository ? mirror : undefined
+  const sourceName = typeof input.sourceRepository === 'string' ? input.sourceRepository.split('/')[1] : undefined
+  const { source, organization, name, visibility } = await fill(runtime, {
+    ...input, source: preferred, visibility: input.visibility ?? 'private',
+    name: input.name ?? (preferred === mirror ? sourceName : undefined),
+    organization: input.organization ?? organizations[0],
+  }, [
+    { id: 'source', question: '选择数据集来源', options: sourceChoices },
     { id: 'organization', question: '选择当前租户或个人的 Moha 组织', options: organizations.map(option) },
     textField('name', '输入数据集名称'),
     { id: 'visibility', question: '选择可见性', options: ['private', 'internal', 'public'].map(option) },
@@ -323,7 +335,64 @@ function sameOperation(entry: CatalogEntry, binding: RouteBinding): boolean {
   return entry.method === binding.method && (entry.path === binding.path || entry.operationId === binding.operationId)
 }
 
+export async function resolveInstance(
+  runtime: WorkflowRuntime, pathParams: CollectedInput['pathParams'], requested: unknown, name: unknown, verb: string,
+): Promise<string> {
+  let instance = requested
+  if (instance === undefined) {
+    const { data } = await runtime.read({ method: 'GET', path: workspaceInstancesRoute }, { pathParams })
+    const items = isObject(data) && Array.isArray(data.items) ? data.items.filter(isObject) : []
+    const choices = new Map<string, string>()
+    for (const item of items) {
+      if (isBusinessTenant(item.id) && (!name || name === item.name || name === item.id)) {
+        choices.set((typeof item.name === 'string' ? item.name : item.id) + '（' + item.id + '）', item.id)
+      }
+    }
+    if (!choices.size) throw new Error('当前列表中没有匹配的实例，请核对目标后再试')
+    if (choices.size === 1 && isObject(data) && !data.continue && !data.hasMore && !data.next && items.length < 25
+      && (data.total === undefined || Number(data.total) === items.length)) {
+      instance = [...choices.values()][0]
+    } else {
+      const answer = await runtime.collect([{ id: 'instance', question: '选择要' + verb + '的实例',
+        options: [...choices.keys()].map(option) }])
+      instance = choices.get(answer.instance ?? '')
+    }
+  }
+  if (!isBusinessTenant(instance)) throw new Error('请核对目标实例')
+  return instance
+}
+
+function instanceAction(action: 'start' | 'stop'): WorkflowDefinition {
+  const verb = action === 'start' ? '启动' : '停止'
+  const binding = { method: 'PUT', path: readApp.path + ':' + action }
+  return {
+    id: 'apps.instance.' + action, service: 'apps', title: verb + '应用实例',
+    matches: entry => entry.method === binding.method && entry.path === binding.path,
+    async plan(runtime, fields) {
+      const params = Object.fromEntries(scope.map(key => [key, fields[key]]))
+      const resolved = await runtime.input(readApp, { pathParams: params }, { scopeOnly: true })
+      const instance = await resolveInstance(runtime, resolved.pathParams, fields.instanceId, fields.name, verb)
+      const pathParams = { ...resolved.pathParams, instance }
+      const { data } = await runtime.read(readApp, { pathParams })
+      if (!isObject(data) || (fields.name && fields.name !== instance && fields.name !== data.name)) {
+        throw new Error('实例名称与目标不符，请重新选择')
+      }
+      const phase = isObject(data.status) && typeof data.status.phase === 'string' ? data.status.phase : undefined
+      if ((phase === 'Running' && action === 'start') || (phase === 'Stopped' && action === 'stop')) {
+        throw new Error('目标实例已处于请求的状态，无需重复操作')
+      }
+      const title = verb + '实例 · ' + instance
+      const input = await runtime.input(binding, { pathParams }, { preserveReference: true })
+      return { title, steps: [{ route: binding, input, name: title + (phase ? '（当前 ' + phase + '）' : '') }],
+        reference: { ...resolved.pathParams, instanceId: instance } }
+    },
+    status: (runtime, reference) => resourceStatus(runtime, reference, readApp, 'instance'),
+  }
+}
+
 const definitions: WorkflowDefinition[] = [
+  instanceAction('start'),
+  instanceAction('stop'),
   {
     id: 'moha.dataset.create',
     service: 'moha',
@@ -421,14 +490,24 @@ async function selectWorkflow(runtime: WorkflowRuntime, id: unknown, question: s
  */
 export async function runWorkflow(
   runtime: WorkflowRuntime,
-  input: { readonly id?: unknown; readonly fields?: Record<string, unknown> | undefined },
+  input: { readonly id?: unknown; readonly fields?: Record<string, unknown> | undefined; preview?: boolean },
   organizations: readonly string[],
 ): Promise<SubmitResult & { reference?: Record<string, unknown> }> {
   const definition = await selectWorkflow(runtime, input.id, '选择要发起的 Rune 业务流程')
-  const plan = await definition.plan(runtime, input.fields ?? {}, organizations)
+  let plan = await definition.plan(runtime, input.fields ?? {}, organizations)
+  let result: SubmitResult
+  for (;;) {
+    const editable = definition.id === 'apps.instance.create'
+    const monitor = input.fields?.monitorAfter === true && (editable || definition.id === 'apps.instance.start')
+    const steps = monitor ? plan.steps.map(step => ({ ...step, monitorAfter: true })) : plan.steps
+    result = await runtime.submit(steps, plan.title, { preview: input.preview === true, editable })
+    if (result.outcome !== 'revise') break
+    const previous = plan.steps[0]?.input
+    if (!previous || !isObject(previous.body)) throw new Error('部署草稿已失效')
+    plan = await planDeployment(runtime, { ...previous.pathParams, body: previous.body, query: previous.query }, createApp, true)
+  }
+  if (result.outcome === 'cancelled' || result.outcome === 'preview') return result
   const reference: Record<string, unknown> = { ...plan.reference, workflow: definition.id }
-  const result = await runtime.submit(plan.steps, plan.title)
-  if (result.outcome === 'cancelled') return result
   const generation = stepData(result.steps[1])?.syncGeneration
   if (typeof generation === 'number' && Number.isSafeInteger(generation)) reference.generation = generation
   if (definition.id === 'batch.job.submit') {
@@ -447,4 +526,36 @@ export async function runWorkflow(
 export async function workflowStatus(runtime: WorkflowRuntime, reference: Record<string, unknown> = {}): Promise<unknown> {
   const definition = await selectWorkflow(runtime, reference.workflow, '选择要查询状态的 Rune 业务流程')
   return definition.status(runtime, { ...reference, workflow: definition.id })
+}
+
+/** Prepare every independent task before asking once. A failed step stops all subsequent writes. */
+export async function runCombinedWorkflow(
+  runtime: WorkflowRuntime, items: unknown[], organizations: readonly string[], preview: boolean,
+) {
+  if (items.length < 2 || items.length > 5) throw new Error('组合任务一次支持 2 至 5 项业务操作')
+  const entries = items.map((item) => {
+    if (!isObject(item) || typeof item.id !== 'string' || !isObject(item.fields)) throw new Error('组合任务缺少业务参数')
+    const definition = definitions.find(entry => entry.id === item.id)
+    if (!definition) throw new Error('组合任务包含未支持的操作')
+    const { tenant, organization } = item.fields
+    if (tenant !== undefined && tenant !== organizations[0]) throw new Error('组合任务不能跨租户执行')
+    if (organization !== undefined && (typeof organization !== 'string' || !organizations.includes(organization))) {
+      throw new Error('请选择当前租户或个人组织')
+    }
+    return { definition, fields: item.fields }
+  })
+  const steps: PlannedStep[] = []
+  const references: Record<string, unknown>[] = []
+  const targets = new Set<string>()
+  for (const { definition, fields } of entries) {
+    const plan = await definition.plan(runtime, fields, organizations)
+    const ref = plan.reference
+    const key = JSON.stringify([definition.service, ref.cluster, ref.workspace, ref.organization, ref.instanceId ?? ref.name])
+    if (targets.has(key)) throw new Error('同一目标有重复或冲突操作，请合并后重试')
+    targets.add(key)
+    references.push({ ...ref, workflow: definition.id })
+    for (const step of plan.steps) steps.push({ ...step, name: plan.title + ' · ' + step.name })
+  }
+  const result = await runtime.submit(steps, `组合计划 · ${entries.length} 项任务，失败时停止后续操作`, { preview })
+  return result.outcome === 'submitted' ? { ...result, references } : result
 }

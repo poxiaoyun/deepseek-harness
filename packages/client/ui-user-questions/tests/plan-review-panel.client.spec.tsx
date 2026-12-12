@@ -230,13 +230,13 @@ describe('planReviewOf', () => {
 })
 
 describe('PlanReviewPanel', () => {
-  it.each(['确认执行', '取消操作'])('shows the inline plan and sends %s directly to the workflow', async (label) => {
+  it.each(['确认执行', '取消操作', '修改配置'])('shows the inline plan and sends %s directly to the workflow', async (label) => {
     const question = questions()[0]!
     const { carrier, answer, cancel } = wait([{
       ...question,
       detail: '**部署计划 · Ubuntu 开发环境**\n\n- 集群 · 开发集群\n- 资源规格 · 小型 CPU',
-      options: [{ label: '确认执行' }, { label: '取消操作' }],
-      intent: { kind: 'plan-review', approve: '确认执行', presentation: 'inline' },
+      options: [{ label: '确认执行' }, { label: '取消操作' }, { label: '修改配置' }],
+      intent: { kind: 'plan-review', approve: '确认执行', presentation: 'inline', revise: '修改配置' },
     }])
     const renderSlot = vi.fn(() => null)
     render(<QuestionComposer matched={carrier} {...kit} renderSlot={renderSlot} />)

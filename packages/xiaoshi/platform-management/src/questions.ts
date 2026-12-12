@@ -1,5 +1,6 @@
 /** Question cards: the missing-value collector that fills one operation before it is prepared. */
 
+import { randomUUID } from 'node:crypto'
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions'
 import {
   dereference,
@@ -55,8 +56,6 @@ export interface CollectOptions {
   readonly workflowBodyFields?: Record<string, unknown> | undefined
   /** Whether an already-confirmed scope is reused instead of re-asked. */
   readonly preserveReference?: boolean | undefined
-  /** Keep the current deployment target ahead of conversation hints. */
-  readonly preferActiveScope?: boolean | undefined
 }
 
 /** One question card plus the mutation that applies its answer. */
@@ -111,7 +110,6 @@ interface AddField {
   key?: string
   schema?: unknown
   description?: string | undefined
-  json?: boolean
 }
 
 /**
@@ -137,7 +135,7 @@ export async function collectRequired(
   const inputRecord: Record<string, unknown> = input
   const fields = new Map<string, FieldCard>()
 
-  function add({ id, name, question, target, key = name, schema: rawSchema, description, json = false }: AddField): void {
+  function add({ id, name, question, target, key = name, schema: rawSchema, description }: AddField): void {
     const resolved = dereference(entry.document, rawSchema)
     const schema = isObject(resolved) ? resolved : {}
     const alternatives = list(schema.anyOf ?? schema.oneOf)
@@ -156,10 +154,17 @@ export async function collectRequired(
     const choices: Map<string, unknown> | undefined = values.length
       ? new Map(values.map(entry => [String(entry), entry]))
       : types.includes('boolean') ? new Map<string, unknown>([['true', true], ['false', false]]) : undefined
-    const parseJson = json || schema.properties !== undefined || schema.additionalProperties !== undefined
+    if (choices?.size === 1) {
+      Object.defineProperty(target, key, { value: [...choices.values()][0], enumerable: true, writable: true, configurable: true })
+      return
+    }
+    const parseJson = schema.properties !== undefined || schema.additionalProperties !== undefined
       || types.some(type => ['integer', 'number', 'array', 'object'].includes(String(type)))
     const schemaDescription = typeof schema.description === 'string' ? schema.description : undefined
-    const detail = description ?? schemaDescription ?? (parseJson && !choices ? '请输入符合接口要求的 JSON 值。' : undefined)
+    if (parseJson && !choices && !types.some(type => type === 'integer' || type === 'number')) {
+      throw new Error('这项配置需要复杂参数，请在 Rune Console 中完成配置')
+    }
+    const detail = description ?? schemaDescription
     fields.set(id, {
       card: {
         id,
@@ -170,7 +175,8 @@ export async function collectRequired(
       apply(text: string | undefined): void {
         if (typeof text !== 'string' || !text.trim()) throw new Error(`必填参数 ${name} 未填写，操作已停止`)
         if (choices && !choices.has(text)) throw new Error(`无效选项 ${name}`)
-        const parsed: unknown = choices ? choices.get(text) : parseJson ? JSON.parse(text) : text
+        const parsed: unknown = choices ? choices.get(text) : parseJson ? Number(text) : text
+        if (parseJson && !choices && !Number.isFinite(parsed)) throw new Error('请输入有效的数字')
         if ((parsed === null && !nullable) || (nonempty && isUnset(parsed))) {
           throw new Error(`必填参数 ${name} 未填写，操作已停止`)
         }
@@ -180,19 +186,20 @@ export async function collectRequired(
   }
 
   const headers = new Map([['if-match', 'ifMatch'], ['idempotency-key', 'idempotencyKey']])
-  const labels: Record<string, string> = { path: '路径参数', query: '查询参数', header: '请求头' }
+  const labels: Record<string, string> = { name: '名称', description: '描述', replicas: '副本数', instance: '实例', job: '任务' }
   for (const { name, in: location, required, schema, description } of parametersOf(entry)) {
     if (!required || name === undefined) continue
     const header = location === 'header' ? headers.get(name.toLowerCase()) : undefined
     const target = location === 'path' ? pathParams : location === 'query' ? query : header ? inputRecord : undefined
     if (target === undefined) continue
-    const label = labels[location ?? ''] ?? ''
-    add({ id: `${location}-${name}`, name, question: `填写${label} ${name}`, target, key: header ?? name, schema, description })
+    if (header === 'idempotencyKey' && !inputRecord[header]) inputRecord[header] = randomUUID()
+    if (header && !inputRecord[header]) throw new Error('缺少平台版本或请求标识，请重新获取资源后再试')
+    add({ id: `${location}-${name}`, name, question: labels[name] ?? name, target, key: header ?? name, schema, description })
   }
   for (const match of entry.path.matchAll(/\{([^{}]+)\}/g)) {
     const name = match[1]
     if (name === undefined) continue
-    add({ id: `path-${name}`, name, question: `填写路径参数 ${name}`, target: pathParams })
+    add({ id: `path-${name}`, name, question: labels[name] ?? name, target: pathParams })
   }
 
   async function collectFields(): Promise<void> {
@@ -217,17 +224,26 @@ export async function collectRequired(
   const requiredSchema = bodySchema === undefined ? workflowSchema : { allOf: [bodySchema, workflowSchema] }
 
   function addBodyFields(schema: unknown, value: unknown, path: string[] = []): void {
+    if (path.length > 16) throw new Error('配置层级过深，请在 Rune Console 中完成')
     const { required, properties, items } = bodyFields(entry.document, schema)
     if (Array.isArray(value)) {
-      value.forEach((child, index) => items.forEach(item => addBodyFields(item, child, [...path, String(index)])))
+      value.forEach((child, index) => {
+        for (const item of items) addBodyFields(item, child, [...path, String(index)])
+      })
     } else if (isObject(value)) {
       for (const key of required) {
+        const child = dereference(entry.document, properties.get(key))
+        if (!Object.hasOwn(value, key) && isObject(child) && child.type === 'object' && !secretField(key)
+          && bodyFields(entry.document, child).required.size > 0) {
+          Object.defineProperty(value, key, { value: {}, enumerable: true, writable: true, configurable: true })
+          continue
+        }
         const field = [...path, key]
         const id = field.map(part => part.replaceAll('~', '~0').replaceAll('/', '~1')).join('/')
         add({
           id: `body-${id}`,
           name: field.join('.'),
-          question: `填写请求体字段 ${field.join('.')}`,
+          question: labels[key] ?? field.join(' · '),
           target: value,
           key,
           schema: properties.get(key),
@@ -245,7 +261,7 @@ export async function collectRequired(
   input.body = structuredClone(input.body)
   if ((input.body === undefined || (input.body === null && requireBody)) && (requireBody || definitionRecord?.required)) {
     if (bodyFields(entry.document, requiredSchema).required.size) input.body = {}
-    else add({ id: 'request-body', name: 'body', question: '填写明确要提交的 JSON 请求体', target: inputRecord, json: true })
+    else throw new Error('平台没有声明可填写的必填项，请在 Rune Console 中完成参数配置')
   }
   addBodyFields(requiredSchema, input.body)
   while (fields.size) {

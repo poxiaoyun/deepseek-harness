@@ -66,6 +66,8 @@ export interface PlanReview {
   approve: QuestionOption
   /** The option that declines it; absent when the asker offered no other option. */
   decline?: QuestionOption
+  /** Optional action returning to the editable draft. */
+  revise?: QuestionOption
 }
 
 /**
@@ -74,7 +76,7 @@ export interface PlanReview {
  *
  * The card offers approval and a return to the composer for change requests.
  * It accepts one question carrying the plan as detail and the named approve
- * option, with at most one alternative and no multi-select. Larger choices
+ * option, one optional decline action and an optional inline edit action. Larger choices
  * remain in the generic question flow.
  *
  * @param questions - the request's whole question batch.
@@ -88,10 +90,12 @@ export function planReviewOf(questions: readonly QuestionItem[]): PlanReview | u
   if (intent?.kind !== 'plan-review' || question.detail === undefined) return undefined
   if (question.multiSelect === true) return undefined
   const options = question.options ?? []
-  if (options.length > 2) return undefined
+  const revise = intent.presentation === 'inline' && intent.revise !== intent.approve
+    ? options.find(option => option.label === intent.revise) : undefined
+  if (options.length > (revise ? 3 : 2)) return undefined
   const approve = options.find(option => option.label === intent.approve)
   if (approve === undefined) return undefined
-  const decline = options.find(option => option.label !== intent.approve)
+  const decline = options.find(option => option.label !== intent.approve && option !== revise)
   return {
     id: question.id,
     question: question.question,
@@ -99,6 +103,7 @@ export function planReviewOf(questions: readonly QuestionItem[]): PlanReview | u
     ...(intent.presentation === 'inline' ? { presentation: intent.presentation } : {}),
     ...(intent.callId === undefined ? {} : { callId: intent.callId }),
     approve,
+    ...(revise ? { revise } : {}),
     ...(decline === undefined ? {} : { decline }),
   }
 }

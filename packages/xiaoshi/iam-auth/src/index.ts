@@ -229,7 +229,7 @@ export function apply(ctx: Context, config: Config): void {
           const tenant = desktopSession.get()?.tenant
           if (tenant === undefined) return ''
           const current = JSON.stringify({ tenant: tenant.id, ...desktopSession.location() })
-          return `The user selected this XiaoShi platform scope: ${current}. Use these IDs as defaults for platform operations. Ask for any scope still required by the operation.`
+          return `The user selected this XiaoShi platform scope: ${current}. Use these IDs as defaults for platform operations. Omit missing scope fields. The platform tool resolves them. Never override a target explicitly named by the user.`
         },
       }), 'xiaoshi-iam-auth: platform scope')
     })
@@ -292,7 +292,7 @@ function mountWeb(
       // Token launch URLs and QR sign-in links keep their own flows.
       if (url.searchParams.has('token') || url.searchParams.has('login')) return next()
       if (hasSession(request)) return next()
-      if (response.destroyed || request.socket?.destroyed) return
+      if (response.destroyed || request.socket.destroyed) return
       respondHtml(response, page({ formAction: formActionFromRoot }), {
         headOnly: request.method === 'HEAD',
       })
@@ -317,7 +317,7 @@ function mountWeb(
           response.end()
           return
         }
-        const client = request.socket?.remoteAddress ?? 'unknown'
+        const client = request.socket.remoteAddress ?? 'unknown'
         let form: URLSearchParams
         try {
           form = new URLSearchParams(await readBody(request))
@@ -362,7 +362,7 @@ function mountWeb(
       kind: 'exact',
       path: logoutPath,
       auth: 'anonymous',
-      handler: async (request, response) => {
+      handler: (request, response) => {
         const cookie = requestCookies(request.headers).get(cfg.cookieName)
         if (cookie !== undefined) webSessions.end(cookie)
         response.writeHead(303, {

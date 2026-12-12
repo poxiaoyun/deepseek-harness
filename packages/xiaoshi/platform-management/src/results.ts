@@ -27,18 +27,23 @@ export function assertNoSecrets(value: unknown): void {
  */
 export function safeResult(value: unknown): unknown {
   const redacted = redact(value)
-  const size = Buffer.byteLength(JSON.stringify(redacted) ?? '')
+  if (redacted === undefined) return undefined
+  const size = Buffer.byteLength(JSON.stringify(redacted))
   if (size <= 42_000) return redacted
   const result = isObject(redacted) ? redacted : undefined
+  if (result && Array.isArray(result.steps) && isObject(result.report)) {
+    const compact = { ...result, truncated: true, steps: result.steps.filter(isObject).map(({ step, status }) => ({ step, status })) }
+    if (Buffer.byteLength(JSON.stringify(compact)) <= 42_000) return compact
+  }
   const data = result !== undefined && isObject(result.data) ? result.data : undefined
   const items: unknown[] | undefined = data !== undefined && Array.isArray(data.items) ? data.items : undefined
   if (result !== undefined && data !== undefined && items !== undefined) {
     const { items: _items, continue: _cursor, ...page } = data
     const sample: unknown[] = []
-    const pageBytes = Buffer.byteLength(JSON.stringify(page) ?? '')
+    const pageBytes = Buffer.byteLength(JSON.stringify({ ...result, data: page }))
     let totalBytes = pageBytes
     for (const item of items) {
-      totalBytes += 1 + Buffer.byteLength(JSON.stringify(item) ?? '')
+      totalBytes += 1 + Buffer.byteLength(JSON.stringify(item))
       if (totalBytes > 37_000) break
       sample.push(item)
     }
@@ -55,7 +60,7 @@ export function safeResult(value: unknown): unknown {
   }
   if (result !== undefined) {
     const { data: _data, ...metadata } = result
-    if (Object.keys(metadata).length && Buffer.byteLength(JSON.stringify(metadata) ?? '') <= 38_000) {
+    if (Object.keys(metadata).length && Buffer.byteLength(JSON.stringify(metadata)) <= 38_000) {
       return { ...metadata, truncated: true, message: '响应过大，请缩小查询范围或分页。' }
     }
   }
@@ -88,7 +93,7 @@ function appendField(lines: string[], label: string, value: unknown): void {
     }
   }
   const display = typeof value === 'string' && value !== '' ? value : JSON.stringify(value)
-  lines.push(`- **${inlineText(label)}** · ${inlineText(display ?? '')}`)
+  lines.push(`- **${inlineText(label)}** · ${inlineText(display)}`)
 }
 
 function appendDeployment(lines: string[], body: Record<string, unknown>): void {
@@ -118,7 +123,7 @@ function appendDeployment(lines: string[], body: Record<string, unknown>): void 
  */
 export function approvalDetails(title: string, steps: readonly ApprovalStep[]): string {
   const lines = [`**${inlineText(title)}**`]
-  steps.forEach(({ request, input, name, route }, index) => {
+  steps.forEach(({ request, input, name, route, monitorAfter }, index) => {
     lines.push('', `**${index + 1}. ${inlineText(name)}**`, '')
     for (const [key, value] of Object.entries(input.pathParams ?? {})) {
       appendField(lines, scopeLabels.get(key) ?? key, value)
@@ -126,12 +131,15 @@ export function approvalDetails(title: string, steps: readonly ApprovalStep[]): 
     if (route.path === workspaceInstancesRoute && request.method === 'POST' && isObject(request.body)) {
       appendDeployment(lines, request.body)
     } else {
-      appendField(lines, '接口', `${request.method} ${request.path}`)
+      if (request.path.endsWith(':stop')) lines.push('停止后，当前连接和正在运行的服务可能中断。')
+      if (request.method === 'DELETE') lines.push('删除后资源可能无法恢复，请核对目标。')
+      if (isObject(request.body) && request.body.visibility === 'public') lines.push('公开后，其他用户将能访问该资源。')
+      if (!request.path.endsWith(':start') && !request.path.endsWith(':stop')) appendField(lines, '操作目标', request.path)
       appendField(lines, '操作参数', request.body)
-      if (request.body !== undefined) appendField(lines, '请求格式', request.mediaType)
     }
+    if (monitorAfter) lines.push('实例运行后自动展示资源监控。')
     if (Object.keys(request.query).length) appendField(lines, '查询参数', request.query)
-    if (Object.keys(request.headers).length) appendField(lines, '请求标头', request.headers)
+    if (request.headers['if-match']) appendField(lines, '资源版本', request.headers['if-match'])
   })
   const plan = lines.join('\n')
   if (Buffer.byteLength(plan) > 18_000) throw new Error('操作计划过大，无法在对话中完整确认')

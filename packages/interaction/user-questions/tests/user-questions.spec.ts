@@ -325,6 +325,17 @@ describe('UserQuestionService', () => {
     expect(p.ask).not.toHaveBeenCalled()
   })
 
+  it('rejects ambiguous or missing revision choices before sending an inline review', async () => {
+    const ctx = new Context()
+    await ctx.plugin(UserQuestionService)
+    for (const revise of ['Approve', 'Not offered']) {
+      await expect(ctx.userQuestions.ask({ questions: [{
+        id: 'review', question: 'Deploy?', detail: 'Ubuntu', options: [{ label: 'Approve' }, { label: 'Edit' }],
+        intent: { kind: 'plan-review', presentation: 'inline', approve: 'Approve', revise },
+      }] })).rejects.toMatchObject({ code: 'BAD_INTENT' })
+    }
+  })
+
   it('rejects a plan-review intent on a question carrying no plan to review', async () => {
     const ctx = new Context()
     await ctx.plugin(UserQuestionService)

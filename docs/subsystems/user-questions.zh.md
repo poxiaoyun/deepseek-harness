@@ -43,6 +43,10 @@ type AskUserQuestionIntent = {
   approve: string
   /** Logged tool invocation whose arguments contain the reviewed plan. */
   callId?: ToolCallId
+  /** Show the complete decision in the conversation composer. */
+  presentation?: 'inline'
+  /** Optional non-approving action to revise an inline plan. */
+  revise?: string
 } | {
   /** A blocking permission decision with fixed actions and no free-text answer. */
   kind: 'approval'
@@ -78,6 +82,8 @@ interface AskUserQuestionItem {
   detail?: string
   /** Optional short heading/group label. */
   header?: string
+  /** Group required fields in a single form, optionally prefilling the current value. */
+  form?: { value?: string; allowCustom?: boolean }
   /** Optional choices the UI can render as a menu. */
   options?: AskUserQuestionOption[]
   /** Whether more than one option may be selected. Defaults to single-select. */
