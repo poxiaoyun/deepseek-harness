@@ -26,6 +26,16 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('distinguishes an accepted operation awaiting processing from unsent steps', () => {
+  const call = vi.fn<ChannelConnection['rpc']['call']>()
+  render(<BusinessView initial={{
+    kind: 'task', title: '同步计划', owner: 'member', origin: 'https://rune.fixture.test', tenant: 'team',
+    at: Date.now(), rows: [{ name: 'Mirror', state: 'submitted', phase: 'pending' }, { name: 'Next', state: 'pending' }],
+  }} connection={{ rpc: { call } }} t={t} />)
+  expect(screen.getByText('submitted · waitingStatus')).toBeDefined()
+  expect(screen.getByText('pending')).toBeDefined()
+})
+
 it('polls only the approved receipt and stops when its target is running', async () => {
   const call = setup()
   expect(screen.getByText('submitted · Starting')).toBeDefined()

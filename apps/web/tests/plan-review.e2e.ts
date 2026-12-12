@@ -38,6 +38,18 @@ const TEMPORARY_EXPECTED = fileURLToPath(new URL('./expected/plan-review/tempora
 const INLINE_EXPECTED = fileURLToPath(new URL('./expected/plan-review/inline.expected.md', import.meta.url))
 const MODE = webSnapshotMode()
 
+// Plan reviews run inside the workspace. The Web IAM login form has a separate Rune scenario.
+let root: string
+let patch: string
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), 'rune-plan-review-'))
+  patch = join(root, 'desktop.patch.yml')
+  await writeFile(patch, '- id: xiaoshi-iam-auth\n  config:\n    mode: desktop\n    apiserverUrl: http://127.0.0.1:1\n')
+})
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true })
+})
+
 // One command line: /plan enters plan mode and submits the rest as the turn's
 // message. The task is deliberately self-contained (nothing to explore in a
 // fresh workspace) so the recorded turn is a plan and its review, and the
@@ -56,7 +68,10 @@ describe('web e2e: plan review takeover round trip', () => {
   let reviewedSession: SessionId
 
   beforeAll(async () => {
-    scaffold = await launchWebScaffold(MODE === 'record' ? {} : { replayFixture: FIXTURE, paceMs: 15, compareReplaySession: true })
+    scaffold = await launchWebScaffold({
+      extraOverlayPath: patch,
+      ...MODE === 'record' ? {} : { replayFixture: FIXTURE, paceMs: 15, compareReplaySession: true },
+    })
     scaffold.ctx.on('session/event', (_session, event: SessionEvent) => { sessionEvents.push(event) })
     browser = await chromium.launch()
     // English page: the decision copy is the surface under test, and the
@@ -107,7 +122,8 @@ describe('web e2e: plan review takeover round trip', () => {
     const selectedRow = page.locator('[role="treeitem"][aria-selected="true"]')
     await expect.poll(() => selectedRow.locator('[data-state="warning"]').count(), { timeout: 10_000 }).toBe(1)
     await expect.poll(() => selectedRow.getByText('Plan awaiting review', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
-    await expect.poll(() => selectedRow.getByText('Plan review', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
+    const badge = selectedRow.getByText('Pending approval', { exact: true })
+    await expect.poll(() => badge.getAttribute('data-tone'), { timeout: 10_000 }).toBe('success')
     expect(await selectedRow.getByText('now', { exact: true }).count()).toBe(0)
 
     if (MODE !== 'record') {
@@ -149,6 +165,7 @@ describe('web e2e: plan review takeover round trip', () => {
     const results = sessionEvents.filter(e => e.type === 'tool/result')
     expect(JSON.stringify(results.at(-1))).toContain('Plan approved')
     await expect.poll(() => page.getByText('DONE', { exact: true }).count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(1)
+    expect(await badge.count()).toBe(0)
     // Card gone; regular input restored.
     expect(await page.locator('[data-plan-review-key]').count()).toBe(0)
     await expect.poll(() => selectedRow.getByText('Plan awaiting review', { exact: true }).count()).toBe(0)
@@ -349,7 +366,7 @@ describe.skipIf(MODE === 'record')('web e2e: pending plan review across Sidebar 
   }
 
   beforeAll(async () => {
-    scaffold = await launchWebScaffold({})
+    scaffold = await launchWebScaffold({ extraOverlayPath: patch })
     planned = await seedSession(scaffold, await readFile(FIXTURE, 'utf8'), 'plan-review-seat-planned')
     other = await seedSession(scaffold, await readFile(FRESH_SESSION_FIXTURE, 'utf8'), 'plan-review-seat-other')
     browser = await chromium.launch()
@@ -399,9 +416,6 @@ describe.skipIf(MODE === 'record')('web e2e: pending plan review across Sidebar 
 })
 
 it.skipIf(MODE === 'record')('reviews a Rune deployment inline and approves without opening a document', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'rune-plan-review-'))
-  const patch = join(root, 'desktop.patch.yml')
-  await writeFile(patch, '- id: xiaoshi-iam-auth\n  config:\n    mode: desktop\n    apiserverUrl: http://127.0.0.1:1\n')
   let scaffold: WebScaffold | undefined
   let browser: Browser | undefined
   const controller = new AbortController()
@@ -491,7 +505,6 @@ it.skipIf(MODE === 'record')('reviews a Rune deployment inline and approves with
     controller.abort()
     await browser?.close()
     await scaffold?.close()
-    await rm(root, { recursive: true, force: true })
   }
 }, 60_000)
 
@@ -502,7 +515,9 @@ describe('web e2e: dismissed plan history', () => {
     const replayOverride = join(replayRoot, 'replay.override.json')
     const script = deriveReplayScript(parseSessionLog(await readFile(FIXTURE, 'utf8')))
     await writeFile(replayOverride, JSON.stringify(script.slice(0, 1)))
-    const scaffold = await launchWebScaffold({ replayFixture: FIXTURE, replayOverride, compareReplaySession: false, paceMs: 15 })
+    const scaffold = await launchWebScaffold({
+      extraOverlayPath: patch, replayFixture: FIXTURE, replayOverride, compareReplaySession: false, paceMs: 15,
+    })
     let browser: Browser | undefined
     const events: SessionEvent[] = []
     scaffold.ctx.on('session/event', (_session, event: SessionEvent) => { events.push(event) })

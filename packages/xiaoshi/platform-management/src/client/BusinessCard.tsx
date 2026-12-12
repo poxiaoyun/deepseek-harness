@@ -80,6 +80,9 @@ export function BusinessView({ initial, connection, t }: CardProps & { initial: 
     JSON.stringify({ scope: { ...report.scope, tenant: report.tenant, instance: selected }, rangeMinutes: 1440 }), 0, t('failed'))
   const labels = new Map([
     ['submitted', t('submitted')], ['pending', t('pending')], ['unknown', t('unknown')], ['failed', t('taskFailed')],
+  ])
+  const phases = new Map([
+    ['pending', t('waitingStatus')], ['failed', t('taskFailed')],
     ['unavailable', t('verifyLater')], ['not_found', t('notFound')], ['observed', t('observed')],
   ])
   return <section ref={root} className={css.card} aria-label={report.title}>
@@ -98,7 +101,7 @@ export function BusinessView({ initial, connection, t }: CardProps & { initial: 
         <div className={css.main}>{row.name}{row.detail && <small>{row.detail}</small>}</div>
         <span className={css.status} data-state={row.state}>
           {report.kind === 'task' ? labels.get(row.state) ?? row.state : row.state}
-          {row.phase && ' · ' + (labels.get(row.phase) ?? row.phase)}
+          {row.phase && ' · ' + (phases.get(row.phase) ?? row.phase)}
         </span>
         {row.progress !== undefined && <progress value={row.progress} max={1} aria-label={row.name} />}
         {row.instance && report.scope && <Button variant="outline" size="sm"

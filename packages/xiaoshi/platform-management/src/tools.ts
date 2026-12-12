@@ -240,9 +240,11 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
           throw new Error('该操作超出当前租户的 Rune 业务权限范围')
         }
         const scoped = await scopeInput(entry, args, session, exec.agent, questions => client.collect(questions), options)
-        if (entry.path.startsWith(alerts) && scoped.pathParams && isUnset(scoped.pathParams.instance)) {
+        const instanceRoute = entry.path.startsWith(workspaceInstancesRoute + '/{instance}') || entry.path.startsWith(alerts)
+        if (instanceRoute && !options?.scopeOnly && scoped.pathParams && isUnset(scoped.pathParams.instance)) {
           const { tenant, cluster, workspace } = scoped.pathParams
-          scoped.pathParams.instance = await resolveInstance(client, { tenant, cluster, workspace }, undefined, undefined, '查看告警')
+          const action = isWrite(entry.method) ? '操作' : '查询'
+          scoped.pathParams.instance = await resolveInstance(client, { tenant, cluster, workspace }, undefined, undefined, action)
         }
         if (entry.path.startsWith(alerts) && ['POST', 'PUT'].includes(entry.method)
           && (!isObject(scoped.body) || !isBusinessTenant(scoped.body.templateRef))) {
@@ -469,7 +471,13 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
         if (args.action === 'recent') return { tasks: await tasks.recent() }
         if (args.action === 'status' && typeof args.taskId === 'string') return { report: await tasks.refresh(args.taskId) }
         if (args.action === 'status') {
-          return workflowStatus(client, { workflow: args.id, ...(isObject(args.reference) ? args.reference : {}) })
+          const result = await workflowStatus(client, { workflow: args.id, ...(isObject(args.reference) ? args.reference : {}) })
+          const ref = result.reference
+          if (typeof ref.workflow !== 'string' || !ref.workflow.startsWith('apps.instance.')
+            || !isBusinessTenant(ref.instanceId) || !isObject(result.status) || result.status.phase === 'not_found') return result
+          const report = resourceReport(session, config.apiserverUrl, workspaceInstancesRoute + '/{instance}',
+            { ...ref, instance: ref.instanceId }, redact(result.status))
+          return report ? { ...result, report } : result
         }
         const preview = args.action === 'preview'
         if (!preview && args.action !== 'start') throw new Error('无效流程动作')

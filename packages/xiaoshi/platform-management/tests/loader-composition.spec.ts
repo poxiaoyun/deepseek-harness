@@ -448,6 +448,10 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   expect(await workflow('status', { action: 'status', reference })).toMatchObject({
     status: { status: { phase: 'Running' } },
   })
+  expect(await workflow('single-target', { action: 'status', id: 'apps.instance.create' })).toMatchObject({
+    report: { kind: 'detail', rows: [{ instance: 'go-demo', state: 'Running' }] },
+  })
+  expect(prompts).toEqual([])
   expect(await workflow('missing', { action: 'status', reference: { ...reference, instanceId: 'missing' } }))
     .toMatchObject({ status: { phase: 'not_found' } })
   expect(await callTool('xiaoshi_monitor', 'monitor-instance', { instance: 'go-demo', metrics: ['cpuCores'], rangeMinutes: 30 }))

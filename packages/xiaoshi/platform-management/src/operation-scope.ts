@@ -169,7 +169,7 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
       if (latest !== undefined && (hint === undefined || suggested?.id === latest)) {
         return suggested ?? { id: latest, name: latest }
       }
-      const key = JSON.stringify([id, cluster, suggested?.id])
+      const key = JSON.stringify([id, cluster, hint])
       const automatic = suggested ?? (hint === undefined && choices.length === 1 ? choices[0] : undefined)
       const selected = automatic ?? await askOnce(session, key, () => choose(collect, {
         id, question: (hint === undefined ? '' : '指定目标无法唯一匹配，请重新') + (id === 'cluster' ? '选择集群' : '选择工作空间'),
@@ -193,8 +193,7 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
     const cluster = await resolveLocation('cluster', submittedCluster)
     if (names.cluster !== undefined) params.set(names.cluster, cluster.id)
     if (names.workspace !== undefined) {
-      const hint = submittedCluster === undefined || matchesLabel(cluster, submittedCluster) ? params.get(names.workspace) : undefined
-      const workspace = await resolveLocation('workspace', hint, cluster.id)
+      const workspace = await resolveLocation('workspace', params.get(names.workspace), cluster.id)
       params.set(names.workspace, workspace.id)
     }
     session.signal.throwIfAborted()

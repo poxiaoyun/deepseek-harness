@@ -204,7 +204,7 @@ export async function chartValues(
       fields.push({
         card: {
           id, question: title, acceptCustom: allowCustom,
-          form: { value: current?.[0] ?? (scalar(suppliedValue) && !options.size ? String(suppliedValue) : '') },
+          form: { value: current?.[0] ?? (scalar(suppliedValue) && (!options.size || allowCustom) ? String(suppliedValue) : '') },
           ...(detail === undefined ? {} : { detail }),
           ...(ordered.length === 0 ? {} : { options: ordered.map(([label]) => ({ label })) }),
         },

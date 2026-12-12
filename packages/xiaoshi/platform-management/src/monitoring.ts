@@ -200,7 +200,8 @@ export async function readResourceMonitoring(args: Record<string, unknown>, cont
         }
       }
       if (!choices.size) throw new Error('当前工作空间没有可监控的实例')
-      if (choices.size === 1 && isObject(data) && !data.continue && !data.hasMore && !(Number(data.total) > 1)) {
+      if (choices.size === 1 && isObject(data) && !data.continue && !data.hasMore && !data.next
+        && Array.isArray(data.items) && data.items.length === 1 && (data.total === undefined || Number(data.total) === 1)) {
         id = [...choices.values()][0]
       } else {
         const answer = await collect([{ id: 'instance', question: '选择要监控的实例',

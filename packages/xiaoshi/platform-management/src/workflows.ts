@@ -523,7 +523,7 @@ export async function runWorkflow(
  * @param reference - the reference the creation returned.
  * @returns the updated reference and the upstream status.
  */
-export async function workflowStatus(runtime: WorkflowRuntime, reference: Record<string, unknown> = {}): Promise<unknown> {
+export async function workflowStatus(runtime: WorkflowRuntime, reference: Record<string, unknown> = {}) {
   const definition = await selectWorkflow(runtime, reference.workflow, '选择要查询状态的 Rune 业务流程')
   return definition.status(runtime, { ...reference, workflow: definition.id })
 }

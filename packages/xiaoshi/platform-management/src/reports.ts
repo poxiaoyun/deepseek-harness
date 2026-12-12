@@ -26,7 +26,7 @@ export function resourceReport(session: PlatformSession, origin: string, path: s
   const rows: BusinessRow[] = []
   for (const item of items.slice(0, 25)) {
     if (!isObject(item)) continue
-    const id = text(item.id)
+    const id = text(item.id) || (kind === 'instances' && !Array.isArray(data.items) ? text(params.instance) : '')
     const name = text(item.name) || text(item.displayName) || id
     if (!name) continue
     const status = kind === 'alertrules' && typeof item.enabled === 'boolean' ? (item.enabled ? '已启用' : '已停用')
@@ -34,7 +34,8 @@ export function resourceReport(session: PlatformSession, origin: string, path: s
     const detail = [name !== id ? id : '', text(item.application), text(item.category), text(item.templateRef),
       text(item.creationTimestamp)].filter(Boolean)
     rows.push({ name, state: text(status) || text(item.state) || text(item.phase) || '—', detail: detail.join(' · '),
-      ...(path === workspaceInstancesRoute && isBusinessTenant(id) && id === item.id ? { instance: id } : {}) })
+      ...((path === workspaceInstancesRoute || path === workspaceInstancesRoute + '/{instance}')
+        && isBusinessTenant(id) && id === (item.id ?? params.instance) ? { instance: id } : {}) })
   }
   if (!rows.length && items.length) return undefined
   const count = Number(query.size ?? query.limit ?? 25)
