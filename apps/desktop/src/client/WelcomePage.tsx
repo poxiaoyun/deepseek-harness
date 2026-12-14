@@ -8,6 +8,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   useEffect(() => {
     let current = true
     document.documentElement.lang = api.id
+    document.title = api.messages.welcomeTitle
     void api.runeLogo().then((value) => { if (current) setLogo(value) }, () => {})
     return () => { current = false }
   }, [api])

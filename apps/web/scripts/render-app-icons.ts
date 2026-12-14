@@ -1,29 +1,14 @@
 /**
- * Render the install icons of the Web application from the XiaoShi
- * application tile.
- *
- * This script rasterizes the XiaoShi application tile
- * (`apps/desktop/resources/icon.svg`) into the committed PNGs under `public/`.
- * The tile is a raster composite of `brand/xiaoshi-logo.png`; the two filter
- * groups are identity offsets that keep the document rewritable. The generic
- * 192px and 512px icons have transparent rounded corners matching the macOS
- * tile. Safari prefers the linked Apple touch icon, which stays square for
- * system masking. The maskable variant scales the artwork inside the
- * platform's safe zone while retaining the tile's own fill to the edges, so no
- * platform mask meets a seam.
- *
- * The committed PNGs are the output; rerun
- * `pnpm --filter @deepseek-ai/dsh-web-frontend run render:app-icons` after the
- * tile artwork changes.
+ * Render Rune Harness web install icons from the desktop tile.
+ * Run the desktop render:brand script to refresh the source and all variants.
  * @module render-app-icons
  */
-
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 
-/** Vector source owned by the desktop application; 1104 units square with the tile inset. */
+/** Vector source owned by the desktop application; 1024 units square. */
 export const TILE_SOURCE = fileURLToPath(new URL('../../desktop/resources/icon.svg', import.meta.url))
 
 /** Directory the generated PNGs are committed to. */
@@ -32,43 +17,20 @@ export const ICON_OUTPUT_DIRECTORY = fileURLToPath(new URL('../public/', import.
 /** Tile edge in source units; every render density is expressed against it. */
 const TILE_EDGE = 1024
 
-/** Corner radius in source units, matching `apps/desktop/resources/icon-macos.svg`. */
-const TILE_CORNER_RADIUS = 230
-
-/** Tile inset in the source canvas: the drop shadow occupies the surrounding band. */
-const TILE_INSET = { x: 40, y: 32 } as const
-
-/** Tile centre in source units, the fixed point of the maskable scale. */
-const TILE_CENTER = { x: TILE_INSET.x + TILE_EDGE / 2, y: TILE_INSET.y + TILE_EDGE / 2 } as const
-
 /** Density at which the source's own 1:1 scale renders. */
 const SOURCE_DENSITY = 72
 
 /** Samples per output pixel along each axis before reduction. */
 const RENDER_SCALE = 4
 
-/**
- * Fraction of a maskable icon the artwork keeps: the platform may crop the
- * border outside it. The tile's own ink reaches 0.461 of its edge from the
- * centre, so 0.868 is the largest scale a circular mask still shows whole;
- * `pwa-manifest.e2e.ts` checks the committed artwork against that circle.
- */
+/** Scale the mark about its centre to leave room for platform masks. */
 export const MASKABLE_ARTWORK_SCALE = 0.82
 
 /** Radius a platform mask is guaranteed to show, as a fraction of the icon edge. */
 export const MASKABLE_SAFE_RADIUS_RATIO = 0.4
 
-/** Root element of the source document, rewritten to crop the canvas to the tile. */
-const SOURCE_ROOT = /^<svg[^>]*>/u
-
-/** Source definitions element, including attributes preserved during clip insertion. */
-const SOURCE_DEFINITIONS = /<defs(?:\s[^>]*)?>/u
-
-/** The outermost tile group; a variant replaces it to clip or keep the tile. */
-const TILE_SHADOW_GROUP = '<g filter="url(#filter0_d_1637_371)">'
-
-/** The artwork group inside the tile; the only element a maskable icon scales. */
-const TILE_ARTWORK_GROUP = '<g filter="url(#filter1_ddi_1637_371)">'
+const TILE_ARTWORK_GROUP = '<g id="tray-glyph">'
+const TILE_RADIUS = 'rx="230"'
 
 /** One committed install icon: the manifest or link member it serves and its edge in pixels. */
 export interface AppIconVariant {
@@ -92,37 +54,13 @@ export const APP_ICON_VARIANTS: readonly AppIconVariant[] = [
   { file: 'apple-touch-icon.png', size: 180, kind: 'tile' },
 ]
 
-/** The cropped 1:1 root every variant shares, at the tile's own square extent. */
-function croppedRoot(): string {
-  return `<svg width="${String(TILE_EDGE)}" height="${String(TILE_EDGE)}"`
-    + ` viewBox="${String(TILE_INSET.x)} ${String(TILE_INSET.y)} ${String(TILE_EDGE)} ${String(TILE_EDGE)}"`
-    + ' fill="none" xmlns="http://www.w3.org/2000/svg">'
-}
-
-/** A scale about the tile centre, so a masked crop stays symmetric. */
-function aboutCenter(scale: number): string {
-  return `translate(${String(TILE_CENTER.x)} ${String(TILE_CENTER.y)}) scale(${String(scale)})`
-    + ` translate(${String(-TILE_CENTER.x)} ${String(-TILE_CENTER.y)})`
-}
-
-/** Replace the source root so the icon canvas is exactly the tile. */
-function reparent(source: string, tileGroup = '<g>'): string {
-  const trimmed = source.trim()
-  const root = SOURCE_ROOT.exec(trimmed)
-  if (root === null) throw new Error('app icons: the tile source has no root element')
-  if (!trimmed.includes(TILE_SHADOW_GROUP)) throw new Error('app icons: the tile source has no shadowed tile group')
-  if (!trimmed.includes(TILE_ARTWORK_GROUP)) throw new Error('app icons: the tile source has no artwork group')
-  if (!SOURCE_DEFINITIONS.test(trimmed)) throw new Error('app icons: the tile source has no definitions element')
-  return `${croppedRoot()}${trimmed.slice(root[0].length).replace(TILE_SHADOW_GROUP, tileGroup)}`
-}
-
 /**
  * Rewrite the tile source so the icon canvas is exactly the tile.
  * @param source - complete `icon.svg` document.
  * @returns an SVG document whose 1024-unit square is the tile without its shadow.
  */
 export function tileDocument(source: string): string {
-  return reparent(source)
+  return roundedDocument(source).replace(TILE_RADIUS, 'rx="0"')
 }
 
 /**
@@ -131,11 +69,8 @@ export function tileDocument(source: string): string {
  * @returns an SVG document with transparent rounded corners and unscaled artwork.
  */
 export function roundedDocument(source: string): string {
-  return reparent(source, '<g clip-path="url(#install-tile-clip)">')
-    .replace(SOURCE_DEFINITIONS, '$&<clipPath id="install-tile-clip"><rect'
-      + ` x="${String(TILE_INSET.x)}" y="${String(TILE_INSET.y)}"`
-      + ` width="${String(TILE_EDGE)}" height="${String(TILE_EDGE)}"`
-      + ` rx="${String(TILE_CORNER_RADIUS)}"/></clipPath>`)
+  if (!source.includes(TILE_ARTWORK_GROUP) || !source.includes(TILE_RADIUS)) throw new Error('app icons: invalid Rune tile')
+  return source
 }
 
 /**
@@ -146,10 +81,10 @@ export function roundedDocument(source: string): string {
  * @returns an SVG document whose artwork survives a circular mask whole.
  */
 export function maskableDocument(source: string): string {
-  const relocated = reparent(source)
+  const relocated = tileDocument(source)
   return relocated.replace(
     TILE_ARTWORK_GROUP,
-    `${TILE_ARTWORK_GROUP.slice(0, -1)} transform="${aboutCenter(MASKABLE_ARTWORK_SCALE)}">`,
+    `${TILE_ARTWORK_GROUP.slice(0, -1)} transform="translate(512 512) scale(${String(MASKABLE_ARTWORK_SCALE)}) translate(-512 -512)">`,
   )
 }
 

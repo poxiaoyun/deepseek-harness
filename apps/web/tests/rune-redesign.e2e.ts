@@ -10,9 +10,7 @@ import { connectFreshWorkspaceZh, openSettings, saveFailureShot, ZH_BROWSER_LOCA
 it.skipIf(webSnapshotMode() === 'record')('connects Rune quick actions, platform scope and tenant settings', async () => {
   const root = await mkdtemp(join(tmpdir(), 'rune-redesign-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
-  const patch = join(root, 'desktop.patch.yml')
-  await writeFile(patch, '- id: xiaoshi-iam-auth\n  config:\n    mode: desktop\n')
-  const scaffold = await launchWebScaffold({ extraOverlayPath: patch })
+  const scaffold = await launchWebScaffold({ extraOverlayPath: join(import.meta.dirname, 'fixtures/rune-desktop.patch.yml') })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
   onTestFinished(() => browser.close())
@@ -92,6 +90,7 @@ it.skipIf(webSnapshotMode() === 'record')('connects Rune quick actions, platform
   await page.goto(scaffold.authenticatedUrl)
   await connectFreshWorkspaceZh(page, root)
   await page.getByText('你好，我是 Rune Harness 智能助手', { exact: true }).waitFor()
+  expect(await page.title()).toContain('Rune Harness')
   const shortcuts = page.getByRole('region', { name: '快速开始' })
   await shortcuts.getByText('已连接 测试租户').waitFor()
   expect(await shortcuts.getByRole('button').count()).toBe(4)
@@ -191,7 +190,7 @@ it.skipIf(webSnapshotMode() === 'record')('switches the Web IAM form between pas
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const patch = join(root, 'web.patch.yml')
   await writeFile(patch, [
-    '- id: xiaoshi-iam-auth', '  config:', '    mode: web', '    brandTitle: Rune',
+    '- id: xiaoshi-iam-auth', '  config:', '    mode: web',
     '    allowPassword: true', '    allowApiKey: true', '',
   ].join('\n'))
   const scaffold = await launchWebScaffold({ deepSeekMissingCredential: true, extraOverlayPath: patch })
@@ -201,7 +200,7 @@ it.skipIf(webSnapshotMode() === 'record')('switches the Web IAM form between pas
   const page = await browser.newPage({ viewport: { width: 420, height: 680 }, colorScheme: 'dark' })
   const response = await page.goto(new URL('/__xiaoshi/iam/login', scaffold.baseUrl).href)
   expect(response?.status()).toBe(200)
-  expect(await page.getByRole('heading', { level: 1 }).allTextContents()).toEqual(['登录到 Rune'])
+  expect(await page.getByRole('heading', { level: 1 }).allTextContents()).toEqual(['登录到 Rune Harness'])
   const username = page.getByLabel('用户名', { exact: true })
   const key = page.locator('input[name="apikey"]')
   await username.waitFor()

@@ -41,7 +41,7 @@ export function wrapSession(current: DesktopSession, signal?: AbortSignal | unde
  */
 export function sessionFor(ctx: Context, exec: ToolRunContext): PlatformSession {
   const current = ctx.get('xiaoshiAuth')?.currentSession()
-  if (!current?.token || !current.signal) throw new Error('请先在 Harness 桌面版登录晓石 IAM')
+  if (!current?.token || !current.signal) throw new Error('请先在 Rune Harness 桌面版登录 Rune IAM')
   if (!isBusinessTenant(current.tenant?.id)) throw new Error('请先选择 Rune 业务租户')
   return wrapSession(current, exec.signal)
 }

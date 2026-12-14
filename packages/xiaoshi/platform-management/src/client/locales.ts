@@ -37,20 +37,20 @@ export const MONITORING_NS = 'xiaoshiMonitoring'
 type Dict = Record<string, string>
 
 const BRAND: Record<'en' | 'zh', Dict> = {
-  en: { logoAlt: 'Rune', heroHeadline: 'Hi, I am the Rune Harness assistant' },
-  zh: { logoAlt: 'Rune', heroHeadline: '你好，我是 Rune Harness 智能助手' },
+  en: { logoAlt: 'Rune Harness', heroHeadline: 'Hi, I am the Rune Harness assistant' },
+  zh: { logoAlt: 'Rune Harness', heroHeadline: '你好，我是 Rune Harness 智能助手' },
 }
 
 const IAM: Record<'en' | 'zh', Dict> = {
   en: {
     title: 'Account',
-    accountHint: 'Manage your Rune profile, session, and business tenant.',
-    authMethod: 'Authentication', iamMethod: 'XiaoShi IAM',
+    accountHint: 'Manage your Rune Harness profile, session, and business tenant.',
+    authMethod: 'Authentication', iamMethod: 'Rune IAM',
     copyTenant: 'Copy tenant ID', tenantCopied: 'Tenant ID copied', tenantCopyFailed: 'Could not copy the tenant ID',
     clusterCount: '{count} available clusters', scopeDefault: 'Default platform scope', scopeNoDefault: 'A scope is remembered after you choose one.',
     scopeCluster: 'Cluster', scopeWorkspace: 'Workspace', scopeClear: 'Clear selection',
     scopeLoadFailed: 'Could not load the platform scope', scopeSaveFailed: 'Could not update the platform scope',
-    hint: 'Sign in with your Rune account to use models and platform tools.',
+    hint: 'Sign in with your Rune Harness account to use models and platform tools.',
     profile: 'Profile', statusSignedIn: 'Signed in', editProfile: 'Edit display name', displayName: 'Display name',
     saveProfile: 'Save', cancelEdit: 'Cancel',
     username: 'Username',
@@ -68,13 +68,13 @@ const IAM: Record<'en' | 'zh', Dict> = {
   },
   zh: {
     title: '账号',
-    accountHint: '管理 Rune 个人资料、登录会话与当前业务租户。',
-    authMethod: '认证方式', iamMethod: '晓石 IAM',
+    accountHint: '管理 Rune Harness 个人资料、登录会话与当前业务租户。',
+    authMethod: '认证方式', iamMethod: 'Rune IAM',
     copyTenant: '复制租户 ID', tenantCopied: '已复制租户 ID', tenantCopyFailed: '无法复制租户 ID',
     clusterCount: '{count} 个可用集群', scopeDefault: '默认平台作用域', scopeNoDefault: '选择集群和工作空间后，后续业务请求会复用。',
     scopeCluster: '集群', scopeWorkspace: '工作空间', scopeClear: '清除选择',
     scopeLoadFailed: '无法加载平台作用域', scopeSaveFailed: '无法更新平台作用域',
-    hint: '登录 Rune 后即可使用模型和平台工具。',
+    hint: '登录 Rune Harness 后即可使用模型和平台工具。',
     profile: '个人资料', statusSignedIn: '已登录', editProfile: '修改显示名称', displayName: '显示名称',
     saveProfile: '保存', cancelEdit: '取消',
     username: '用户名',
@@ -94,15 +94,15 @@ const IAM: Record<'en' | 'zh', Dict> = {
 
 const AIROUTER_ACCESS: Record<'en' | 'zh', Dict> = {
   en: {
-    signInRequired: 'Sign in to your Rune account to continue.',
+    signInRequired: 'Sign in to your Rune Harness account to continue.',
     signIn: 'Sign in',
-    openSignInFailed: 'Could not open the Rune sign-in page.',
+    openSignInFailed: 'Could not open the Rune Harness sign-in page.',
     tenantRequired: 'Select a Rune tenant to continue.',
   },
   zh: {
-    signInRequired: '请先登录 Rune 账号。',
+    signInRequired: '请先登录 Rune Harness 账号。',
     signIn: '登录',
-    openSignInFailed: '无法打开 Rune 登录页面。',
+    openSignInFailed: '无法打开 Rune Harness 登录页面。',
     tenantRequired: '请先选择 Rune 租户。',
   },
 }
@@ -363,7 +363,7 @@ const MONITORING: Record<'en' | 'zh', Dict> = {
     cores: '{value} cores', bytes: '{value} B', bytesPerSecond: '{value} B/s',
     loading: 'Loading monitoring data…', empty: 'No measurements in this time range',
     failed: 'Could not load monitoring data', retry: 'Retry',
-    login: 'Sign in to Rune to query a new time range', tenant: 'Switch to this card’s tenant to query a new time range',
+    login: 'Sign in to Rune Harness to query a new time range', tenant: 'Switch to this card’s tenant to query a new time range',
     formatLocale: 'en',
   },
   zh: {
@@ -381,7 +381,7 @@ const MONITORING: Record<'en' | 'zh', Dict> = {
     cores: '{value} 核', bytes: '{value} B', bytesPerSecond: '{value} B/s',
     loading: '正在加载监控数据…', empty: '该时间范围内暂无采样',
     failed: '无法读取监控数据', retry: '重试',
-    login: '请先登录 Rune，再查询新的时间范围', tenant: '请切换到此卡片所属的租户，再查询新的时间范围',
+    login: '请先登录 Rune Harness，再查询新的时间范围', tenant: '请切换到此卡片所属的租户，再查询新的时间范围',
     formatLocale: 'zh-CN',
   },
 }

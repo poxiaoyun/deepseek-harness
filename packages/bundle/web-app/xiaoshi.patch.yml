@@ -53,8 +53,8 @@
     - id: xiaoshi-brand
       name: '@xiaoshiai/dsh-brand'
       config:
-        title: Rune
-        appleTitle: Rune
+        title: Rune Harness
+        appleTitle: Rune Harness
         overrideTitle: false
         overrideFavicon: false
 
@@ -64,7 +64,7 @@
         mode: auto
         apiserverUrl: https://rune.exp.xiaoshiai.cn
         sessionTtlSeconds: 43200
-        brandTitle: Rune
+        brandTitle: Rune Harness
         allowPassword: true
         allowApiKey: true
         maxAttemptsPerMinute: 10

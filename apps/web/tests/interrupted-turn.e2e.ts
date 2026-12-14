@@ -34,7 +34,10 @@ describe.skipIf(MODE === 'record')('web e2e: turn interrupted by a DSH stop', ()
     expect(fixtureUserPrompts(recorded)).toEqual([PROMPT])
     expect(recorded.trimEnd().endsWith(COMPLETED_END)).toBe(true)
     const fixture = `${recorded.trimEnd().slice(0, -COMPLETED_END.length)}${INTERRUPTED_END}\n`
-    scaffold = await launchWebScaffold({})
+    // Use desktop IAM so the seeded conversation opens without a web sign-in.
+    scaffold = await launchWebScaffold({
+      extraOverlayPath: fileURLToPath(new URL('./fixtures/rune-desktop.patch.yml', import.meta.url)),
+    })
     await seedSession(scaffold, fixture, SEED_ID, undefined, { createdAt: WEB_FIXTURE_TIME })
     browser = await chromium.launch()
     page = await newEnglishPage(browser)
@@ -60,7 +63,7 @@ describe.skipIf(MODE === 'record')('web e2e: turn interrupted by a DSH stop', ()
     onTestFailed(() => saveFailureShot(page, 'web-e2e-interrupted-turn'))
     const notice = page.getByRole('status').filter({ hasText: 'Task stopped' })
     await notice.waitFor({ timeout: 15_000 })
-    expect(await notice.textContent()).toContain('The DSH process exited before this turn finished')
+    expect(await notice.textContent()).toContain('The Rune Harness process exited before this turn finished')
     expect(await notice.textContent()).not.toContain('INTERRUPTED')
     expect(await page.locator('[data-turn-process="1"]').textContent()).toBe('Stopped')
 

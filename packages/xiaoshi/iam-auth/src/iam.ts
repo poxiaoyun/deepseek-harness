@@ -41,7 +41,7 @@ export const DEFAULT_CONFIG: Readonly<IamConfig> = Object.freeze({
   logoutPath: '/__xiaoshi/iam/logout',
   cookieName: 'xiaoshi_dsh_session',
   sessionTtlSeconds: 43200,
-  brandTitle: 'xiaoshiai',
+  brandTitle: 'Rune Harness',
   allowPassword: true,
   allowApiKey: true,
   maxAttemptsPerMinute: 10,

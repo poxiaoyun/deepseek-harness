@@ -50,7 +50,7 @@ export function RuneLogo({ height, width, compact, className, alt }: RuneLogoPro
   const classes = [className, logo?.customized === true ? 'rune-logo-custom' : null].filter(Boolean).join(' ')
   return <span className={classes} style={{ position: 'relative', display: 'block', width, height, boxSizing: 'border-box' }}>
     <img src={src} width={width} height={height} alt={alt} decoding="async" style={imgStyle} />
-    {compact === true || logo?.customized !== false
+    {compact === true || logo?.customized === true
       ? null
       : <img src={src} width={width} height={height} alt="" className="rune-wordmark-in-dark" />}
   </span>
@@ -63,7 +63,7 @@ export function RuneLogo({ height, width, compact, className, alt }: RuneLogoPro
  */
 export function BrandMark({ size, compact, alt }: SidebarBrandMarkProps): JSX.Element {
   const height = typeof size === 'number' && size > 0 ? size : 24
-  return <RuneLogo height={height} width={compact === true ? height : 88} compact={compact} alt={alt} />
+  return <RuneLogo height={height} width={compact === true ? height : 148} compact={compact} alt={alt} />
 }
 
 /**

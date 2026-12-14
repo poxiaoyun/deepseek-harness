@@ -54,7 +54,7 @@ export const accountRowStyle: CSSProperties = {
 }
 
 /** Product segment every build title is rewritten to. */
-const PRODUCT = 'Rune'
+const PRODUCT = 'Rune Harness'
 /** Title segments the upstream shell writes, which this product replaces. */
 const BUILD_TITLE_PATTERN = /\b(?:DeepSeek Harness|DSH Local Build|xiaoshiai)\b/g
 
@@ -103,7 +103,7 @@ export function installRuneLogoStyles(): () => void {
         width: 100%;
         height: 100%;
         object-fit: contain;
-        clip-path: inset(0 0 0 39.5%);
+        clip-path: inset(0 0 0 16%);
         filter: brightness(0) invert(1);
       }
       .rune-logo-custom {

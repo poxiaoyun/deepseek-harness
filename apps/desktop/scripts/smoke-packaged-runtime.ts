@@ -1,5 +1,4 @@
 /** Validate the assembled application, including native Office conversion outside ASAR. */
-import { RUNE_APP_ID } from './desktop-package-environment.mjs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { desktopArtifactOutput, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
@@ -13,7 +12,7 @@ const { values } = parseArgs({ options: { unsigned: { type: 'boolean', default: 
 const target = resolveDesktopBuildTarget()
 const windows = target === 'win-x64'
 const artifacts = desktopArtifactOutput(paths, { unsigned: values.unsigned, skipNotarization: values['skip-notarization'] }).directory
-const product = process.env.DSH_DESKTOP_APP_ID === RUNE_APP_ID ? 'Rune Harness' : 'DeepSeek Harness'
+const product = 'Rune Harness'
 const application = windows ? join(artifacts, 'win-unpacked')
   : join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', product + '.app', 'Contents')
 const resources = join(application, windows ? 'resources' : 'Resources')

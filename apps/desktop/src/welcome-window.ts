@@ -24,7 +24,7 @@ export function welcomeWindowOptions(locale: DesktopLocale): BrowserWindowConstr
     maximizable: false,
     fullscreenable: false,
     show: false,
-    title: 'Rune',
+    title: 'Rune Harness',
     webPreferences: {
       preload: fileURLToPath(new URL('./preload-welcome.cjs', import.meta.url)),
       additionalArguments: [`--dsh-welcome-locale=${locale.id}`],

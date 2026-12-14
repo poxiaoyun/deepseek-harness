@@ -62,7 +62,7 @@ export const Config = z.object({
   logoutPath: z.string().default('/__xiaoshi/iam/logout'),
   cookieName: z.string().default('xiaoshi_dsh_session'),
   sessionTtlSeconds: z.number().default(43200),
-  brandTitle: z.string().default('xiaoshiai'),
+  brandTitle: z.string().default('Rune Harness'),
   allowPassword: z.boolean().default(true),
   allowApiKey: z.boolean().default(true),
   maxAttemptsPerMinute: z.number().default(10),

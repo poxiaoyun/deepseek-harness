@@ -44,8 +44,8 @@ export interface Config {
 
 /** Validated branding configuration. */
 export const Config = z.object({
-  title: z.string().default('Rune'),
-  appleTitle: z.string().default('Rune'),
+  title: z.string().default('Rune Harness'),
+  appleTitle: z.string().default('Rune Harness'),
   logoPath: z.string().default('/rune-logo.png'),
   markPath: z.string().default('/rune-logo-icon.png'),
   markHref: z.string().default('rune-logo-icon.png'),

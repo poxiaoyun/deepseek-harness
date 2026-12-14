@@ -71,7 +71,7 @@ export interface LoginPageOptions {
  */
 export function renderLoginPage(options: LoginPageOptions = {}): string {
   const {
-    title = 'xiaoshiai',
+    title = 'Rune Harness',
     allowPassword = true,
     allowApiKey = true,
     error,
@@ -86,7 +86,7 @@ export function renderLoginPage(options: LoginPageOptions = {}): string {
       <input type="hidden" name="mode" value="password">
       <label class="field">
         <span class="label">用户名</span>
-        <input name="username" placeholder="输入晓石 IAM 用户名或邮箱" autocomplete="username" required autofocus>
+        <input name="username" placeholder="输入 Rune IAM 用户名或邮箱" autocomplete="username" required autofocus>
       </label>
       <label class="field">
         <span class="label">密码</span>
@@ -99,7 +99,7 @@ export function renderLoginPage(options: LoginPageOptions = {}): string {
       <input type="hidden" name="mode" value="apikey">
       <label class="field">
         <span class="label">IAM API Key</span>
-        <input name="apikey" type="password" placeholder="粘贴晓石 IAM API Key" autocomplete="off" spellcheck="false" required>
+        <input name="apikey" type="password" placeholder="粘贴 Rune IAM API Key" autocomplete="off" spellcheck="false" required>
       </label>
       <button type="submit" class="submit">使用 API Key 登录</button>
     </form>` : ''
@@ -235,13 +235,13 @@ export function renderLoginPage(options: LoginPageOptions = {}): string {
   <div class="brand">${brandGraphic}<span>${escapeHtml(title)}</span></div>
   <div class="header">
     <h1>登录到 ${escapeHtml(title)}</h1>
-    <p class="hint">使用晓石 IAM 账号继续访问模型与平台工具</p>
+    <p class="hint">使用 Rune IAM 账号继续访问模型与平台工具</p>
   </div>
   ${message === '' ? '' : `<div class="error" role="alert">${escapeHtml(message)}</div>`}
   ${modeTabs}
   ${passwordForm}
   ${apiKeyForm}
-  <p class="footer-note">受晓石 IAM 统一身份认证保护</p>
+  <p class="footer-note">受 Rune IAM 统一身份认证保护</p>
 </main>
 </body>
 </html>`
