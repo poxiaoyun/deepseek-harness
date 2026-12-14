@@ -20,14 +20,18 @@ it.skipIf(webSnapshotMode() === 'record')('connects Rune quick actions, platform
   const tenant = { id: 'team', name: '测试租户', enabled: true }
   const cluster = { id: 'develop', name: '开发集群' }
   const workspace = { id: 'lab', name: '开发空间' }
-  let selected = false
+  let selected = true
   await page.addInitScript((tenant) => {
     Object.assign(window, { dshDesktop: { protocolVersion: 1, xiaoshiIdentity: () => ({ signedIn: true, tenant }) } })
   }, tenant)
   const platform = new Map<string, unknown>([
     ['overview', { apiserverUrl: 'https://rune.test', apiserverSource: 'env', allowWrites: false }],
     ['check', { ok: true, latencyMs: 18, health: { status: 200, body: 'ok' }, version: { gitVersion: 'v1.31.2-rune' } }],
-    ['coverage', { signedIn: true, services: [{ service: 'apps', operations: 28, executable: 28 }] }],
+    ['coverage', { signedIn: true, services: [
+      { service: 'apps', operations: 28, executable: 28 },
+      { service: 'installer', operations: 0, executable: 0 },
+      { service: 'cloud', operations: 8, executable: 8 },
+    ] }],
     ['billing.quotas', {
       tenantId: tenant.id, observedAt: '2026-12-11T09:30:00Z', refreshAfterMs: 30_000, more: false,
       packages: [{
@@ -65,10 +69,6 @@ it.skipIf(webSnapshotMode() === 'record')('connects Rune quick actions, platform
     const [, channel] = new URL(route.request().url()).pathname.split('/').slice(-3, -1)
     let value: unknown
     if (channel === 'xiaoshi-iam') {
-      if (method === 'setPlatformScope') {
-        expect(payload).toEqual({ tenantId: tenant.id, cluster: cluster.id })
-        selected = true
-      }
       if (method === 'clearPlatformScope') {
         expect(payload).toEqual({ tenantId: tenant.id })
         selected = false
@@ -105,13 +105,17 @@ it.skipIf(webSnapshotMode() === 'record')('connects Rune quick actions, platform
   expect(workspaceBox!.y).toBeGreaterThan(shortcutsBox!.y + shortcutsBox!.height - 2)
   expect(composerBox!.y).toBeGreaterThan(workspaceBox!.y)
   await capture('home')
+  if (process.env['RUNE_REDESIGN_CAPTURE'] === '1') {
+    await page.setViewportSize({ width: 580, height: 800 })
+    await capture('home-narrow')
+    await page.setViewportSize({ width: 1280, height: 880 })
+  }
   const composer = page.locator('[data-composer-input]').first()
   await shortcuts.getByRole('button', { name: /^查看资源监控/ }).click()
   await expect.poll(() => composer.textContent()).toContain('资源')
   await composer.fill('')
-  await page.getByRole('button', { name: '选择作用域', exact: true }).click()
-  await page.getByRole('menu').getByText('开发集群', { exact: true }).click()
-  await page.getByRole('button', { name: 'develop / lab', exact: true }).waitFor()
+  const scopePicker = page.getByRole('button', { name: /^(选择作用域|develop \/ lab)$/ })
+  expect(await scopePicker.count()).toBe(0)
 
   await openSettings(page, 'zh')
   const settings = page.getByRole('dialog', { name: '设置', exact: true })
@@ -120,7 +124,14 @@ it.skipIf(webSnapshotMode() === 'record')('connects Rune quick actions, platform
   await settings.getByRole('button', { name: '检查连接', exact: true }).click()
   await settings.getByText(/可达.*18/).waitFor()
   await settings.getByRole('switch').waitFor()
+  await settings.getByText('应用实例', { exact: true }).waitFor()
+  await settings.getByText('集群与工作空间', { exact: true }).waitFor()
+  expect(await settings.getByText('应用安装', { exact: true }).count()).toBe(0)
+  expect(await settings.locator('.xs-capability-card').count()).toBe(2)
   await capture('platform')
+  if (process.env['RUNE_REDESIGN_CAPTURE'] === '1') {
+    await settings.locator('.xs-capability-grid').screenshot({ path: '.artifacts/rune-capabilities.png' })
+  }
 
   await settings.getByRole('button', { name: '账号', exact: true }).click()
   const defaults = settings.getByRole('region', { name: '默认平台作用域' })
@@ -172,7 +183,7 @@ it.skipIf(webSnapshotMode() === 'record')('connects Rune quick actions, platform
   await settings.getByRole('button', { name: '插入草稿', exact: true }).click()
   await settings.waitFor({ state: 'detached' })
   await expect.poll(() => composer.textContent()).toContain('将转写结果插入 Rune 对话。')
-  await page.getByRole('button', { name: '选择作用域', exact: true }).waitFor()
+  expect(await scopePicker.count()).toBe(0)
 }, 60_000)
 
 it.skipIf(webSnapshotMode() === 'record')('switches the Web IAM form between password and API key', async () => {

@@ -4,7 +4,7 @@ import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from '../src/windows-layout.ts'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron'
@@ -194,6 +194,8 @@ const harness = await vi.hoisted(async () => {
     getVersion: () => '1.0.0',
     getAppPath: (): string => 'desktop-test-app',
     setAppLogsPath: vi.fn(),
+    commandLine: { hasSwitch: vi.fn(() => false) },
+    setPath: vi.fn(),
     getPath: vi.fn<(name: string) => string>(),
     setAboutPanelOptions: vi.fn<(options: Electron.AboutPanelOptionsOptions) => void>(),
     requestSingleInstanceLock: () => true,
@@ -557,6 +559,20 @@ afterEach(async () => {
 })
 
 describe('desktop main startup', () => {
+  it.each([undefined, '/custom/rune'] as const)('isolates the browser profile with override %s', async (override) => {
+    vi.stubEnv('DSH_DESKTOP_USER_DATA_DIR', override)
+    await readyForUpdate()
+    const expected = override === undefined ? join(harness.app.getPath('appData'), 'Rune Harness') : resolve(override)
+    expect(harness.app.setPath).toHaveBeenCalledWith('userData', expected)
+    expect(harness.app.setPath).toHaveBeenCalledWith('sessionData', expected)
+  })
+
+  it('keeps the explicit Electron development profile', async () => {
+    harness.app.commandLine.hasSwitch.mockReturnValueOnce(true)
+    await readyForUpdate()
+    expect(harness.app.setPath).not.toHaveBeenCalled()
+  })
+
   it.each([true, false])('selects the package manager before Host startup (packaged=%s)', async (packaged) => {
     harness.app.isPackaged = packaged
     await readyForUpdate()

@@ -125,7 +125,7 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
   const tenants = (tenantList.data?.tenants ?? []).filter(tenant => tenant.enabled === true)
     .map(tenant => ({ id: tenant.id, name: tenant.displayName ?? tenant.name ?? tenant.id }))
   const currentTenant = state.tenant
-  const scope = usePlatformScope(connection, currentTenant?.id, false, t)
+  const scope = usePlatformScope(connection, currentTenant?.id, t)
   const [copyStatus, setCopyStatus] = useState<{ tenant: string; success: boolean }>()
   const tenantOptions = currentTenant === undefined || tenants.some(tenant => tenant.id === currentTenant.id)
     ? tenants
@@ -333,7 +333,7 @@ export function IamSection({ t, connection }: IamSectionProps): JSX.Element {
           <div className="xs-toolbar">
             <h3 id={scopeHeading} className="xs-iam-title">{t('scopeDefault')}</h3>
             {scope.data?.cluster === undefined ? null : action(t('scopeClear'), () => {
-              void scope.update('clearPlatformScope', {})
+              void scope.clear()
             }, { compact: true, disabled: scope.busy })}
           </div>
           {scope.error === null ? null : <div className="xs-inline">

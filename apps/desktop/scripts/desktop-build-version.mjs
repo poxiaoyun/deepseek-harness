@@ -23,7 +23,7 @@
  * test feed that never serves the production release.
  */
 
-import { parse } from 'semver'
+import { parse, valid } from 'semver'
 
 /** Environment variable that carries the build version through one packaging and upload run. */
 export const DESKTOP_BUILD_VERSION_ENV = 'DSH_DESKTOP_BUILD_VERSION'
@@ -87,6 +87,12 @@ export function validateDesktopBuildVersion(buildVersion, productVersion) {
  * @returns {string} The build version when one is present, otherwise the product version.
  */
 export function resolveDesktopBuildVersion(env, productVersion) {
+  // A Rune tag versions the Electron shell independently of the bundled DSH package family.
+  if (env.DSH_DESKTOP_UNSIGNED === '1' && env.RUNE_DESKTOP_VERSION !== undefined) {
+    const version = env.RUNE_DESKTOP_VERSION
+    if (valid(version) !== version) throw new Error('Invalid Rune Desktop release version')
+    return version
+  }
   const buildVersion = env[DESKTOP_BUILD_VERSION_ENV]?.trim()
   if (buildVersion === undefined || buildVersion === '') return productVersion
   return validateDesktopBuildVersion(buildVersion, productVersion)

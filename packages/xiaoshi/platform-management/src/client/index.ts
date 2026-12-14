@@ -27,7 +27,6 @@ import { businessDefinition } from './business-definition.ts'
 import { BUSINESS_PRESENTATION } from '../business-report.ts'
 import { MonitoringCard } from './MonitoringCard.tsx'
 import { HeroQuickStart } from './HeroQuickStart.tsx'
-import { ComposerRuneScope } from './scope.tsx'
 import { monitoringDefinition } from './monitoring-definition.ts'
 import { MONITORING_PRESENTATION } from '../monitoring-report.ts'
 
@@ -140,12 +139,6 @@ export function apply(ctx: Context): void {
     order: -10,
     locale: PLATFORM_NS,
   }, HeroQuickStart))
-  ctx.slots.inject('conversation.composer.scope', () => ctx.slots.register({
-    name: 'conversation.composer.scope',
-    id: 'rune-platform-scope',
-    locale: IAM_NS,
-    inject: () => ({ connection }),
-  }, ComposerRuneScope))
 
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',

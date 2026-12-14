@@ -8,7 +8,7 @@ import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   app,
@@ -26,7 +26,7 @@ import {
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
 } from 'electron'
-import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
+import { expandHomePath, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { resolveDesktopPaths, type DesktopPaths } from './paths.ts'
 import { parseStartupEnvironment, prepareStartupHome, readStartupEnvironment, writeStartupEnvironment } from './startup-environment.ts'
 import { DesktopProjectManager } from './project-manager.ts'
@@ -75,6 +75,15 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
+
+// The dev launcher passes --user-data-dir. Respect explicit profiles before reading
+// settings or taking the single-instance lock, including on packaged cold starts.
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+  const override = process.env.DSH_DESKTOP_USER_DATA_DIR
+  const profile = override?.trim() ? resolve(expandHomePath(override)) : join(app.getPath('appData'), 'Rune Harness')
+  app.setPath('userData', profile)
+  app.setPath('sessionData', profile)
+}
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }

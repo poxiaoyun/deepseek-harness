@@ -116,7 +116,7 @@ export interface GatewaySettingsProps {
 function CapabilityIcon({ service }: { readonly service: string }): JSX.Element {
   return <span className="xs-capability-icon" aria-hidden={true}>
     <svg width={17} height={17} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
-      {service === 'apps' || service === 'installer'
+      {service === 'apps'
         ? <path d="M8 1.8l5.2 3v6.4l-5.2 3-5.2-3V4.8zM2.8 4.8L8 7.8l5.2-3M8 7.8v6.4" />
         : service === 'cloud'
           ? <><rect x={2} y={2.5} width={12} height={4.2} rx={1.2} /><rect x={2} y={9.3} width={12} height={4.2} rx={1.2} /></>
@@ -298,9 +298,8 @@ export function PlatformSection({ t, connection, forms }: PlatformSectionProps):
   useEffect(() => desktopBridge()?.subscribeXiaoshiIdentity?.(reload), [reload])
   const overview = useChannel<PlatformOverview>(connection, PLATFORM_CHANNEL, 'overview', '', revision, t('failed'))
   const coverageState = useChannel<Coverage>(connection, PLATFORM_CHANNEL, 'coverage', '', revision, t('failed'))
-  // Every declared capability is listed, including the ones the gateway
-  // does not publish, so a missing catalogue is visible instead of silent.
-  const services = coverageState.data?.services ?? []
+  // Installation is covered by Apps and has no separate settings card.
+  const services = coverageState.data?.services?.filter(row => row.service !== 'installer') ?? []
   const published = services.filter(row => row.operations > 0)
   const total = published.reduce((sum, row) => sum + row.operations, 0)
   const billing = coverageState.data?.billing
@@ -341,9 +340,7 @@ export function PlatformSection({ t, connection, forms }: PlatformSectionProps):
                       {row.executable < row.operations ? t('partiallyLimited') : t('operationsUnit')}
                     </span>
                   </span>
-                  : <Tag tone={row.via === true ? undefined : 'negative'}>
-                    {t(row.via === true ? 'viaApps' : 'notPublished')}
-                  </Tag>}
+                  : <Tag tone="negative">{t('notPublished')}</Tag>}
               </div>
             </div>)}
           </div>

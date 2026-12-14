@@ -89,6 +89,19 @@ describe('installer preparation preserves application dependencies', () => {
     }
   })
 
+  it.each(['darwin', 'win32'] as const)('isolates the tagged Rune desktop on %s without a signing preset', async (platform) => {
+    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+    const { localDesktopPackageEnvironment } = await import('../scripts/desktop-package-environment.mjs')
+    const env = localDesktopPackageEnvironment({ RUNE_DESKTOP_VERSION: '1.2.3-rc.1', DSH_DESKTOP_TARGET_PLATFORM: platform })
+    const config = createElectronBuilderConfig(env, platform, 'x64')
+    expect(config.appId).toBe('cn.xiaoshiai.rune.harness')
+    expect(config).toMatchObject({ productName: 'Rune Harness' })
+    expect(config.extraMetadata).toMatchObject({ name: 'rune-harness', productName: 'Rune Harness', version: '1.2.3-rc.1' })
+    expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
+    expect(config.publish).toBeNull()
+    expect(() => createElectronBuilderConfig({ ...env, RUNE_DESKTOP_VERSION: 'bad' }, platform, 'x64')).toThrow(/release version/)
+  })
+
   it('names unsigned Windows artifacts so they cannot pass for release builds', async () => {
     const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
     const config = createElectronBuilderConfig({

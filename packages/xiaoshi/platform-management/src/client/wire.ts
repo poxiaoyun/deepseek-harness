@@ -412,8 +412,6 @@ export interface CoverageRow {
   readonly operations: number
   /** Operations the caller may actually execute. */
   readonly executable: number
-  /** Whether the capability is provided through app instances. */
-  readonly via?: boolean
 }
 
 /** Answer of the platform `coverage` endpoint. */
