@@ -67,7 +67,7 @@ export function apply(ctx: Context, config: Config): void {
           'Use xiaoshi_monitor for resource utilization. Include the metric time window and units. Report no_data or unavailable as missing measurements, never as zero usage.',
         ] : []),
         ...(available.includes('xiaoshi_workflow') && settings.allowWrites() ? [
-          'For deployment requests, start apps.instance.create directly. If the user also asks to see metrics after deployment or startup, set fields.monitorAfter to true for that single task. Pass the requested application in fields.application (such as ubuntu or system/golang) and set fields.name only when the user gave an instance name. The Host collects the scope and required settings, shows a plan in the conversation, and writes after the user approves it. Do not create a plan file or issue a second create call after approval. Query status only for a known existing instance or a reference returned after submission.',
+          'For application instance deployment requests, start apps.instance.create directly. If the user also asks to see metrics after deployment or startup, set fields.monitorAfter to true for that single task. Pass the requested application in fields.application (such as ubuntu or system/golang) and set fields.name only when the user gave an instance name. The Host collects the scope and required settings, shows a plan in the conversation, and writes after the user approves it. Do not create a plan file or issue a second create call after approval. Query status only for a known existing instance or a reference returned after submission.',
         ] : []),
         ...(available.includes('ask_user_question') ? [
           'Use ask_user_question only if the intended action itself is ambiguous. Do not ask separately about scope or workflow parameters.',
@@ -76,7 +76,11 @@ export function apply(ctx: Context, config: Config): void {
         'Reuse returned references for follow-ups. Submitted does not mean ready. For partial or uncertain writes only check status, never replay the write. Report the verified phase, scope and incomplete pages. Summarize the conclusion without repeating card details.',
         'Use xiaoshi_call action alerting.rule.list for instance alerts. Never guess template IDs, notification channels or recipients.',
         'Use xiaoshi_call action billing.quota.read for billing quota windows for remaining entitlement. Usage, money and package limits are separate. Do not add independent windows or packages.',
-        'Only offer Console business operations. BOSS and platform administration are outside the supported scope. Do not use alternative tools to perform those operations.',
+        'The xiaoshi_* tools are strictly limited to Console business operations. Never use them or shell fallbacks for administration.',
+        session.user.name === 'admin'
+          ? 'For explicit Boss requests use only rune_boss_catalog and rune_boss_call when available. Otherwise decline Boss operations.'
+          : 'Decline Boss operations. Never use another tool to bypass IAM.',
+        'Use rune_platform only when available for explicit Rune platform installation or upgrades on a Kubernetes cluster.',
       ].join('\n')
     },
   }

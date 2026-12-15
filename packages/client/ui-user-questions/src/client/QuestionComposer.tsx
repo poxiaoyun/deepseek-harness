@@ -192,7 +192,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
     return questions.map((item) => {
       const answer = recorded.get(item.id)
       if (review === undefined && item.form) {
-        const value = item.form.value ?? ''
+        const value = item.form.sensitive ? '' : item.form.value ?? ''
         const selected = item.options?.some(option => option.label === value) ? [value] : []
         return { selected, custom: selected.length ? '' : value, skipped: false }
       }
@@ -211,7 +211,10 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
   // behind can never surface as an answer; only the page position is restored.
   const storedProgress = review === undefined ? validStored : undefined
   const index = validStored?.index ?? 0
-  const drafts = storedProgress?.drafts ?? initialDrafts
+  // Private inputs live only in this keyed form. Never copy them to the Session draft store.
+  const privateForm = questions.some(item => item.form?.sensitive)
+  const [localDrafts, setLocalDrafts] = useState<QuestionDraftAnswer[]>()
+  const drafts = privateForm ? localDrafts ?? initialDrafts : storedProgress?.drafts ?? initialDrafts
   const restoredWait = storedProgress?.wait
     ?? (storedProgress?.drafts.some((item, itemIndex) =>
       item.selected.length !== initialDrafts[itemIndex]?.selected.length
@@ -284,6 +287,10 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
       // Another question starts at its top with its long copy collapsed.
       if (answerSurface.current !== null) answerSurface.current.scrollTop = 0
       setExpandedCopy({ index: nextIndex, copies: NOTHING_EXPANDED })
+    }
+    if (privateForm) {
+      setLocalDrafts(nextDrafts)
+      return
     }
     actions.replace(pending.key, {
       index: nextIndex,
@@ -383,7 +390,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
   const completed = (item: QuestionDraftAnswer): boolean => answered(item) || item.skipped
 
   const submitDrafts = (values: QuestionDraftAnswer[]): void => {
-    const missing = values.findIndex(item => !completed(item))
+    const missing = values.findIndex((item, i) => !completed(item) && !questions[i]?.form?.optional)
     if (missing >= 0) {
       replaceProgress(missing, values)
       setError({ key: 'error.incomplete' })
@@ -397,7 +404,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
       answers: questions.map((item, itemIndex) => {
         const value = values[itemIndex] as QuestionDraftAnswer
         if (value.skipped) return { id: item.id, selected: [] }
-        const custom = value.custom.trim()
+        const custom = item.form?.sensitive ? value.custom : value.custom.trim()
         return {
           id: item.id,
           selected: custom === '' || item.multiSelect === true ? value.selected : [],
@@ -562,7 +569,8 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
                     <span>{option.label}{option.description && <small>{option.description}</small>}</span>
                   </label>)}
                 </div>}
-                {(!choices.length || item.form?.allowCustom) && <input type="text" aria-label={item.question}
+                {(!choices.length || item.form?.allowCustom) && <input type={item.form?.sensitive ? 'password' : 'text'}
+                  autoComplete={item.form?.sensitive ? 'new-password' : undefined} aria-label={item.question}
                   value={value?.custom ?? ''} placeholder={t('custom.placeholder')}
                   onChange={(event) => { setField(i, event.target.value, false) }} />}
               </fieldset>
@@ -572,7 +580,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
             <span role="status">{error === null ? `${drafts.filter(answered).length} / ${questions.length}`
               : 'key' in error ? t(error.key) : error.text}</span>
             <Button variant="outline" disabled={locked} onClick={dismissFlow}>{t('form.cancel')}</Button>
-            <Button variant="primary" disabled={locked || !canSubmit || !drafts.every(answered)}
+            <Button variant="primary" disabled={locked || !canSubmit || !drafts.every((field, i) => answered(field) || questions[i]?.form?.optional)}
               onClick={() => { submitDrafts(drafts) }}>{busy === 'answer' ? t('submitting') : t('form.continue')}</Button>
           </footer>
         </>}

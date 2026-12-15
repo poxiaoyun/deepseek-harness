@@ -211,6 +211,20 @@ function wait(questions: PendingQuestion['questions'] = QUESTIONS, deadline?: nu
 const answerBatch = (answers: object[]) => ({ answers })
 
 describe('QuestionComposer', () => {
+  it('masks private fields, discards their drafts on remount and preserves whitespace when submitted', async () => {
+    const { carrier, answer } = wait([{ id: 'pwd', header: 'Rune', question: 'Password', form: { sensitive: true } }])
+    const view = render(<QuestionComposer matched={carrier} {...kit} />)
+    const input = () => screen.getByLabelText('Password')
+    expect(input().getAttribute('type')).toBe('password')
+    fireEvent.change(input(), { target: { value: 'temporary' } })
+    view.unmount()
+    render(<QuestionComposer matched={carrier} {...kit} />)
+    expect(screen.queryByDisplayValue('temporary')).toBeNull()
+    fireEvent.change(input(), { target: { value: ' secret ' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: zh['form.continue'] })) })
+    expect(answer).toHaveBeenCalledExactlyOnceWith({ answers: [{ id: 'pwd', selected: [], custom: ' secret ' }] })
+  })
+
   it('groups required fields, preserves editable defaults and submits a single validated answer', async () => {
     const { carrier, answer } = wait([
       { id: 'n', header: 'Rune', question: '实例名称', form: { value: 'Ubuntu' } },

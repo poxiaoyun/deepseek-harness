@@ -66,7 +66,7 @@ export interface AskUserQuestionItem {
   /** Optional short heading/group label. */
   header?: string
   /** Group required fields in a single form, optionally prefilling the current value. */
-  form?: { value?: string; allowCustom?: boolean }
+  form?: { value?: string; allowCustom?: boolean; sensitive?: boolean; optional?: boolean }
   /** Optional choices the UI can render as a menu. */
   options?: AskUserQuestionOption[]
   /** Whether more than one option may be selected. Defaults to single-select. */
