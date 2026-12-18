@@ -215,7 +215,7 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
     const client: WorkflowRuntime = {
       async collect(questions: QuestionCard[]): Promise<Record<string, string | undefined>> {
         const { answers } = await ask(questions.map(({ acceptCustom, ...question }) => ({
-          ...question, header: 'Rune · 补充信息',
+          ...question, header: question.header ?? 'Rune · 补充信息',
           form: { ...question.form, ...(acceptCustom ? { allowCustom: true } : {}) },
         })))
         return Object.fromEntries(answers.map(answer => [answer.id,
@@ -458,7 +458,7 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
         id: str('Workflow ID. Use apps.instance.start or apps.instance.stop with fields.instanceId or fields.name for power changes.'),
         steps: {
           type: 'array', minItems: 2, maxItems: 5,
-          description: 'Independent user-requested actions in one plan. Use with start or preview, instead of id and fields.',
+          description: 'Independent actions in one plan. Use with start or preview instead of id and fields. Let the Host show a separate flavor table for each deployment. Only set values.flavor when the user specified it.',
           items: { type: 'object', required: ['id', 'fields'], additionalProperties: false,
             properties: { id: { type: 'string', enum: workflowList.map(item => item.id) }, fields: jsonObject } },
         },

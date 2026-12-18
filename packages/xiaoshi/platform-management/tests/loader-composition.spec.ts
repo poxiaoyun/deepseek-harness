@@ -45,6 +45,8 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   let primaryEnabled = true
   let backupEnabled = true
   const instancePath = '/api/apps/tenants/{tenant}/clusters/{cluster}/workspaces/{workspace}/instances'
+  let gpuOffline = false
+  let pagedFlavors = false
   const clusterPath = '/api/cloud/tenants/{tenant}/clustermetadatas'
   const flavorPath = '/api/cloud/tenants/{tenant}/clusters/{cluster}/workspaces/{workspace}/flavors'
   const lab = '/api/cloud/tenants/team/clusters/develop/workspaces/lab'
@@ -69,7 +71,14 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
     ])
     if (url.pathname === '/api/iam/avatars/user/member') return new Response(null, { status: 404 })
     if (url.pathname === '/api/cloud/tenants/team/clustermetadatas') {
-      return reply({ items: [{ id: 'develop', name: '开发集群' }, { id: 'gpu', name: '显卡集群' }] })
+      return reply({ items: [
+        { id: 'develop', name: '开发集群', status: { ready: true, phase: 'Connected' } },
+        { id: 'gpu', name: '显卡集群', status: gpuOffline ? { phase: 'Disconnected' } : { connected: true } },
+        ...(gpuOffline ? [
+          { id: 'disabled', status: { ready: false } }, { id: 'legacy', status: { connected: false } },
+          { id: 'pending', status: { phase: 'Pending' } }, { id: 'empty', status: {} },
+        ] : []),
+      ] })
     }
     if (url.pathname === '/api/cloud/tenants/member/clustermetadatas') return reply({ items: [{ id: 'personal-cluster' }] })
     if (url.pathname === '/api/cloud/tenants/team/clusters/develop/workspaces') {
@@ -185,6 +194,16 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
     }
     if (url.pathname === '/api/cloud/tenants/team/clusters/develop/workspaces/lab/flavors') {
       expect(url.searchParams.get('type')).toBe('cpu,gpu')
+      if (pagedFlavors) {
+        const page = url.searchParams.get('page')
+        return reply({ total: 2, size: 1, items: page === '1'
+          ? [{ id: 'small', name: '小型', resources: { limits: { cpu: '2', memory: '8Gi' } } }]
+          : [{ id: 'large', name: '大型', config: { resources: [
+            { type: 'CPU', dimensions: [{ name: 'quantity', value: '8' }] },
+            { type: 'Memory', dimensions: [{ name: 'bytes', value: '32Gi' }] },
+            { type: 'DCU', name: 'vDCU 15c-8g', dimensions: [{ name: 'quantity', value: '1' }] },
+          ] } }] })
+      }
       expect(url.searchParams.get('page')).toBe('1')
       expect(url.searchParams.get('size')).toBe('50')
       return reply({ items: [{ id: 'cpu-small', name: '小型 CPU' }] })
@@ -328,11 +347,22 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   }) } as Agent
   ctx.agents.enter(agent)
   const prompts: string[] = []
+  const flavorHeaders: string[] = []
   let approve = false
   let revise = false
   ctx.on('user-questions/request', async ({ questions }) => ({
     answers: questions.map((question) => {
       prompts.push(question.id)
+      if (pagedFlavors && question.id === 'values/flavor') {
+        flavorHeaders.push(question.header ?? '')
+        expect(question.form?.table?.rows).toEqual([
+          ['小型（small）', '2', '8Gi', '—'], ['大型（large）', '8', '32Gi', 'vDCU 15c-8g × 1'],
+        ])
+        return { id: question.id, selected: [flavorHeaders.length === 1 ? '小型（small）' : '大型（large）'] }
+      }
+      if (gpuOffline && question.id === 'cluster') {
+        expect(question.options).toEqual([{ label: '开发集群（develop）' }])
+      }
       if (question.intent?.kind === 'plan-review') {
         if (question.intent.approve.startsWith('批准全部')) return { id: question.id, selected: [question.intent.approve] }
         expect(writes).toHaveLength(0)
@@ -420,6 +450,16 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   expect(preview).toMatchObject({ outcome: 'preview', report: { kind: 'preview' } })
   expect(prompts).toEqual([])
   expect(writes).toHaveLength(0)
+  pagedFlavors = true
+  const flavorPreview = await workflow('choose-flavors', {
+    action: 'preview',
+    steps: ['one', 'two'].map(name => ({ id: 'apps.instance.create', fields: { application: 'system/golang', name } })),
+  })
+  expect(flavorHeaders).toEqual(['任务 1/2 · one · system/golang:1.4.1', '任务 2/2 · two · system/golang:1.4.1'])
+  expect(flavorPreview).toMatchObject({ outcome: 'preview', report: { plan: expect.stringMatching(/one[\s\S]*小型[\s\S]*two[\s\S]*大型/) } })
+  expect(writes).toHaveLength(0)
+  pagedFlavors = false
+  prompts.length = 0
   expect(await deploy('cancel')).toMatchObject({ outcome: 'cancelled' })
   expect(prompts).toEqual(['confirm-platform-operation'])
   expect(writes).toHaveLength(0)
@@ -476,6 +516,11 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   expect(await instances('keep-new-workspace', { workspace: 'GPU 工作空间' }))
     .toMatchObject({ status: 200, data: { items: [] } })
   expect(prompts).toEqual([])
+  gpuOffline = true
+  expect(await instances('switch-offline')).toMatchObject({ status: 200 })
+  expect(prompts).toEqual(['cluster'])
+  prompts.length = 0
+  gpuOffline = false
   expect(await instances('switch-back', { cluster: 'develop' })).toMatchObject({ status: 200 })
   expect(prompts).toEqual([])
   prompts.length = 0

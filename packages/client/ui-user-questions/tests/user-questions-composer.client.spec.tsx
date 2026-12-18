@@ -225,6 +225,27 @@ describe('QuestionComposer', () => {
     expect(answer).toHaveBeenCalledExactlyOnceWith({ answers: [{ id: 'pwd', selected: [], custom: ' secret ' }] })
   })
 
+  it('paginates tabular options, restores the selected page and keeps answers across page changes', async () => {
+    const options = Array.from({ length: 12 }, (_, i) => ({ label: 'CPU-' + String(i + 1) }))
+    const { carrier, answer } = wait([{
+      id: 'flavor', header: '任务 2/3 · go-dev', question: '资源规格', options,
+      form: { value: 'CPU-6', table: { columns: ['名称', '内存'], rows: options.map(o => [o.label, '8Gi']) } },
+    }])
+    render(<QuestionComposer matched={carrier} {...kit} />)
+    expect(screen.getByText('任务 2/3 · go-dev')).toBeTruthy()
+    expect(screen.getByRole('table', { name: '资源规格' })).toBeTruthy()
+    expect(screen.getAllByRole('radio')).toHaveLength(5)
+    expect(screen.getByRole('radio', { name: 'CPU-6', checked: true })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }))
+    expect(screen.getAllByRole('radio')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: '下一页' }).hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('radio', { name: 'CPU-12' }))
+    fireEvent.click(screen.getByRole('button', { name: '上一页' }))
+    expect(screen.getByText('已选 · CPU-12')).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: zh['form.continue'] })) })
+    expect(answer).toHaveBeenCalledExactlyOnceWith({ answers: [{ id: 'flavor', selected: ['CPU-12'] }] })
+  })
+
   it('groups required fields, preserves editable defaults and submits a single validated answer', async () => {
     const { carrier, answer } = wait([
       { id: 'n', header: 'Rune', question: '实例名称', form: { value: 'Ubuntu' } },

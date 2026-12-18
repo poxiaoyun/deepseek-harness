@@ -159,20 +159,22 @@ export function createScopeInput(auth: XiaoShiAuth): ScopeInput {
         ? auth.scopeLocation(identity)?.cluster
         : auth.scopeWorkspace(identity, cluster)
       const active = activeLocation()
-      if (active !== undefined && (hint === undefined || hint === active)) {
+      if (active !== undefined && (id === 'workspace' || agent === undefined) && (hint === undefined || hint === active)) {
         return { id: active, name: active }
       }
       const choices = (await listOptions(session, agent, cluster)).filter(item => isBusinessTenant(item.id))
       session.signal.throwIfAborted()
       const suggested = findChoice(choices, hint)
       const latest = activeLocation()
-      if (latest !== undefined && (hint === undefined || suggested?.id === latest)) {
-        return suggested ?? { id: latest, name: latest }
-      }
-      const key = JSON.stringify([id, cluster, hint])
-      const automatic = suggested ?? (hint === undefined && choices.length === 1 ? choices[0] : undefined)
+      const remembered = choices.find(choice => choice.id === latest)
+      if (remembered && (hint === undefined || suggested?.id === latest)) return remembered
+      // Never silently move an operation to a different cluster when the saved one goes offline.
+      const unavailable = id === 'cluster' && latest !== undefined && !remembered
+      const key = JSON.stringify([id, cluster, hint, choices.map(choice => choice.id)])
+      const automatic = suggested ?? (hint === undefined && !unavailable && choices.length === 1 ? choices[0] : undefined)
+      const prompt = unavailable && hint === undefined ? '原集群已不可用，请重新' : hint === undefined ? '' : '指定目标无法唯一匹配，请重新'
       const selected = automatic ?? await askOnce(session, key, () => choose(collect, {
-        id, question: (hint === undefined ? '' : '指定目标无法唯一匹配，请重新') + (id === 'cluster' ? '选择集群' : '选择工作空间'),
+        id, question: prompt + (id === 'cluster' ? '选择集群' : '选择工作空间'),
         choices, preferred: latest,
       }))
       session.signal.throwIfAborted()

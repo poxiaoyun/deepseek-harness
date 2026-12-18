@@ -14,6 +14,59 @@ import type { QuestionDraftAnswer, QuestionDraftProgress } from './draft-store.t
 import { PlanReviewPanel } from './PlanReviewPanel.tsx'
 import css from './QuestionComposer.module.css'
 
+const pageSize = 5
+
+/** A paged single choice. The parent owns the answer even when its row is off screen. */
+function ChoiceTable({ item, selected, name, choose, t }: {
+  item: PendingQuestion['questions'][number]
+  selected: string
+  name: string
+  choose: (label: string) => void
+  t: QuestionComposerProps['t']
+}) {
+  const options = item.options ?? []
+  const table = item.form?.table
+  const [page, setPage] = useState(() => Math.floor(Math.max(0, options.findIndex(o => o.label === selected)) / pageSize))
+  if (!table) return null
+  const start = page * pageSize
+  const pages = Math.ceil(options.length / pageSize)
+  return (
+    <div className={css.choiceBox}>
+      <div className={css.choiceScroll}>
+        <table className={css.choiceTable} aria-label={item.question}>
+          <thead><tr>{table.columns.map(column => <th scope="col" key={column}>{column}</th>)}</tr></thead>
+          <tbody>{options.slice(start, start + pageSize).map((option, offset) => {
+            const id = name + '-' + String(start + offset)
+            const checked = selected === option.label
+            const cells = table.rows[start + offset]
+            return (
+              <tr key={option.label} data-selected={checked}>
+                {table.columns.map((column, index) => (
+                  <td key={column}>
+                    <label htmlFor={id}>
+                      {index === 0 && <input id={id} type="radio" name={name} checked={checked}
+                        aria-label={option.label} onChange={() => { choose(option.label) }} />}
+                      <span>{cells?.[index] ?? (index === 0 ? option.label : '')}</span>
+                    </label>
+                  </td>
+                ))}
+              </tr>
+            )
+          })}</tbody>
+        </table>
+      </div>
+      {pages > 1 && <div className={css.choicePager}>
+        <span className={css.selection} title={selected}>{selected && t('table.selected') + ' · ' + selected}</span>
+        <Button variant="ghost" size="sm" aria-label={t('table.prev')} disabled={page === 0}
+          onClick={() => { setPage(page - 1) }}><IconChevronLeftOutlineRegular /></Button>
+        <span aria-live="polite">{page + 1} / {pages}</span>
+        <Button variant="ghost" size="sm" aria-label={t('table.next')} disabled={page + 1 === pages}
+          onClick={() => { setPage(page + 1) }}><IconChevronRightOutlineRegular /></Button>
+      </div>}
+    </div>
+  )
+}
+
 /**
  * Displayed feedback: validation feedback is stored as a dictionary KEY and
  * translated at render, so already-shown feedback follows a locale switch;
@@ -554,10 +607,13 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
               const value = drafts[i]
               const choices = item.options ?? []
               const selected = value?.selected[0] ?? ''
-              return <fieldset key={item.id} disabled={locked} className={css.field}>
+              return <fieldset key={item.id} disabled={locked} className={css.formField}>
                 <legend>{item.question}</legend>
                 {item.detail && <p>{item.detail}</p>}
-                {choices.length > 6 ? (
+                {item.form?.table && choices.length > 0 ? (
+                  <ChoiceTable item={item} selected={selected} name={descriptionIdPrefix + item.id}
+                    choose={(label) => { setField(i, label, true) }} t={t} />
+                ) : choices.length > 6 ? (
                   <select value={selected} aria-label={item.question} onChange={(event) => { setField(i, event.target.value, true) }}>
                     <option value="" disabled>{t('custom.placeholder')}</option>
                     {choices.map(option => <option key={option.label}>{option.label}</option>)}

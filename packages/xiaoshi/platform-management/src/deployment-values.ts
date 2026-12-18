@@ -2,12 +2,8 @@
 
 import { dereference, isObject, secretField } from '@xiaoshiai/dsh-gateway'
 import { bodyFields, type QuestionCard } from './questions.ts'
+import { readFlavors } from './flavors.ts'
 import type { WorkflowRuntime } from './workflows.ts'
-
-const flavors = {
-  method: 'GET',
-  path: '/api/cloud/tenants/{tenant}/clusters/{cluster}/workspaces/{workspace}/flavors',
-}
 
 interface FormField {
   card: QuestionCard
@@ -40,19 +36,6 @@ function setValue(target: Record<string, unknown>, key: string, value: unknown):
   Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true })
 }
 
-function flavorRows(data: unknown, stringValue: boolean): Map<string, unknown> {
-  const items: unknown[] = isObject(data) && Array.isArray(data.items) ? data.items : []
-  const options = new Map<string, unknown>()
-  for (const item of items) {
-    if (!isObject(item) || typeof item.id !== 'string' || item.id === '' || item.enabled === false
-      || (isObject(item.status) && item.status.schedulable === false)) continue
-    const name = typeof item.name === 'string' && item.name !== '' ? item.name : item.id
-    const label = name === item.id ? name : `${name}（${item.id}）`
-    options.set(label, stringValue ? name : { id: item.id, name })
-  }
-  return options
-}
-
 function parseAnswer(answer: string, schema: Record<string, unknown>, title: string): unknown {
   if (schema.type === 'integer' || schema.type === 'number') {
     const value = Number(answer)
@@ -75,8 +58,7 @@ function parseAnswer(answer: string, schema: Record<string, unknown>, title: str
  * @param schema - published values schema and local reference root.
  * @param scope - selected deployment target.
  * @param supplied - values the user explicitly supplied.
- * @param editing - expose previously resolved choices when revising a plan.
- * @param identity - editable display name on an existing plan.
+ * @param identity - current deployment target and revision controls.
  * @returns the values override sent with the instance.
  */
 export async function chartValues(
@@ -84,19 +66,19 @@ export async function chartValues(
   schema: Record<string, unknown>,
   scope: Record<string, unknown>,
   supplied: unknown,
-  editing = false,
-  identity?: { name: string; update(value: string): void },
+  identity: { name: string; reference: string; editing: boolean; update(value: string): void },
 ): Promise<Record<string, unknown>> {
   const values = isObject(supplied) ? structuredClone(supplied) : {}
   const fields: FormField[] = []
-  if (identity) fields.push({
+  const { editing } = identity
+  if (editing) fields.push({
     card: { id: 'displayName', question: '实例名称', form: { value: identity.name } },
     apply(answer) {
       if (!answer?.trim()) throw new Error('请填写实例名称')
       identity.update(answer.trim())
     },
   })
-  const flavorLists = new Map<string, Promise<unknown>>()
+  const flavorLists = new Map<string, ReturnType<typeof readFlavors>>()
 
   async function visit(
     raw: unknown, target: Record<string, unknown>, path: string[], ancestors: Set<unknown>, optionalGroup = false,
@@ -129,23 +111,26 @@ export async function chartValues(
       if (property['x-collapse'] === true && !mandatory && suppliedValue === undefined) continue
       const resource = isObject(property['x-resource-enum']) ? property['x-resource-enum'] : {}
       let options = choicesOf(property)
+      let cells: Map<string, string[]> | undefined
       let allowCustom = false
       if (resource.resource === 'flavors' && (mandatory || suppliedValue !== undefined || path.length === 0)) {
         const type = typeof resource.type === 'string' ? resource.type : ''
         let result = flavorLists.get(type)
-        if (result === undefined) {
-          result = runtime.read(flavors, {
-            pathParams: scope, query: { page: 1, size: 50, ...(type === '' ? {} : { type }) },
-          }).then(response => response.data)
+        if (!result) {
+          result = readFlavors(runtime, scope, type)
           flavorLists.set(type, result)
         }
-        const page = await result
-        options = flavorRows(page, property.type === 'string')
+        options = new Map()
+        cells = new Map()
+        for (const row of await result) {
+          const label = row.name === row.id ? row.name : `${row.name}（${row.id}）`
+          options.set(label, property.type === 'string' ? row.name : { id: row.id, name: row.name })
+          cells.set(label, [label, ...row.cells])
+        }
         const wanted = isObject(suppliedValue) ? suppliedValue.id ?? suppliedValue.name : suppliedValue
         const matches = [...options].filter(([label, value]) => label === wanted || value === wanted ||
           (isObject(value) && (value.id === wanted || value.name === wanted)))
-        const unique = options.size === 1 && isObject(page) && Array.isArray(page.items) && page.items.length < 50
-          && !page.continue && !page.hasMore && !page.next && (page.total === undefined || Number(page.total) === page.items.length)
+        const unique = options.size === 1
         if (!editing && (matches.length === 1 || (wanted === undefined && mandatory && unique))) {
           setValue(target, key, matches[0]?.[1] ?? [...options.values()][0])
           continue
@@ -204,7 +189,13 @@ export async function chartValues(
       fields.push({
         card: {
           id, question: title, acceptCustom: allowCustom,
-          form: { value: current?.[0] ?? (scalar(suppliedValue) && (!options.size || allowCustom) ? String(suppliedValue) : '') },
+          form: {
+            value: current?.[0] ?? (scalar(suppliedValue) && (!options.size || allowCustom) ? String(suppliedValue) : ''),
+            ...(cells && { table: {
+              columns: ['规格名称', 'CPU', '内存', '加速卡'],
+              rows: ordered.map(([label]) => cells?.get(label) ?? [label, '—', '—', '—']),
+            } }),
+          },
           ...(detail === undefined ? {} : { detail }),
           ...(ordered.length === 0 ? {} : { options: ordered.map(([label]) => ({ label })) }),
         },
@@ -224,7 +215,10 @@ export async function chartValues(
 
   await visit(schema, values, [], new Set())
   if (fields.length > 0) {
-    const answers = await runtime.collect(fields.map(field => field.card))
+    const task = runtime.task
+    const prefix = task ? `任务 ${task.index}/${task.total}` : '部署配置'
+    const header = `${prefix} · ${identity.name} · ${identity.reference.split('@')[0]}`
+    const answers = await runtime.collect(fields.map(({ card }) => ({ ...card, header })))
     for (const field of fields) field.apply(answers[field.card.id])
   }
   return values

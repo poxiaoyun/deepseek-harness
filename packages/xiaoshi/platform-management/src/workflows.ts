@@ -52,6 +52,8 @@ export interface SubmitResult {
 
 /** The runtime a workflow plans and submits through. */
 export interface WorkflowRuntime {
+  /** Position in the original combined request, including tasks that need no questions. */
+  readonly task?: { index: number; total: number }
   /** Ask the user one batch of question cards. */
   collect(questions: QuestionCard[]): Promise<Record<string, string | undefined>>
   /** Read platform data through one bound route. */
@@ -547,8 +549,9 @@ export async function runCombinedWorkflow(
   const steps: PlannedStep[] = []
   const references: Record<string, unknown>[] = []
   const targets = new Set<string>()
-  for (const { definition, fields } of entries) {
-    const plan = await definition.plan(runtime, fields, organizations)
+  for (const [index, { definition, fields }] of entries.entries()) {
+    const task = { index: index + 1, total: entries.length }
+    const plan = await definition.plan({ ...runtime, task }, fields, organizations)
     const ref = plan.reference
     const key = JSON.stringify([definition.service, ref.cluster, ref.workspace, ref.organization, ref.instanceId ?? ref.name])
     if (targets.has(key)) throw new Error('同一目标有重复或冲突操作，请合并后重试')

@@ -189,8 +189,9 @@ export async function planDeployment(runtime: WorkflowRuntime, input: Record<str
     : slug)
   if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(id)) throw new Error('实例 ID 格式无效')
   const description = text(input.description ?? known.description)
-  const values = await chartValues(runtime, schema, pathParams, input.values ?? known.values, editing,
-    editing ? { name, update(value) { name = value } } : undefined)
+  const values = await chartValues(runtime, schema, pathParams, input.values ?? known.values, {
+    name, reference, editing, update(value) { name = value },
+  })
   const body = { ...known, id, name, ...(description === undefined ? {} : { description }), application: reference, values }
   return {
     title: `部署计划 · ${name}`,

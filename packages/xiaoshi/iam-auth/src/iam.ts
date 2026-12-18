@@ -462,6 +462,17 @@ export class CloudScopeError extends Error {
   }
 }
 
+// Cloud omits ready=false. Older gateways sent connected instead, or only id/name.
+function selectableCluster(entry: Record<string, unknown>): boolean {
+  if (entry.published === false || entry.enabled === false) return false
+  if (entry.status === undefined) return true
+  const status = asRecord(entry.status)
+  if (!status || status.ready === false || status.connected === false) return false
+  const phase = typeof status.phase === 'string' ? status.phase.toLowerCase() : ''
+  if (phase && !['connected', 'ready', 'online'].includes(phase)) return false
+  return status.ready === true || status.connected === true || phase !== ''
+}
+
 /**
  * Read the authorized clusters of the selected tenant, or the workspaces of one cluster.
  * @param cfg - effective configuration.
@@ -528,6 +539,10 @@ async function listCloudScope(
     for (const item of items) {
       const entry = asRecord(item)
       if (entry !== undefined && typeof entry.id === 'string' && entry.id !== '') {
+        if (path.endsWith('/clustermetadatas') && !selectableCluster(entry)) {
+          values.delete(entry.id)
+          continue
+        }
         values.set(entry.id, { id: entry.id, name: typeof entry.name === 'string' && entry.name !== '' ? entry.name : entry.id })
       }
     }

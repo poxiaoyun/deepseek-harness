@@ -655,6 +655,8 @@
   background: var(--rune-accent-wash, var(--dsw-alias-bg-base));
 }
 .card[data-question-form] .eyebrow {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
   margin: 0;
   color: var(--rune-accent-ink, var(--dsw-alias-label-primary));
   font-size: 14px;
@@ -667,7 +669,7 @@
   gap: 18px;
   padding: 16px;
 }
-.field {
+.formField {
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -676,12 +678,12 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.field legend {
+.formField legend {
   padding: 0;
   font-weight: 600;
   margin-block-end: 8px;
 }
-.field p, .field small {
+.formField p, .formField small {
   display: block;
   margin: 0 0 8px;
   font-size: 12px;
@@ -692,7 +694,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
   gap: 8px;
 }
-.tiles label, .field input[type="text"], .field select {
+.tiles label, .formField input[type="text"], .formField select {
   display: flex;
   gap: 10px;
   align-items: center;
@@ -706,7 +708,7 @@
   color: inherit;
   font: inherit;
 }
-.tiles label, .field select { cursor: pointer; }
+.tiles label, .formField select { cursor: pointer; }
 .tiles label:hover, .tiles label:focus-within, .tiles label[data-selected="true"] {
   border-color: var(--rune-indigo, currentColor);
   background: var(--rune-accent-wash, var(--dsw-alias-bg-base));
@@ -726,4 +728,84 @@
   overflow-wrap: anywhere;
   font-size: 13px;
   color: var(--dsw-alias-label-secondary);
+}
+
+.choiceBox {
+  min-width: 0;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base);
+  overflow: hidden;
+}
+
+.choiceScroll {
+  overflow-x: auto;
+}
+
+.choiceTable {
+  width: 100%;
+  min-width: 420px;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.choiceTable th {
+  text-align: left;
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-secondary);
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.choiceTable th:first-child { width: 40%; }
+.choiceTable th:last-child { width: 27%; }
+.choiceTable td {
+  padding: 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+  height: 40px;
+}
+
+.choiceTable label {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  gap: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.choiceTable input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--rune-indigo, auto);
+}
+
+.choiceTable tbody tr:hover { background: var(--dsw-alias-bg-module-platform); }
+.choiceTable tr[data-selected="true"] {
+  background: var(--rune-accent-wash, var(--dsw-alias-bg-module-platform));
+  color: var(--rune-accent-ink, var(--dsw-alias-label-primary));
+}
+
+.choicePager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.selection {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
