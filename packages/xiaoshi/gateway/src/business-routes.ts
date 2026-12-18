@@ -62,7 +62,7 @@ export const billingReadPaths = [
 const operations = [
   ['GET', '/api/iam/current/profile', '/api/iam/current/tenants'],
   ['GET', cloud + '/clustermetadatas', cloud + '/clustermetadatas/{cluster}'],
-  ['GET', cloud + workspace, cloudWorkspace, workspaceOverviewRoute,
+  ['GET', cloud + workspace, cloudWorkspace, workspaceOverviewRoute, cloudWorkspace + '/storagevolumes',
     cloud + workspace + '/{workspace}/flavor-selector', cloud + workspace + '/{workspace}/flavors',
     cloud + workspace + '/{workspace}/quotaresources'],
   ['GET', ...monitoringPaths],
@@ -161,7 +161,7 @@ export function scopeParameters(route: { readonly method: string; readonly path:
         entries.push([field as ScopeRole, parameter.slice(1, -1)])
       }
     })
-    return Object.fromEntries(entries) as Partial<Record<ScopeRole, string>>
+    return Object.fromEntries(entries)
   }
   return {}
 }

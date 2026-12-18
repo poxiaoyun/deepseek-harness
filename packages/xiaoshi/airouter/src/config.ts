@@ -16,10 +16,6 @@ export interface AirouterConfig {
   profilePath: string
   /** Billing balance path, with one `{organization}` placeholder. */
   balancePath: string
-  /** Operations dashboard path queried by calendar month. */
-  operationsPath: string
-  /** Channel dashboard path queried by time window. */
-  channelDashboardPath: string
   /** IAM token endpoint used by the client-credentials fallback. */
   tokenUrlPath: string
   /** OAuth scope requested with client credentials. */
@@ -51,8 +47,6 @@ export const DEFAULT_CONFIG: Readonly<AirouterConfig> = Object.freeze({
   auditPath: '/api/airouter/v1/me/audit/records',
   profilePath: '/api/airouter/v1/me/profile',
   balancePath: '/api/airouter/v2/tenants/{organization}/me/account',
-  operationsPath: '/api/airouter/v1/operations/dashboard',
-  channelDashboardPath: '/api/airouter/v1/channel-dashboard',
   tokenUrlPath: '/iam/oauth2/token',
   scope: '',
   timeoutMs: 10000,
@@ -72,7 +66,7 @@ export function resolveConfig(config: Partial<AirouterConfig> = {}, env: NodeJS.
   if (env.XIAOSHI_APISERVER_URL) cfg.apiserverUrl = env.XIAOSHI_APISERVER_URL
   if (env.XIAOSHI_AIRROUTER_TOKEN) cfg.serviceToken = env.XIAOSHI_AIROUTER_TOKEN
   if (env.XIAOSHI_DSH_IAM_RESOURCE) cfg.resource = env.XIAOSHI_DSH_IAM_RESOURCE
-  cfg.apiserverUrl = String(cfg.apiserverUrl).replace(/\/+$/, '')
+  cfg.apiserverUrl = cfg.apiserverUrl.replace(/\/+$/, '')
   cfg.modelBaseUrl = `${cfg.apiserverUrl}/api/airouter-data/v1`
   if (!Number.isFinite(cfg.timeoutMs) || cfg.timeoutMs <= 0) cfg.timeoutMs = DEFAULT_CONFIG.timeoutMs
   if (!Number.isFinite(cfg.usageTimeoutMs) || cfg.usageTimeoutMs <= 0) cfg.usageTimeoutMs = DEFAULT_CONFIG.usageTimeoutMs

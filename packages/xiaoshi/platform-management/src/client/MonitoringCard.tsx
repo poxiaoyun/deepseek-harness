@@ -22,12 +22,20 @@ function rangeLabel(minutes: number, t: Translate): string {
   return t('minutes', { count: minutes })
 }
 
-function formatValue(value: number, unit: string, t: Translate): string {
+const byteUnits = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB']
+
+function formatValue(value: number, unit: string, t: Translate, scale = Math.abs(value)): string {
   const locale = t('formatLocale')
   if (unit === 'percent') return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(value / 100)
+  if (unit === 'bytes' || unit === 'bytes/s') {
+    let index = 0
+    while (index < byteUnits.length - 1 && scale >= 1024 ** (index + 1)) index++
+    const scaled = value / 1024 ** index
+    const precision = scaled !== 0 && Math.abs(scaled) < 0.01 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 }
+    const quantity = new Intl.NumberFormat(locale, precision).format(scaled)
+    return `${quantity} ${byteUnits[index]}${unit === 'bytes/s' ? '/s' : ''}`
+  }
   const formatted = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 2 }).format(value)
-  if (unit === 'bytes') return t('bytes', { value: formatted })
-  if (unit === 'bytes/s') return t('bytesPerSecond', { value: formatted })
   if (unit === 'cores') return t('cores', { value: formatted })
   return formatted
 }
@@ -52,6 +60,7 @@ function MonitoringPlot({ metric, window, t }: {
   const span = end - start
   const minimum = Math.min(0, metric.min)
   const maximum = Math.max(metric.unit === 'percent' ? 100 : 1, metric.max)
+  const axisScale = Math.max(Math.abs(minimum), maximum)
   const y = (value: number): number => height - inset - (value - minimum) / (maximum - minimum) * (height - 2 * inset)
   const points = (metric.trend ?? []).map(([at, value]) => ({
     at, value, x: inset + Math.max(0, Math.min(1, (Date.parse(at) - start) / span)) * (width - 2 * inset), y: y(value),
@@ -83,7 +92,9 @@ function MonitoringPlot({ metric, window, t }: {
   return <>
     <div className={css.chart}>
       <div className={css.axisY} aria-hidden="true">
-        {ticks.map(fraction => <span key={fraction}>{formatValue(minimum + fraction * (maximum - minimum), metric.unit, t)}</span>)}
+        {ticks.map(fraction => <span key={fraction}>
+          {formatValue(minimum + fraction * (maximum - minimum), metric.unit, t, axisScale)}
+        </span>)}
       </div>
       <div
         className={css.plot}

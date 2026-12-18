@@ -1,11 +1,13 @@
 /** Conversation card for recorded AIRouter usage, audit and balance reads. */
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { useEffect, useState } from 'react'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   AIROUTER_PRESENTATION,
   type AirouterAuditReport,
   type AirouterAuditRow,
   type AirouterBalanceReport,
   type AirouterChannelsReport,
+  type AirouterOperationsDay,
   type AirouterOperationsReport,
   type AirouterReport,
   type AirouterUsageReport,
@@ -13,7 +15,7 @@ import {
 import css from './AirouterCard.module.css'
 
 /** Props of the AIRouter conversation card. */
-type CardProps = PropsRuntime<'conversation.chat.node', typeof AIROUTER_PRESENTATION>
+type CardProps = Pick<PropsRuntime<'conversation.chat.node', typeof AIROUTER_PRESENTATION>, 'node'>
   & PropsLocale<'xiaoshiAirouter'>
 
 function numberFormat(locale: string, digits = 0): Intl.NumberFormat {
@@ -60,7 +62,7 @@ interface Tile {
 
 function TileGrid({ tiles }: { readonly tiles: readonly Tile[] }) {
   return <dl className={css.tiles}>
-    {tiles.map(tile => <div className={css.tile} key={tile.key} title={tile.hint}>
+    {tiles.map(tile => <div className={css.tile} key={tile.key} data-metric={tile.key} title={tile.hint}>
       <dt>{tile.label}</dt>
       <dd>{tile.value}</dd>
     </div>)}
@@ -218,6 +220,55 @@ function operationsMoney(value: number | undefined, locale: string, ready: boole
   return !ready || value === undefined ? '—' : formatMicros(value, 'CNY', locale)
 }
 
+const metrics = [
+  ['totalTokens', 'tokens'], ['payableMicros', 'payable'], ['rechargeMicros', 'recharge'], ['subscriberCount', 'subscribers'],
+] as const
+
+function Trend({ days, locale, t }: {
+  days: readonly AirouterOperationsDay[]
+  locale: string
+  t: CardProps['t']
+}) {
+  const [metric, choose] = useState<(typeof metrics)[number][0]>('totalTokens')
+  const [active, select] = useState<number>()
+  const values = days.map(day => day[metric])
+  const numbers = values.filter((value): value is number => value !== undefined)
+  const low = Math.min(0, ...numbers)
+  const high = Math.max(0, ...numbers)
+  const span = high - low || 1
+  const selected = active ?? values.findLastIndex(value => value !== undefined)
+  const format = (value?: number) => metric.endsWith('Micros')
+    ? operationsMoney(value, locale, true) : operationsNumber(value, locale)
+  return <section className={css.trend}>
+    <div className={css.header}>
+      <h4>{t('dailyTrend')}</h4>
+      <div className={css.switcher}>
+        {metrics.map(([key, label]) => <button type="button" key={key} aria-pressed={metric === key}
+          onClick={() => { choose(key); select(undefined) }}>{t(label)}</button>)}
+      </div>
+    </div>
+    {numbers.length === 0 ? <p className={css.empty}>{t('empty')}</p> : <>
+      <div className={css.readout}>{days[selected]?.date} · <strong>{format(values[selected])}</strong></div>
+      <div className={css.plot} onPointerLeave={() => { select(undefined) }}>
+        {days.map((day, index) => {
+          const value = day[metric]
+          const label = day.date + ' · ' + format(value)
+          return <button type="button" key={day.date} title={label} aria-label={label}
+            data-active={index === selected}
+            onPointerEnter={() => { select(index) }} onFocus={() => { select(index) }}
+            onClick={() => { select(index) }}>
+            {value !== undefined && <span style={{
+              bottom: `${(Math.min(0, value) - low) / span * 100}%`,
+              height: `${Math.abs(value) / span * 100}%`,
+            }} />}
+          </button>
+        })}
+      </div>
+      <div className={css.axis}><span>{days[0]?.date}</span>{days.length > 1 && <span>{days.at(-1)?.date}</span>}</div>
+    </>}
+  </section>
+}
+
 function OperationsCard({ report, locale, t }: {
   readonly report: AirouterOperationsReport
   readonly locale: string
@@ -232,73 +283,76 @@ function OperationsCard({ report, locale, t }: {
     { key: 'recharge', label: t('recharge'), value: operationsMoney(report.rechargeMicros, locale, ready) },
     { key: 'subscribers', label: t('subscribers'), value: operationsNumber(report.subscriberCount, locale, ready) },
   ]
-  const days = report.days ?? []
+  const days = [...(report.days ?? [])].sort((a, b) => a.date.localeCompare(b.date))
   const topModels = report.topModels ?? []
   const toolRanking = report.toolRanking ?? []
   const appRanking = report.appRanking ?? []
   return <>
     <TileGrid tiles={tiles} />
     {!ready ? <p className={css.empty}>{t('operationsNotReady')}</p> : <>
-      {topModels.length > 0 && <div className={css.section}>
-        <h4>{t('modelRanking')}</h4>
-        <div className={css.tableScroll}>
-          <table className={css.table}>
-            <thead>
-              <tr><th scope="col">{t('model')}</th><th scope="col">{t('tokens')}</th></tr>
-            </thead>
-            <tbody>
-              {topModels.map(row => <tr key={row.model}>
-                <td>{row.model}</td>
-                <td>{operationsNumber(row.totalTokens, locale)}</td>
-              </tr>)}
-            </tbody>
-          </table>
-        </div>
-      </div>}
-      {toolRanking.length > 0 && <div className={css.section}>
-        <h4>{t('toolRanking')}</h4>
-        <div className={css.tableScroll}>
-          <table className={css.table}>
-            <thead>
-              <tr>
-                <th scope="col">{t('tool')}</th>
-                <th scope="col">{t('calls')}</th>
-                <th scope="col">{t('requests')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {toolRanking.map(row => <tr key={row.name}>
-                <td>{row.name}</td>
-                <td>{operationsNumber(row.callCount, locale)}</td>
-                <td>{operationsNumber(row.requestCount, locale)}</td>
-              </tr>)}
-            </tbody>
-          </table>
-        </div>
-      </div>}
-      {appRanking.length > 0 && <div className={css.section}>
-        <h4>{t('appRanking')}</h4>
-        <div className={css.tableScroll}>
-          <table className={css.table}>
-            <thead>
-              <tr>
-                <th scope="col">{t('app')}</th>
-                <th scope="col">{t('requests')}</th>
-                <th scope="col">{t('tokens')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {appRanking.map(row => <tr key={row.name}>
-                <td>{row.name}</td>
-                <td>{operationsNumber(row.requestCount, locale)}</td>
-                <td>{operationsNumber(row.totalTokens, locale)}</td>
-              </tr>)}
-            </tbody>
-          </table>
-        </div>
-      </div>}
-      {days.length > 0 && <div className={css.section}>
-        <h4>{t('dailyTrend')}</h4>
+      {days.length > 0 && <Trend days={days} locale={locale} t={t} />}
+      <div className={css.rankings}>
+        {topModels.length > 0 && <div className={css.section}>
+          <h4>{t('modelRanking')}</h4>
+          <div className={css.tableScroll}>
+            <table className={css.table}>
+              <thead>
+                <tr><th scope="col">{t('model')}</th><th scope="col">{t('tokens')}</th></tr>
+              </thead>
+              <tbody>
+                {topModels.map(row => <tr key={row.model}>
+                  <td>{row.model}</td>
+                  <td>{operationsNumber(row.totalTokens, locale)}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+        </div>}
+        {toolRanking.length > 0 && <div className={css.section}>
+          <h4>{t('toolRanking')}</h4>
+          <div className={css.tableScroll}>
+            <table className={css.table}>
+              <thead>
+                <tr>
+                  <th scope="col">{t('tool')}</th>
+                  <th scope="col">{t('calls')}</th>
+                  <th scope="col">{t('requests')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {toolRanking.map(row => <tr key={row.name}>
+                  <td>{row.name}</td>
+                  <td>{operationsNumber(row.callCount, locale)}</td>
+                  <td>{operationsNumber(row.requestCount, locale)}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+        </div>}
+        {appRanking.length > 0 && <div className={css.section}>
+          <h4>{t('appRanking')}</h4>
+          <div className={css.tableScroll}>
+            <table className={css.table}>
+              <thead>
+                <tr>
+                  <th scope="col">{t('app')}</th>
+                  <th scope="col">{t('requests')}</th>
+                  <th scope="col">{t('tokens')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {appRanking.map(row => <tr key={row.name}>
+                  <td>{row.name}</td>
+                  <td>{operationsNumber(row.requestCount, locale)}</td>
+                  <td>{operationsNumber(row.totalTokens, locale)}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+        </div>}
+      </div>
+      {days.length > 0 && <details className={css.details}>
+        <summary>{t('dailyDetails')}</summary>
         <div className={css.tableScroll}>
           <table className={css.table}>
             <thead>
@@ -321,11 +375,8 @@ function OperationsCard({ report, locale, t }: {
             </tbody>
           </table>
         </div>
-      </div>}
+      </details>}
     </>}
-    <footer>
-      <small>{t('operationsMonth', { month: report.month })}</small>
-    </footer>
   </>
 }
 
@@ -347,6 +398,10 @@ function ChannelsCard({ report, locale, t }: {
   readonly t: CardProps['t']
 }) {
   const { summary, routing } = report
+  const [filter, setFilter] = useState('')
+  const term = filter.trim().toLowerCase()
+  const visible = report.channels.filter(row => [row.name, row.provider, row.tenantName, row.id]
+    .some(value => value?.toLowerCase().includes(term)))
   const count = (value: number | undefined): string => value === undefined ? '—' : numberFormat(locale).format(value)
   const ratio = (value: number | undefined): string => value === undefined ? '—' : formatPercent(value, locale)
   const millis = (value: number | undefined): string => value === undefined ? '—' : formatLatency(value, locale)
@@ -400,8 +455,12 @@ function ChannelsCard({ report, locale, t }: {
       </div>
     </div>}
     <div className={css.section}>
-      <h4>{t('channelList')}</h4>
-      {report.channels.length === 0 ? <p className={css.empty}>{t('empty')}</p> : <div className={css.tableScroll}>
+      <div className={css.header}>
+        <h4>{t('channelList')}</h4>
+        {report.channels.length > 0 && <input className={css.search} type="search" value={filter}
+          onChange={(event) => { setFilter(event.target.value) }} aria-label={t('searchChannel')} placeholder={t('searchChannel')} />}
+      </div>
+      {visible.length === 0 ? <p className={css.empty}>{t('empty')}</p> : <div className={css.tableScroll}>
         <table className={css.table}>
           <thead>
             <tr>
@@ -418,7 +477,7 @@ function ChannelsCard({ report, locale, t }: {
             </tr>
           </thead>
           <tbody>
-            {report.channels.map(row => <tr key={row.id}>
+            {visible.map(row => <tr key={row.id}>
               <td>
                 {row.name}
                 {row.provider !== undefined && <small className={css.subtle}>
@@ -446,7 +505,7 @@ function ChannelsCard({ report, locale, t }: {
     <footer>
       <small>
         {report.model === undefined ? '' : `${t('model')}: ${report.model} · `}
-        {t('channelCount', { shown: report.channels.length, total: totalChannels })}
+        {t('channelCount', { shown: visible.length, total: totalChannels })}
       </small>
     </footer>
   </>
@@ -460,8 +519,36 @@ function titleOf(report: AirouterReport, t: CardProps['t']): string {
   return t('channelsTitle')
 }
 
-/** Render one recorded AIRouter result as a dashboard-style table card. */
-export function AirouterCard({ node, t }: CardProps) {
+type Access = { canViewBoss: (signal: AbortSignal) => Promise<boolean> }
+
+/** Check recorded management cards on mount and on desktop account changes. */
+export function AirouterCard(props: CardProps & InjectFace<Access>) {
+  const { node, canViewBoss, t } = props
+  const boss = node.data.kind === 'operations' || node.data.kind === 'channels'
+  const [allowed, allow] = useState<boolean>()
+  useEffect(() => {
+    if (!boss) return
+    let pending: AbortController | undefined
+    function check() {
+      pending?.abort()
+      const request = new AbortController()
+      pending = request
+      allow(undefined)
+      void canViewBoss(request.signal).then((value) => {
+        if (!request.signal.aborted) allow(value)
+      }, () => { if (!request.signal.aborted) allow(false) })
+    }
+    const bridge = (globalThis as { dshDesktop?: { subscribeXiaoshiIdentity?: (fn: () => void) => () => void } }).dshDesktop
+    const unsubscribe = bridge?.subscribeXiaoshiIdentity?.(check)
+    window.addEventListener('focus', check)
+    check()
+    return () => { pending?.abort(); unsubscribe?.(); window.removeEventListener('focus', check) }
+  }, [boss, canViewBoss])
+  if (boss && allowed !== true) return allowed === undefined ? null : <p className={css.empty}>{t('bossRequired')}</p>
+  return <ReportCard {...props} />
+}
+
+function ReportCard({ node, t }: CardProps) {
   const report = node.data
   const locale = t('formatLocale')
   const title = titleOf(report, t)
@@ -471,6 +558,10 @@ export function AirouterCard({ node, t }: CardProps) {
         <h3>{title}</h3>
         <p>{t('updatedAt', { time: formatGenerated(report.at, locale) })}</p>
       </div>
+      {report.kind === 'operations' && <span className={css.period}>{t('operationsMonth', { month: report.month })}</span>}
+      {report.kind === 'channels' && <span className={css.period}>
+        {formatTime(report.from, locale)} – {formatTime(report.to, locale)}
+      </span>}
     </header>
     {report.kind === 'usage' && <UsageCard report={report} locale={locale} t={t} />}
     {report.kind === 'audit' && <AuditCard report={report} locale={locale} t={t} />}

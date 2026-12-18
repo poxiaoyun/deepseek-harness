@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-Mount the Rune model gateway. The plugin registers the tenant's AIRouter model catalog as the `xiaoshi-airouter` LLM provider and answers a `/xiaoshi-airouter` RPC channel with usage, balance, audit, model, and voice operations for the settings page. Five tools expose the usage, balance, audit, operations, and channel readers to the model; their results also render as dashboard cards in the conversation with tables for metrics, rankings, and channel rows. The model routes re-register when the signed-in tenant changes, and an agent created under a retired route is moved to the current default.
+Mount the Rune model gateway. The plugin registers the tenant's AIRouter model catalog as the `xiaoshi-airouter` LLM provider and answers a `/xiaoshi-airouter` RPC channel with usage, balance, audit, model, and voice operations for the settings page. The built-in tools read personal usage, balance, and audit data. The optional Rune Boss plugin owns operations and channel dashboard requests and verifies the signed-in IAM admin. The AIRouter plugin provides formatting only for these two dashboards. The model routes re-register when the signed-in tenant changes, and an agent created under a retired route is moved to the current default.
 
 ## Use this package
 
@@ -28,8 +28,6 @@ Settings → Plans and billing reads the current member's subscription, quotas, 
 | `auditPath` | `/api/airouter/v1/me/audit/records` | Audit record read |
 | `profilePath` | `/api/airouter/v1/me/profile` | Profile read that names the billing organization |
 | `balancePath` | `/api/airouter/v2/tenants/{organization}/me/account` | Billing balance read |
-| `operationsPath` | `/api/airouter/v1/operations/dashboard` | Operations dashboard read by calendar month |
-| `channelDashboardPath` | `/api/airouter/v1/channel-dashboard` | Channel dashboard read by time window |
 | `tokenUrlPath` | `/iam/oauth2/token` | Client-credentials token endpoint |
 | `timeoutMs` | `10000` | Per-request timeout |
 | `usageTimeoutMs` | `20000` | Timeout of the analytics reads |
@@ -46,7 +44,7 @@ A caller without a browser Peer falls back to a deployment credential: an explic
 
 #### What the model sees
 
-Five tools — `airouter_usage`, `airouter_balance`, `airouter_audit`, `airouter_operations`, and `airouter_channels` — return bounded JSON text blocks from AIRouter's usage, balance, audit, operations, and channel readers. Each result carries the window it was read over, so a later turn can ask for a different interval or month. Operations keeps at most 62 daily rows and 10 rows per ranking; channels keeps at most 50 channel and model rows.
+The built-in tools `airouter_usage`, `airouter_balance`, and `airouter_audit` return bounded JSON text blocks. For admin sessions, Rune Boss can use `runeAirouterCards` to normalize query windows and render its `rune_boss_call` results. Operations keeps up to 62 days and 10 rows per ranking. The channel dashboard keeps up to 50 rows each for channels and models.
 
 #### Token effect
 

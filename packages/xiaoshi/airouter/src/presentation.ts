@@ -3,7 +3,7 @@
 import { isObject } from '@xiaoshiai/dsh-gateway'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { AirouterConfig } from './config.ts'
-import { pickChannels, pickOperations } from './dashboards.ts'
+import { channelWindow, operationsMonth, pickChannels, pickOperations } from './dashboards.ts'
 import {
   AIROUTER_PRESENTATION,
   type AirouterAuditRow,
@@ -122,7 +122,7 @@ export function balanceReport(value: unknown): AirouterReport | undefined {
 }
 
 /**
- * Build the operations card report from one `airouter_operations` result.
+ * Build the operations card report from one Boss read.
  * @param value - projected operations payload returned by the tool.
  * @returns the report, or undefined when the result carries no month.
  */
@@ -134,7 +134,7 @@ export function operationsReport(value: unknown): AirouterReport | undefined {
 }
 
 /**
- * Build the channel card report from one `airouter_channels` result.
+ * Build the channel card report from one Boss read.
  * @param value - projected channel dashboard payload returned by the tool.
  * @returns the report, or undefined when the payload cannot be projected.
  */
@@ -154,4 +154,31 @@ export function channelsReport(value: unknown): AirouterReport | undefined {
  */
 export function presentation(report: AirouterReport | undefined): JsonValue {
   return report === undefined ? null : { kind: AIROUTER_PRESENTATION, report: report as unknown as JsonValue }
+}
+
+/** Pure formatting for the optional Boss plugin. No requests or credentials. */
+export const bossCards = {
+  prepare(action: string, args: unknown) {
+    if (action === 'airouter.operations') {
+      const month = operationsMonth(args)
+      return { query: { month }, project: (data: unknown) => pickOperations(data, month) }
+    }
+    if (action === 'airouter.channelDashboard') {
+      const window = channelWindow(args)
+      return { query: window, project: (data: unknown) => pickChannels(data, window) }
+    }
+    return undefined
+  },
+  present(action: string, data: unknown) {
+    if (action === 'airouter.operations') return presentation(operationsReport(data))
+    if (action === 'airouter.channelDashboard') return presentation(channelsReport(data))
+    return null
+  },
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Query formatting and bounded card projections for Rune Boss. */
+    runeAirouterCards: typeof bossCards
+  }
 }

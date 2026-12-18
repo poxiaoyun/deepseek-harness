@@ -1,21 +1,23 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {} from '../src/client/definition.ts'
+import type {} from '../src/client/i18n.ts'
 import { AirouterCard } from '../src/client/AirouterCard.tsx'
 import type { AirouterChannelsReport, AirouterOperationsReport } from '../src/report.ts'
 
 const t: Translate = key => key === 'formatLocale' ? 'en' : key
 
-function renderCard(report: AirouterOperationsReport | AirouterChannelsReport) {
+function renderCard(report: AirouterOperationsReport | AirouterChannelsReport, allowed = true) {
   const node = { data: report } as never
-  render(<AirouterCard node={node} t={t} />)
+  render(<AirouterCard node={node} t={t} canViewBoss={async () => allowed} />)
 }
 
 afterEach(cleanup)
 
 describe('AIRouter dashboard cards', () => {
-  it('renders the operations dashboard metrics, rankings, and daily trend tables', () => {
+  it('renders the operations dashboard metrics, rankings, and daily trend tables', async () => {
     renderCard({
       kind: 'operations',
       at: Date.parse('2026-12-18T05:00:00.000Z'),
@@ -32,14 +34,16 @@ describe('AIRouter dashboard cards', () => {
       toolRanking: [{ name: 'search', callCount: 2, requestCount: 5 }],
       appRanking: [{ name: 'rune', requestCount: 1, totalTokens: 500 }],
     })
-    expect(screen.getByText('operationsTitle')).toBeDefined()
+    expect(await screen.findByText('operationsTitle')).toBeDefined()
     expect(screen.getByText('42')).toBeDefined()
     expect(screen.getByText('deepseek-chat')).toBeDefined()
-    expect(screen.getByText('2026-12-01')).toBeDefined()
+    expect(screen.getAllByText('2026-12-01').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: 'recharge' }))
+    expect(screen.getByRole('button', { name: /2026-12-01.*2.00/ })).toBeDefined()
     expect(screen.getByText('operationsMonth')).toBeDefined()
   })
 
-  it('renders channel status, routing, and per-channel metrics tables', () => {
+  it('renders channel status, routing, and per-channel metrics tables', async () => {
     renderCard({
       kind: 'channels',
       at: Date.parse('2026-12-18T05:00:00.000Z'),
@@ -70,10 +74,21 @@ describe('AIRouter dashboard cards', () => {
       }],
       channelTotal: 2,
     })
-    expect(screen.getByText('channelsTitle')).toBeDefined()
+    expect(await screen.findByText('channelsTitle')).toBeDefined()
     expect(screen.getByText('primary')).toBeDefined()
     expect(screen.getByText('statusHealthy')).toBeDefined()
     expect(screen.getByText('deepseek-chat')).toBeDefined()
     expect(screen.getByText('channelCount')).toBeDefined()
+    const search = screen.getByRole('searchbox')
+    fireEvent.change(search, { target: { value: 'not-present' } })
+    expect(screen.queryByText('primary')).toBeNull()
+    fireEvent.change(search, { target: { value: 'TEAM' } })
+    expect(screen.getByText('primary')).toBeDefined()
+  })
+
+  it('hides recorded management cards without an authorized Boss session', async () => {
+    renderCard({ kind: 'operations', at: 0, month: '2026-12', ready: true, totalUsers: 999 }, false)
+    expect(await screen.findByText('bossRequired')).toBeDefined()
+    expect(screen.queryByText('999')).toBeNull()
   })
 })

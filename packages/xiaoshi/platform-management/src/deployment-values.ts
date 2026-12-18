@@ -2,7 +2,9 @@
 
 import { dereference, isObject, secretField } from '@xiaoshiai/dsh-gateway'
 import { bodyFields, type QuestionCard } from './questions.ts'
+import { collectModelSource } from './model-source.ts'
 import { readFlavors } from './flavors.ts'
+import { list } from './values.ts'
 import type { WorkflowRuntime } from './workflows.ts'
 
 interface FormField {
@@ -18,7 +20,9 @@ function choicesOf(schema: Record<string, unknown>): Map<string, unknown> {
   const options = new Map<string, unknown>()
   const labels: unknown[] = Array.isArray(schema['x-enum']) ? schema['x-enum'] : []
   for (const option of labels) {
-    if (isObject(option) && typeof option.name === 'string' && scalar(option.value)) options.set(option.name, option.value)
+    if (!isObject(option) || !scalar(option.value)) continue
+    const label = option.name ?? option.label
+    if (typeof label === 'string') options.set(label, option.value)
   }
   if (options.size === 0 && Array.isArray(schema.enum)) {
     for (const value of schema.enum as unknown[]) {
@@ -34,6 +38,46 @@ function choicesOf(schema: Record<string, unknown>): Map<string, unknown> {
 
 function setValue(target: Record<string, unknown>, key: string, value: unknown): void {
   Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true })
+}
+
+function applyConditionalFields(
+  root: Record<string, unknown>,
+  node: unknown,
+  target: Record<string, unknown>,
+  properties: Map<string, unknown>,
+  required: Set<string>,
+): void {
+  const schema = dereference(root, node)
+  if (!isObject(schema)) return
+  for (const candidate of [schema, ...list(schema.allOf)]) {
+    const branch = dereference(root, candidate)
+    if (!isObject(branch) || !isObject(branch.if)) continue
+    const condition = dereference(root, branch.if)
+    if (!isObject(condition) || !isObject(condition.properties)
+      || condition.anyOf !== undefined || condition.oneOf !== undefined
+      || condition.allOf !== undefined || condition.not !== undefined) continue
+    const checks = Object.entries(condition.properties)
+    if (checks.length === 0) continue
+    let matched: boolean | undefined = true
+    for (const [key, rawRule] of checks) {
+      const rule = dereference(root, rawRule)
+      if (!isObject(rule) || !Object.hasOwn(rule, 'const')) {
+        matched = undefined
+        break
+      }
+      const declared = dereference(root, properties.get(key))
+      const effective = Object.hasOwn(target, key) ? target[key] : (isObject(declared) ? declared.default : undefined)
+      if (effective !== rule.const) matched = false
+    }
+    if (matched === undefined) continue
+    const active = matched ? branch.then : branch.else
+    if (active === undefined) continue
+    const extra = bodyFields(root, active)
+    for (const name of extra.required) required.add(name)
+    for (const [name, prop] of extra.properties) {
+      if (!properties.has(name)) properties.set(name, prop)
+    }
+  }
 }
 
 function parseAnswer(answer: string, schema: Record<string, unknown>, title: string): unknown {
@@ -78,6 +122,15 @@ export async function chartValues(
       identity.update(answer.trim())
     },
   })
+  const task = runtime.task
+  const prefix = task ? `任务 ${task.index}/${task.total}` : '部署配置'
+  const header = `${prefix} · ${identity.name} · ${identity.reference.split('@')[0]}`
+  const modelFields = await collectModelSource(runtime, schema, scope, values, header, editing)
+  if (!modelFields.size && /(?:^|\/)(?:(?:vllm(?!-compressor)|sglang)[\w-]*|mindie|xinference|llamacpp):/i.test(identity.reference)) {
+    throw new Error('该推理服务版本未提供可识别的模型来源配置，请在 Rune Console 中确认模型后部署')
+  }
+  const root = bodyFields(schema, schema).properties
+  const disaggregated = modelFields.size > 0 && root.has('prefill') && root.has('decode')
   const flavorLists = new Map<string, ReturnType<typeof readFlavors>>()
 
   async function visit(
@@ -87,22 +140,35 @@ export async function chartValues(
     if (ancestors.has(node)) throw new Error('应用配置包含递归字段，请在 Rune Console 中完成部署')
     const visitNext = new Set([...ancestors, node])
     const { properties, required } = bodyFields(schema, node)
+    applyConditionalFields(schema, node, target, properties, required)
     for (const key of required) {
       if (!properties.has(key) && !Object.hasOwn(target, key)) {
         throw new Error(`应用配置缺少 ${key} 的字段定义，请在 Rune Console 中完成部署`)
       }
     }
     for (const [key, rawProperty] of properties) {
+      if (path.length === 1 && modelFields.has([...path, key].join('/'))) continue
       const property = dereference(schema, rawProperty)
       if (!isObject(property)) continue
-      const mandatory = required.has(key)
+      const role = path.length === 1 && disaggregated ? path[0] : undefined
+      const roleName = role === 'prefill' ? 'Prefill 预填充' : role === 'decode' ? 'Decode 解码' : role === 'router' ? 'Router 路由' : ''
+      const mandatory = required.has(key) || (!!roleName && key === 'flavor' && role !== 'router')
       const suppliedValue = Object.hasOwn(target, key) ? target[key] : undefined
       const parts = [...path, key]
-      const title = typeof property.title === 'string' ? property.title : parts.join(' · ')
+      const title = (roleName ? roleName + ' · ' : '') + (typeof property.title === 'string' ? property.title : parts.join(' · '))
       const id = 'values/' + parts.map(part => part.replaceAll('~', '~0').replaceAll('/', '~1')).join('/')
       const detail = typeof property.description === 'string' ? property.description : undefined
       if (suppliedValue !== undefined && (secretField(key) || property.format === 'password')) {
         throw new Error('敏感字段请在 Rune Console 中配置')
+      }
+      if (disaggregated && !path.length && key === 'scheduling' && suppliedValue === undefined && property['x-hidden'] === true) {
+        const scheduling = bodyFields(schema, property)
+        const minimum = scheduling.properties.get('minMember')
+        if (scheduling.required.size === 1 && scheduling.required.has('minMember') && isObject(minimum)
+          && typeof minimum.default === 'number' && Number.isSafeInteger(minimum.default) && minimum.default > 0) {
+          setValue(target, key, { minMember: minimum.default })
+          continue
+        }
       }
       if (property['x-hidden'] === true || property.readOnly === true || secretField(key) || property.format === 'password') {
         if (mandatory && suppliedValue === undefined) throw new Error(`${title}需要在 Rune Console 中配置`)
@@ -193,7 +259,7 @@ export async function chartValues(
             value: current?.[0] ?? (scalar(suppliedValue) && (!options.size || allowCustom) ? String(suppliedValue) : ''),
             ...(cells && { table: {
               columns: ['规格名称', 'CPU', '内存', '加速卡'],
-              rows: ordered.map(([label]) => cells?.get(label) ?? [label, '—', '—', '—']),
+              rows: ordered.map(([label]) => cells.get(label) ?? [label, '—', '—', '—']),
             } }),
           },
           ...(detail === undefined ? {} : { detail }),
@@ -215,9 +281,6 @@ export async function chartValues(
 
   await visit(schema, values, [], new Set())
   if (fields.length > 0) {
-    const task = runtime.task
-    const prefix = task ? `任务 ${task.index}/${task.total}` : '部署配置'
-    const header = `${prefix} · ${identity.name} · ${identity.reference.split('@')[0]}`
     const answers = await runtime.collect(fields.map(({ card }) => ({ ...card, header })))
     for (const field of fields) field.apply(answers[field.card.id])
   }

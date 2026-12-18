@@ -96,21 +96,98 @@ function appendField(lines: string[], label: string, value: unknown): void {
   lines.push(`- **${inlineText(label)}** · ${inlineText(display)}`)
 }
 
+function appendFlavor(lines: string[], label: string, flavor: unknown): void {
+  if (isObject(flavor) && typeof flavor.name === 'string' && typeof flavor.id === 'string') {
+    const { name, id, ...details } = flavor
+    appendField(lines, label, name + '（' + id + '）')
+    if (Object.keys(details).length) appendField(lines, label, details)
+  } else appendField(lines, label, flavor)
+}
+
+const sourceLabels = new Map([
+  ['moha', 'Moha · 平台模型库'],
+  ['modelscope', 'ModelScope'],
+  ['huggingface', 'Hugging Face'],
+  ['local', '本地存储卷（PVC）'],
+])
+const roleFieldLabels = new Map([
+  ['replicas', '副本数'],
+  ['replicaCount', '节点数'],
+  ['workloadKind', '工作负载类型'],
+  ['tensorParallelSize', '张量并行度'],
+  ['dataParallelSize', '数据并行度'],
+  ['httpPort', '起始 HTTP 端口'],
+  ['dpRpcPort', '数据并行 RPC 端口'],
+  ['kvPort', '起始 KV 端口'],
+  ['port', '服务端口'],
+  ['prefillPolicy', 'Prefill 路由策略'],
+  ['decodePolicy', 'Decode 路由策略'],
+])
+
+function appendSettings(lines: string[], values: Record<string, unknown>): void {
+  const labels = new Map<string, string>([
+    ['scheduling/minMember', '最小协同调度节点数'],
+    ['encryption/modelEncrypted', '加密模型'],
+    ['encryption/kmsAddress', 'KMS 服务地址'],
+    ['encryption/modelDir', '模型目录'],
+    ['ascend/product', '昇腾硬件型号'],
+    ['ascend/resourceName', 'NPU 资源名'],
+    ['ascend/logicalDevicesPerResource', '单资源逻辑 NPU 数'],
+    ['kvTransfer/connector', 'KV 传输连接器'],
+    ['runtime/version', '运行时版本'],
+    ['runtime/sharedMemory', '共享内存大小'],
+    ['runtime/hostIPC', '使用宿主机 IPC'],
+    ['runtime/startupProbeFailures', '启动探测次数上限'],
+  ])
+  const sourcePaths = new Set<string>()
+  const { registry, model, inference } = values
+  if (isObject(registry) && typeof registry.model === 'string') {
+    labels.set('registry/name', '模型来源')
+    sourcePaths.add('registry/name')
+    labels.set('registry/model', registry.name === 'local' ? '模型存储卷（PVC）' : '模型 ID')
+    labels.set('registry/mohaAddress', 'Moha 服务地址')
+    labels.set('registry/endpoint', '镜像源地址')
+    labels.set('registry/modelName', 'Xinference 模型名称')
+    labels.set('registry/modelType', '任务类型')
+  } else if (isObject(model) && (model.modelSource || model.source)) {
+    labels.set('model/modelSource', '模型来源')
+    labels.set('model/source', '模型来源')
+    sourcePaths.add('model/modelSource')
+    sourcePaths.add('model/source')
+    labels.set('model/name', (model.modelSource ?? model.source) === 'local' ? '模型存储卷（PVC）' : '模型 ID')
+    labels.set('model/mohaAddress', 'Moha 服务地址')
+    labels.set('model/hfEndpoint', 'Hugging Face 镜像地址')
+  } else if (isObject(model) && typeof model.path === 'string') {
+    appendField(lines, '模型来源', model.existingClaim ? '本地存储卷（PVC）' : model.path.startsWith('/') ? '容器内路径' : '模型 ID')
+    labels.set('model/existingClaim', '模型存储卷')
+    labels.set('model/path', '模型 ID 或权重路径')
+    labels.set('model/servedName', '对外模型名称')
+  } else if (isObject(inference) && typeof inference.file === 'string' && typeof inference.model === 'string') {
+    appendField(lines, '模型来源', '本地存储卷（PVC）')
+    labels.set('inference/model', '模型存储卷')
+    labels.set('inference/file', 'GGUF 模型文件')
+  }
+  if (labels.size) labels.set('api/modelName', '对外模型名称')
+  const roles = new Map([['prefill', 'Prefill 预填充'], ['decode', 'Decode 解码'], ['router', 'Router 路由']])
+  for (const [group, settings] of Object.entries(values)) {
+    if (group === 'flavor') appendFlavor(lines, '资源规格', settings)
+    else if (isObject(settings) && Object.keys(settings).length) {
+      for (const [field, value] of Object.entries(settings)) {
+        const role = roles.get(group)
+        const path = group + '/' + field
+        if (role && field === 'flavor') appendFlavor(lines, role + '规格', value)
+        else if (role && roleFieldLabels.has(field)) appendField(lines, `${role} · ${roleFieldLabels.get(field)}`, value)
+        else if (sourcePaths.has(path) && typeof value === 'string') appendField(lines, '模型来源', sourceLabels.get(value) ?? value)
+        else appendField(lines, labels.get(path) ?? '应用配置 / ' + group + ' / ' + field, value)
+      }
+    } else appendField(lines, '应用配置 / ' + group, settings)
+  }
+}
+
 function appendDeployment(lines: string[], body: Record<string, unknown>): void {
   for (const [key, value] of Object.entries(body)) {
-    if (key !== 'values' || !isObject(value) || !Object.hasOwn(value, 'flavor')) {
-      appendField(lines, deploymentLabels.get(key) ?? key, value)
-      continue
-    }
-    const { flavor, ...settings } = value
-    if (isObject(flavor) && typeof flavor.name === 'string' && typeof flavor.id === 'string') {
-      const { name, id, ...details } = flavor
-      appendField(lines, '资源规格', `${name}（${id}）`)
-      if (Object.keys(details).length) appendField(lines, '资源规格', details)
-    } else {
-      appendField(lines, '资源规格', flavor)
-    }
-    if (Object.keys(settings).length) appendField(lines, '应用配置', settings)
+    if (key === 'values' && isObject(value)) appendSettings(lines, value)
+    else appendField(lines, deploymentLabels.get(key) ?? key, value)
   }
 }
 

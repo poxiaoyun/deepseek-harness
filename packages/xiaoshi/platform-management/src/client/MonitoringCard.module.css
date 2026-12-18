@@ -95,10 +95,11 @@
   font-weight: 650;
   letter-spacing: -0.015em;
   overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 
 .chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; min-width: 0; }
-.axisY { display: flex; flex-direction: column; justify-content: space-between; text-align: end; padding-block: 2px; }
+.axisY { white-space: nowrap; display: flex; flex-direction: column; justify-content: space-between; text-align: end; padding-block: 2px; }
 .axisX { grid-column: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .axisX span:nth-child(2) { text-align: center; }
 .axisX span:last-child { text-align: end; }

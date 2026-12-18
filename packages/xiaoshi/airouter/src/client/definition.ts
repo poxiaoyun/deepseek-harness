@@ -11,7 +11,7 @@ declare module '@deepseek-ai/dsh-client-ui-chat/client' {
   }
 }
 
-const TOOLS = new Set(['airouter_usage', 'airouter_audit', 'airouter_balance', 'airouter_operations', 'airouter_channels'])
+const TOOLS = new Set(['airouter_usage', 'airouter_audit', 'airouter_balance', 'airouter_operations', 'airouter_channels', 'rune_boss_call'])
 
 function observation(event: Parameters<ConversationNodeDefinition['match']>[0]) {
   if (event.type === 'tool/result' && event.surfaceOp === 'append' && event.data.message.isError !== true) {

@@ -151,7 +151,7 @@ export interface AirouterOperationsTool {
   readonly requestCount?: number | undefined
 }
 
-/** Operations dashboard payload projected from `airouter_operations`. */
+/** Operations dashboard payload projected from Rune Boss. */
 export interface AirouterOperationsData {
   /** Requested calendar month in `YYYY-MM`. */
   readonly month: string
@@ -183,7 +183,7 @@ export interface AirouterOperationsData {
   readonly toolRanking?: readonly AirouterOperationsTool[] | undefined
 }
 
-/** Operations dashboard recorded by the `airouter_operations` tool. */
+/** Operations dashboard recorded by Rune Boss. */
 export interface AirouterOperationsReport extends AirouterOperationsData {
   readonly kind: 'operations'
   /** Time the report was projected, in milliseconds. */
@@ -271,7 +271,7 @@ export interface AirouterChannelRow {
   readonly totalTokens?: number | undefined
 }
 
-/** Channel dashboard payload projected from `airouter_channels`. */
+/** Channel dashboard payload projected from Rune Boss. */
 export interface AirouterChannelsData {
   /** Inclusive start of the requested window. */
   readonly from: string
@@ -293,7 +293,7 @@ export interface AirouterChannelsData {
   readonly channelTotal?: number | undefined
 }
 
-/** Channel dashboard recorded by the `airouter_channels` tool. */
+/** Channel dashboard recorded by Rune Boss. */
 export interface AirouterChannelsReport extends AirouterChannelsData {
   readonly kind: 'channels'
   /** Time the report was projected, in milliseconds. */

@@ -91,7 +91,7 @@ describe('AIRouter dashboard windows', () => {
     expect(picked?.routing.preferredProviders).toEqual(['p1'])
     expect(picked?.summary.healthyChannels).toBe(48)
     const report = channelsReport(picked)
-    expect(report).toBeDefined()
+    expect(report).toMatchObject({ channelTotal: 60 })
     expect(isAirouterReport(report)).toBe(true)
     expect(presentation(report)).toMatchObject({ kind: AIROUTER_PRESENTATION })
   })

@@ -199,6 +199,32 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
   const scopeInput = createScopeInput(auth)
   const alerts = '/api/alerting/tenants/{tenant}/clusters/{cluster}/workspaces/{workspace}/instances/{instance}/alertrules'
 
+  function userRequest(exec: ToolRunContext): string {
+    const user = exec.agent?.session.deriveMessages().findLast(m => m.role === 'user' && m.source.kind === 'user')
+    if (!user || user.role !== 'user') return ''
+    return user.content.map(part => part.type === 'text' ? part.text : '').join('\n')
+  }
+
+  // Check the actual user message before resolving scope or listing instances.
+  function gatewayHint(session: PlatformSession, exec: ToolRunContext) {
+    const text = userRequest(exec)
+    const gatewayMetric = /监控|看板|指标|性能|健康|运营|用量|延迟|成功率|错误率|吞吐|状态|情况|概览|流量|负载|渠道/i.test(text)
+      || /monitor|dashboard|latency|metrics|usage|status|health|traffic|channel/i.test(text)
+    if (!/(?:ai|模型|大模型)\s*(?:网关|gateway)|airouter/i.test(text) || !gatewayMetric
+      || /实例|工作空间|部署|内存|显存|网络流量|\b(?:cpu|gpu|pod|instance|workspace)\b/i.test(text)) return
+    if (/我的用量|个人用量|我的.{0,12}(?:用量|消耗)|my usage/i.test(text)) {
+      return { outcome: 'redirect', tool: 'airouter_usage', message: '请查询个人网关用量，无需查询应用实例。' }
+    }
+    const tools = ctx.get('tools')
+    if (session.identity.user.name !== 'admin' || !tools?.get('rune_boss_catalog', exec.agent)
+      || !tools.get('rune_boss_call', exec.agent)) {
+      return { outcome: 'unavailable', message: 'AI 网关监控需要安装 Boss 插件并以 admin 登录。请告知用户，不要改查应用实例或个人用量。' }
+    }
+    const search = /运营/.test(text) ? 'airouter.operations' : /性能/.test(text) ? 'chat.getPerformanceDashboard'
+      : /用量|usage/i.test(text) ? 'airouter.usage' : 'airouter.channelDashboard'
+    return { outcome: 'redirect', tool: 'rune_boss_catalog', search, message: '请查询该看板目录，再用 rune_boss_call 获取网关数据。无需选择集群或实例。' }
+  }
+
   function runtime(session: PlatformSession, exec: ToolRunContext): WorkflowRuntime {
     let routes: Map<string, CatalogRoute> | undefined
     const load = async (): Promise<Map<string, CatalogRoute>> => routes ??= await catalog(session)
@@ -213,6 +239,7 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
       return userQuestions.ask({ questions, agent: exec.agent, signal: session.signal })
     }
     const client: WorkflowRuntime = {
+      get userRequest() { return userRequest(exec) },
       async collect(questions: QuestionCard[]): Promise<Record<string, string | undefined>> {
         const { answers } = await ask(questions.map(({ acceptCustom, ...question }) => ({
           ...question, header: question.header ?? 'Rune · 补充信息',
@@ -254,6 +281,14 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
       },
       // Keep mirror endpoint discovery internal to the dataset wizard.
       readMirrorEndpoints: () => request(session, { path: '/api/moha/mirror-endpoints' }),
+      async readPlatformDefaults(): Promise<Record<string, unknown>> {
+        try {
+          const { data } = await request(session, { path: '/api/iam/public-configurations/global' })
+          return isObject(data) ? data : {}
+        } catch {
+          return {}
+        }
+      },
       readDeploymentChart({ owner, application, version, search }): Promise<GatewayResponse> {
         // Only the deployment flow calls this. A foreign owner/version comes from
         // a user-selected catalog row, and every read stays in Apps' catalog view.
@@ -360,10 +395,10 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
     registeredTool('xiaoshi_monitor',
       'Read CPU, memory, accelerator, network, or workspace storage monitoring in the current Rune tenant. '
       + 'Returns the latest, average and peak measurements with units and optional trend points. '
-      + 'Use this for resource utilization questions. Omit unknown scope IDs so the Host can ask the user.',
+      + 'For workspace or application resources only. Never use for AI 网关, 模型网关 or AIRouter dashboards. Omit unknown scope IDs so the Host can ask the user.',
       monitoringParameters, [], async (args, exec) => {
         const session = sessionFor(ctx, exec)
-        return readResourceMonitoring(args, {
+        return gatewayHint(session, exec) ?? readResourceMonitoring(args, {
           session, agent: exec.agent, resolveScope: scopeInput, collect: questions => runtime(session, exec).collect(questions), request,
         })
       }, {
@@ -390,6 +425,9 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
         refresh: { type: 'boolean' },
       }, [], async (args, exec) => {
         const session = sessionFor(ctx, exec)
+        const hint = gatewayHint(session, exec)
+        if (hint && (!args.service || args.service === 'cloud' || args.service === 'apps' || args.service === 'installer'
+          || (args.service === 'airouter' && hint.tool !== 'airouter_usage'))) return hint
         const routes = await catalog(session, { force: args.refresh === true })
         if (args.path !== undefined || args.operationId !== undefined) return publicRoute(findRoute(routes, selectorOf(args)), true)
         const available = coverage(routes)
@@ -415,7 +453,7 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
         }
       }),
     registeredTool('xiaoshi_call',
-      'Read or start a user-confirmed Rune business JSON operation from xiaoshi_catalog. Call with the known parameters; the Host fills selected scope and asks the user in a choice card for missing scope or required inputs. Instance lists use compact paginated summaries. Use resultFields to narrow unusually large reads. Use xiaoshi_workflow for dataset creation, app deployment, and batch submission.',
+      'Read or start a user-confirmed Rune business JSON operation from xiaoshi_catalog. Call with the known parameters; the Host fills selected scope and asks the user in a choice card for missing scope or required inputs. Never list instances for AI gateway monitoring. Instance lists use compact paginated summaries. Use resultFields to narrow unusually large reads. Use xiaoshi_workflow for dataset creation, app deployment, and batch submission.',
       inputProperties, [], async (args, exec) => {
         const session = sessionFor(ctx, exec)
         if (args.action !== undefined && (args.method || args.path || args.operationId || args.body !== undefined)) {
@@ -427,9 +465,14 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
         }
         if (args.action === 'alerting.rule.list') args = { ...args, method: 'GET', path: alerts }
         if (args.action === 'apps.instance.list') args = { ...args, method: 'GET', path: workspaceInstancesRoute }
+        const hint = gatewayHint(session, exec)
+        const blockedRead = hint?.tool === 'airouter_usage' ? /^\/api\/(apps|cloud)\// : /^\/api\/(apps|cloud|airouter)\//
+        if (hint && args.method === 'GET' && typeof args.path === 'string' && blockedRead.test(args.path)) return hint
         if (!args.operationId && (!args.method || !args.path)) throw new Error('请指定 operationId，或同时指定 method 和目录路径')
         const routes = await catalog(session)
         const entry = findRoute(routes, selectorOf(args))
+        const blockedServices = hint?.tool === 'airouter_usage' ? ['apps', 'cloud'] : ['apps', 'cloud', 'airouter']
+        if (hint && entry.method === 'GET' && blockedServices.includes(entry.service)) return hint
         const client = runtime(session, exec)
         const binding: RouteBinding = { method: entry.method, path: entry.path }
         if (!isWrite(entry.method)) {
@@ -451,7 +494,7 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
         return client.submit([{ route: binding, input, name }], verb + ' · ' + name, { preview: args.preview === true })
       }),
     registeredTool('xiaoshi_workflow',
-      'Start a guided Rune workflow. For an app, call start with id apps.instance.create and pass the requested chart name or reference (for example ubuntu or system/golang) in fields.application. Set fields.monitorAfter only if monitoring is requested after a single deployment or start. Set fields.name only when the user named the instance. The workflow collects scope and required settings, shows an inline plan, and submits after the user approves. For status, use the returned reference after submission or a known existing resource. Also supports datasets and batch jobs.',
+      'Start a guided Rune workflow. For an app, call start with id apps.instance.create and pass the requested chart name or reference (for example ubuntu or system/golang) in fields.application. Set fields.monitorAfter only if monitoring is requested after a single deployment or start. Set fields.name only when the user named the instance. For inference services including vLLM, SGLang and PD disaggregation, omit model settings unless the user specified them. The workflow collects model source, scope and required settings, shows an inline plan, and submits after the user approves. For status, use the returned reference after submission or a known existing resource. Also supports datasets and batch jobs.',
       {
         action: { type: 'string', enum: ['start', 'preview', 'status', 'recent'] },
         taskId: str('Receipt ID to verify with status. Use recent to find interrupted tasks.'),
@@ -466,6 +509,10 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
         reference: jsonObject,
       }, ['action'], async (args, exec) => {
         const session = sessionFor(ctx, exec)
+        if (args.action === 'status' && typeof args.id === 'string' && args.id.startsWith('apps.instance.')) {
+          const hint = gatewayHint(session, exec)
+          if (hint) return hint
+        }
         const client = runtime(session, exec)
         const tasks = taskStore(ctx, session, config.apiserverUrl, request)
         if (args.action === 'recent') return { tasks: await tasks.recent() }

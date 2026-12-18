@@ -3,6 +3,7 @@ import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primit
 import type { ChatNodeViewProps } from '../contract/slots.ts'
 import { turnProcessAlwaysOpen } from '../contract/turn-process.ts'
 import { formatRunDuration } from './message-chrome.ts'
+import { isRuneGuidanceFailure } from './MessageItem.tsx'
 import a11yCss from './accessibility.module.css'
 import css from './TurnProcessNodeView.module.css'
 
@@ -17,7 +18,12 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
     : undefined
   if (turn?.status !== 'closed') return null
   const canCollapse = turnProcess.foldable && turnProcess.hasContent && !turnProcessAlwaysOpen(node)
-  const reason = turn.end?.data.reason.kind
+  const endReason = turn.end?.data.reason
+  const reason = endReason?.kind
+  if (endReason?.kind === 'error' && !turnProcess.hasContent
+    && isRuneGuidanceFailure(endReason.error.message, endReason.error.code)) {
+    return null
+  }
   const stopped = reason === 'aborted' || reason === 'interrupted'
   const elapsedMs = turn.start === undefined || turn.end === undefined ? undefined
     : Math.max(1000, turn.end.time - turn.start.time)

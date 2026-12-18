@@ -2781,10 +2781,36 @@ describe('ChatView', () => {
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
   })
 
-  it('shows Rune sign-in guidance without the provider error or code', () => {
-    const h = makeHarness({ nodes: [user(1, 'try'), turnError(3, 'XIAOSHI_SIGN_IN_REQUIRED')] })
+  it('shows login and custom model guidance for a recorded missing provider failure without a failed process header', () => {
+    const message = 'agent "session-private" has no provider/model: set AgentOptions.provider and AgentOptions.model or record a model selection'
+    const h = makeHarness({
+      chat: chatSnapshotFixture({
+        nodes: [user(1, 'try'), { ...turnError(3, 'UNKNOWN'), message }],
+        turnTimings: new Map([[1, { startTime: 1000, endTime: 3000 }]]),
+        turnEnds: new Map([[1, 3]]),
+        turnEndReasons: new Map([[1, { kind: 'error', error: { message, code: 'UNKNOWN' } }]]),
+      }),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByRole('status').textContent).toBe('请先登录 Rune 账号并选择模型，或选择已配置的自定义模型。')
+    expect(view.queryByText('处理失败')).toBeNull()
+    expect(view.queryByText('本轮运行失败')).toBeNull()
+    expect(view.queryByText('UNKNOWN')).toBeNull()
+  })
+
+  it('shows Rune sign-in guidance without the provider error, code, or failed process header', () => {
+    const error = { message: 'Sign in to Rune before sending a message.', code: 'XIAOSHI_SIGN_IN_REQUIRED' }
+    const h = makeHarness({
+      chat: chatSnapshotFixture({
+        nodes: [user(1, 'try'), turnError(3, 'XIAOSHI_SIGN_IN_REQUIRED')],
+        turnTimings: new Map([[1, { startTime: 1000, endTime: 3000 }]]),
+        turnEnds: new Map([[1, 3]]),
+        turnEndReasons: new Map([[1, { kind: 'error', error }]]),
+      }),
+    })
     const view = render(<h.ChatView {...h.props} />)
     expect(view.getByRole('status').textContent).toBe('请先登录 Rune 账号，再发送消息。')
+    expect(view.queryByText('处理失败')).toBeNull()
   })
 
   it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {

@@ -53,11 +53,21 @@ interface RetryCountdown {
   seconds: number
 }
 
+function missingModel(message: string): boolean {
+  return /^agent "[^"]+" has no provider\/model:/u.test(message)
+}
+
+/** Whether a turn failure is a Rune sign-in, tenant, or model-selection notice rather than a crash. */
+export function isRuneGuidanceFailure(message: string, code: unknown): boolean {
+  return missingModel(message) || code === 'XIAOSHI_SIGN_IN_REQUIRED' || code === 'XIAOSHI_TENANT_REQUIRED'
+}
+
 function failureMessage(
   message: string,
   code: unknown,
   t: ChatViewSlotProps['t'],
 ): string {
+  if (missingModel(message)) return t('message.failure.runeNoModel')
   if (code === 'ACCOUNT_SIGNED_OUT') return t('message.failure.accountSignedOut')
   if (code === 'INTERRUPTED') return t('message.failure.interrupted')
   if (code === 'ACCOUNT_SIGN_IN_REQUIRED') return t('message.failure.accountSignInRequired')
@@ -165,7 +175,7 @@ function TurnErrorItem({ node, t }: {
   node: TurnErrorNode
   t: ChatViewSlotProps['t']
 }) {
-  if (node.code === 'XIAOSHI_SIGN_IN_REQUIRED' || node.code === 'XIAOSHI_TENANT_REQUIRED') {
+  if (isRuneGuidanceFailure(node.message, node.code)) {
     return <div className={css.turnErrorRow} role="status">
       <StateDot state="warning" className={css.turnErrorDot} />
       <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>

@@ -15,7 +15,9 @@ export const AIROUTER_NS = 'xiaoshiAirouter'
 type Dict = Record<string, string>
 
 const EN: Dict = {
-  usageTitle: 'AIRouter performance',
+  bossRequired: 'Enable Rune Boss and sign in as admin to view this dashboard.',
+  searchChannel: 'Search channels, providers or tenants', dailyDetails: 'Daily details',
+  usageTitle: 'My usage',
   auditTitle: 'AIRouter recent calls',
   balanceTitle: 'AIRouter balance',
   operationsTitle: 'AIRouter operations',
@@ -53,11 +55,13 @@ const EN: Dict = {
 }
 
 const ZH: Dict = {
-  usageTitle: 'AI 网关 · 性能看板',
-  auditTitle: 'AI 网关 · 最近调用记录',
-  balanceTitle: 'AI 网关 · 账户余额',
-  operationsTitle: 'AI 网关 · 运营看板',
-  channelsTitle: 'AI 网关 · 渠道看板',
+  bossRequired: '请启用 Rune Boss 插件并使用 admin 账号登录后查看此看板。',
+  searchChannel: '搜索渠道、上游或租户', dailyDetails: '每日明细',
+  usageTitle: '模型网关 · 个人用量',
+  auditTitle: '模型网关 · 最近调用记录',
+  balanceTitle: '模型网关 · 账户余额',
+  operationsTitle: '模型网关 · 运营看板',
+  channelsTitle: '模型网关 · 渠道看板',
   range_24h: '近 24 小时', range_7d: '近 7 天', range_30d: '近 30 天',
   updatedAt: '更新于 {time}',
   requests: '请求总数', successRate: '成功率', failedPair: '成功 / 失败',
@@ -76,7 +80,7 @@ const ZH: Dict = {
   totalUsers: '用户总数', activeUsers: '活跃用户', payable: '应付金额', recharge: '充值金额',
   subscribers: '订阅数', date: '日期', app: '应用', tool: '工具', calls: '调用次数',
   modelRanking: '模型排行', toolRanking: '工具排行', appRanking: '应用排行', dailyTrend: '每日趋势',
-  operationsMonth: '{month} 月度',
+  operationsMonth: '{month}',
   operationsNotReady: '本月数据仍在汇总，运营指标暂未就绪。',
   channelsTotal: '渠道总数', healthy: '健康', degraded: '降级', circuitOpen: '已熔断',
   halfOpen: '半开', idle: '空闲', disabled: '已禁用', multiChannelModels: '多渠道模型',

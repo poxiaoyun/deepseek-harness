@@ -10,7 +10,7 @@ import AgentDefaultModel from '@deepseek-ai/dsh-agent-default-model'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import * as Connection from '@deepseek-ai/dsh-client-connection'
 import WebServer from '@deepseek-ai/dsh-host-webserver'
-import Llm, { type ToolCallId } from '@deepseek-ai/dsh-llm'
+import Llm, { createUserMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
 import { Session, SESSION_FORMAT_VERSION, type SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjection from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -403,6 +403,47 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
     }
     return result?.value
   }
+  function userPrompt(text: string) {
+    agent.session.append('user/message', createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }), { surfaceOp: 'append' })
+  }
+  userPrompt('帮我查询一下 AI 网关的监控信息')
+  for (const [name, args] of [
+    ['xiaoshi_monitor', {}],
+    ['xiaoshi_call', { action: 'apps.instance.list' }],
+    ['xiaoshi_catalog', { service: 'airouter' }],
+  ] as const) {
+    const batch = await ctx.tools.execute({ calls: [{
+      type: 'tool-call', id: brandString<ToolCallId>('gateway-' + name + JSON.stringify(args)), name, arguments: JSON.stringify(args),
+    }], signal: new AbortController().signal, agent })
+    expect(batch.results[0]?.result.value).toMatchObject({ outcome: 'unavailable' })
+    expect(batch.results[0]?.result.meta).toBeFalsy()
+    expect(prompts).toEqual([])
+  }
+  const auth = ctx.get('xiaoshiAuth')
+  const signedIn = auth?.currentSession()
+  const monitor = ctx.tools.get('xiaoshi_monitor', agent)
+  if (!auth || !signedIn || !monitor) throw new Error('Missing test login or monitor')
+  const login = vi.spyOn(auth, 'currentSession').mockReturnValue({ ...signedIn, user: { ...signedIn.user, name: 'admin' } })
+  const redirect = async (call: string) => {
+    const batch = await ctx.tools.execute({ calls: [{
+      type: 'tool-call', id: brandString<ToolCallId>(call), name: 'xiaoshi_monitor', arguments: '{}',
+    }], signal: new AbortController().signal, agent })
+    return batch.results[0]?.result.value
+  }
+  expect(await redirect('admin-no-boss')).toMatchObject({ outcome: 'unavailable' })
+  const detach = ['rune_boss_catalog', 'rune_boss_call'].map(name => ctx.tools.register({ ...monitor, name }))
+  try {
+    expect(await redirect('admin-boss')).toMatchObject({ tool: 'rune_boss_catalog', search: 'airouter.channelDashboard' })
+    userPrompt('查看模型网关运营看板')
+    expect(await redirect('admin-ops')).toMatchObject({ search: 'airouter.operations' })
+    userPrompt('查看我的 AIRouter 用量')
+    expect(await redirect('personal')).toMatchObject({ tool: 'airouter_usage' })
+    expect(prompts).toEqual([])
+  } finally {
+    for (const dispose of detach) dispose()
+    login.mockRestore()
+  }
+  userPrompt('查看工作空间的资源监控')
   const workspaceMonitoring = await callTool('xiaoshi_monitor', 'monitor-workspace', { includeTrend: true })
   expect(workspaceMonitoring).toMatchObject({
     scope: { tenant: 'team', cluster: 'develop', workspace: 'lab' },
@@ -456,7 +497,8 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
     steps: ['one', 'two'].map(name => ({ id: 'apps.instance.create', fields: { application: 'system/golang', name } })),
   })
   expect(flavorHeaders).toEqual(['任务 1/2 · one · system/golang:1.4.1', '任务 2/2 · two · system/golang:1.4.1'])
-  expect(flavorPreview).toMatchObject({ outcome: 'preview', report: { plan: expect.stringMatching(/one[\s\S]*小型[\s\S]*two[\s\S]*大型/) } })
+  const plan: unknown = expect.stringMatching(/one[\s\S]*小型[\s\S]*two[\s\S]*大型/)
+  expect(flavorPreview).toMatchObject({ outcome: 'preview', report: { plan } })
   expect(writes).toHaveLength(0)
   pagedFlavors = false
   prompts.length = 0

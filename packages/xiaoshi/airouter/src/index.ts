@@ -33,9 +33,8 @@ import { resolveConfig, type AirouterConfig } from './config.ts'
 import { createServiceCredential, getJson, type ServiceToken } from './http.ts'
 import { mountAirouterModels, type TenantModelAccess } from './models.ts'
 import { errorOf, pickAudit, pickUsage, readBalance, readSummary, renderJson, windowQuery } from './usage.ts'
-import { channelWindow, operationsMonth, pickChannels, pickOperations } from './dashboards.ts'
 import {
-  auditReport, balanceReport, channelsReport, operationsReport, presentation, usageReport,
+  auditReport, balanceReport, bossCards, presentation, usageReport,
 } from './presentation.ts'
 import { runVoiceOperation } from './voice.ts'
 
@@ -54,8 +53,6 @@ export const Config = z.object({
   auditPath: z.string().default('/api/airouter/v1/me/audit/records'),
   profilePath: z.string().default('/api/airouter/v1/me/profile'),
   balancePath: z.string().default('/api/airouter/v2/tenants/{organization}/me/account'),
-  operationsPath: z.string().default('/api/airouter/v1/operations/dashboard'),
-  channelDashboardPath: z.string().default('/api/airouter/v1/channel-dashboard'),
   tokenUrlPath: z.string().default('/iam/oauth2/token'),
   scope: z.string().default(''),
   timeoutMs: z.number().default(10000),
@@ -114,13 +111,13 @@ function createTools(cfg: AirouterConfig, serviceToken: ServiceToken, {
         signal: signal === undefined ? session.signal : AbortSignal.any([signal, session.signal]),
       }
     }
-    return { token: await userToken() ?? await serviceToken({ signal }), signal }
+    return { token: userToken() ?? await serviceToken({ signal }), signal }
   }
 
   return [
     {
       name: 'airouter_usage',
-      description: 'Read the AIRouter usage summary for the current deployment credential over a 1d/7d/30d window.',
+      description: 'Read personal AIRouter usage for the current credential over 24h/7d/30d. Do not substitute for AI gateway monitoring or global dashboards.',
       parameters: {
         type: 'object',
         properties: {
@@ -161,7 +158,7 @@ function createTools(cfg: AirouterConfig, serviceToken: ServiceToken, {
         const { token: credential, tenantId, signal } = await access(exec.signal)
         if (credential === undefined) throw new Error('AIRouter requires XIAOSHI_DSH_SERVICE_TOKEN or IAM client credentials')
         const balance = await readBalance(cfg, { tenantId, token: credential, signal, fetchImpl })
-        if (balance.available === false && balance.reason === 'not-configured') {
+        if (!balance.available && balance.reason === 'not-configured') {
           throw new Error('No AIRouter billing account is available. Select a tenant with billing enabled.')
         }
         return toolJsonValue(balance)
@@ -199,83 +196,6 @@ function createTools(cfg: AirouterConfig, serviceToken: ServiceToken, {
           token: credential, signal, fetchImpl,
         })
         return toolJsonValue(pickAudit(audit))
-      },
-    },
-    {
-      name: 'airouter_operations',
-      description: 'Read the AIRouter operations dashboard for one calendar month: users, tokens, payable and recharge amounts, subscribers, daily trend, and top models, apps, and tools.',
-      parameters: {
-        type: 'object',
-        properties: {
-          month: {
-            type: 'string',
-            pattern: '^\\d{4}-(?:0[1-9]|1[0-2])$',
-            description: 'Calendar month in YYYY-MM; defaults to the current month in UTC+8.',
-          },
-        },
-        additionalProperties: false,
-      },
-      output: {
-        schema: JSON_OUTPUT, render: renderJson,
-        presentationMeta: (_args, value) => presentation(operationsReport(value)),
-      },
-      async execute(args: unknown, exec: ToolRunContext): Promise<unknown> {
-        const input = isObject(args) ? args : {}
-        const month = operationsMonth(input)
-        const { token: credential, signal } = await access(exec.signal)
-        if (credential === undefined) throw new Error('AIRouter requires XIAOSHI_DSH_SERVICE_TOKEN or IAM client credentials')
-        const query = new URLSearchParams({ month })
-        const dashboard = await getJson(cfg, `${cfg.operationsPath}?${query}`, {
-          token: credential, signal, fetchImpl,
-        })
-        const projected = pickOperations(dashboard, month)
-        if (projected === undefined) throw new Error('AIRouter returned an invalid operations dashboard')
-        return toolJsonValue(projected)
-      },
-    },
-    {
-      name: 'airouter_channels',
-      description: 'Read the AIRouter channel dashboard for a time window up to 7 days: channel status counts, routing, per-model options, and per-channel traffic, success, latency, and token metrics.',
-      parameters: {
-        type: 'object',
-        properties: {
-          range: {
-            type: 'string',
-            enum: ['1h', '6h', '24h', '7d'],
-            description: 'Sliding window when from and to are omitted; defaults to 1h.',
-          },
-          from: {
-            type: 'string',
-            description: 'Inclusive ISO datetime start; requires to and must be within 7 days of it.',
-          },
-          to: {
-            type: 'string',
-            description: 'Inclusive ISO datetime end; requires from.',
-          },
-          model: {
-            type: 'string',
-            description: 'Only report metrics for this model id.',
-          },
-        },
-        additionalProperties: false,
-      },
-      output: {
-        schema: JSON_OUTPUT, render: renderJson,
-        presentationMeta: (_args, value) => presentation(channelsReport(value)),
-      },
-      async execute(args: unknown, exec: ToolRunContext): Promise<unknown> {
-        const input = isObject(args) ? args : {}
-        const window = channelWindow(input)
-        const { token: credential, signal } = await access(exec.signal)
-        if (credential === undefined) throw new Error('AIRouter requires XIAOSHI_DSH_SERVICE_TOKEN or IAM client credentials')
-        const query = new URLSearchParams({ from: window.from, to: window.to })
-        if (window.model !== undefined) query.set('model', window.model)
-        const dashboard = await getJson(cfg, `${cfg.channelDashboardPath}?${query}`, {
-          token: credential, signal, fetchImpl,
-        })
-        const projected = pickChannels(dashboard, window)
-        if (projected === undefined) throw new Error('AIRouter returned an invalid channel dashboard')
-        return toolJsonValue(projected)
       },
     },
   ]
@@ -329,11 +249,16 @@ function createRpcHandler(
   { fetchImpl, modelAccess }: RpcHandlerOptions,
 ): AirouterRpcHandler {
   return async function handleRpc(endpoint, payload, signal, peer): Promise<ConnectionRpcHandlerResult> {
-    if (peer === undefined || peer.principal?.kind !== 'owner') {
+    if (peer?.principal.kind !== 'owner') {
       return deny('xiaoshi-airouter/forbidden', 'AIRouter requests require a signed-in owner session.')
     }
     const auth = ctx.get('xiaoshiAuth')
     const session = auth?.surface === 'desktop' ? auth.currentSession() : undefined
+    if (endpoint === 'boss.access') {
+      const allowed = session?.user.name === 'admin' && !!session.token && !session.signal.aborted
+        && session.expiresAt > Date.now() && ctx.get('tools')?.get('rune_boss_call') !== undefined
+      return { ok: true, value: allowed }
+    }
     const token = session?.token ?? auth?.tokenForPeer(peer.id)
     const tenantId = session?.tenant?.id
     if (session !== undefined) signal = signal === undefined ? session.signal : AbortSignal.any([signal, session.signal])
@@ -415,7 +340,7 @@ function createRpcHandler(
         case 'profile':
           return { ok: true, value: { user: ctx.get('xiaoshiAuth')?.userForPeer(peer.id) ?? null } }
         default:
-          return deny('xiaoshi-airouter/unknown-endpoint', `Unknown AIRouter endpoint "${String(endpoint)}".`)
+          return deny('xiaoshi-airouter/unknown-endpoint', `Unknown AIRouter endpoint "${endpoint}".`)
       }
     } catch (error) {
       if (error instanceof AccountInputError) return deny('xiaoshi-airouter/invalid-input', error.message)
@@ -438,6 +363,7 @@ function createRpcHandler(
  */
 export function apply(ctx: Context, config: Config): void {
   const cfg = resolveConfig(config)
+  ctx.effect(() => ctx.provide('runeAirouterCards', bossCards), 'xiaoshi-airouter: report formatting')
   const serviceToken = createServiceCredential(cfg)
   let modelAccess: TenantModelAccess | undefined
   const rpc = createRpcHandler(ctx, cfg, { modelAccess: () => modelAccess })

@@ -57,6 +57,7 @@ async function findChart(runtime: WorkflowRuntime, tenant: string, hint: string 
   const qualified = /^([^/]+)\/([^/:@]+)/.exec(hint ?? '')
   const preferredOwner = qualified?.[1]
   let search = qualified?.[2] ?? hint
+  let retriedPd = false
   while (true) {
     const sources = [...new Set([tenant, 'system', undefined])]
     const catalogs = await Promise.all(sources.map(async (owner) => {
@@ -82,6 +83,11 @@ async function findChart(runtime: WorkflowRuntime, tenant: string, hint: string 
           name: text(latest.displayName) ?? text(row.name) ?? row.id, latest: text(latest.version),
         })
       }
+    }
+    if (charts.size === 0 && !retriedPd && search !== undefined && search.toLowerCase() !== 'pd' && /pd|预填充.*解码/i.test(search)) {
+      retriedPd = true
+      search = 'pd'
+      continue
     }
     if (charts.size > 0) {
       const ordered = [...charts.values()].sort((a, b) => {

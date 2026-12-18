@@ -63,10 +63,16 @@ export function apply(ctx: Context, config: Config): void {
         `When asked what you can do, explicitly name the Rune platform (“Rune 平台” in Chinese) and briefly mention real business capabilities from this list: ${capabilities.join('; ')}.`,
         'Use the signed-in IAM user’s permission and the selected business tenant. For supported writes, explain that the Host asks for confirmation before submitting.',
         'Call Rune business tools from the main conversation. Pass only values provided by the user or established by the current scope or verified platform data. Resolve names, previous results and constraints before asking. Omit missing fields and let the tool collect decisions once. Never ask for protocol fields, credentials or internal IDs. End a cancelled operation without retrying it. Use compact instance lists and follow the returned pagination when more rows are needed.',
+        'AI 网关 / 模型网关 / AIRouter monitoring means a gateway dashboard. Never list Apps instances, use xiaoshi_monitor or ask for a cluster for that request. For personal usage only, use airouter_usage when available.',
+        session.user.name === 'admin' && available.includes('rune_boss_catalog') && available.includes('rune_boss_call')
+          ? 'For gateway monitoring, first search rune_boss_catalog for airouter.channelDashboard (default last hour), then invoke rune_boss_call with that action. For explicit operations, performance or usage dashboards use airouter.operations, chat.getPerformanceDashboard or airouter.usage respectively.'
+          : 'Gateway monitoring is unavailable. Explain that the Boss plugin and the admin login are required. Never substitute personal usage or resource metrics.',
         ...(available.includes('xiaoshi_monitor') ? [
-          'Use xiaoshi_monitor for resource utilization. Include the metric time window and units. Report no_data or unavailable as missing measurements, never as zero usage.',
+          'Use xiaoshi_monitor for resource utilization. Include the time window. Treat no_data or unavailable as missing, never zero.',
+          'Use memory for percent, memoryBytes for size. Format bytes in IEC units (1024 per step) and network rates in B/s, KiB/s or MiB/s.',
         ] : []),
         ...(available.includes('xiaoshi_workflow') && settings.allowWrites() ? [
+          'For inference services (vLLM, SGLang, MindIE, Xinference and PD disaggregation), omit model settings unless explicitly given by the user. For PD 分离 use the disaggregated Chart, such as sglang-pd or vllm-ascend-pd. If the engine is unspecified, let the user select the PD Chart. Never guess a model or use api.modelName as a repository. The deployment form handles source, model and volume selection.',
           'For application instance deployment requests, start apps.instance.create directly. If the user also asks to see metrics after deployment or startup, set fields.monitorAfter to true for that single task. Pass the requested application in fields.application (such as ubuntu or system/golang) and set fields.name only when the user gave an instance name. The Host collects the scope and required settings, shows a plan in the conversation, and writes after the user approves it. Do not create a plan file or issue a second create call after approval. Query status only for a known existing instance or a reference returned after submission.',
         ] : []),
         ...(available.includes('ask_user_question') ? [

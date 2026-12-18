@@ -52,6 +52,8 @@ export interface SubmitResult {
 
 /** The runtime a workflow plans and submits through. */
 export interface WorkflowRuntime {
+  /** Original user text, to distinguish explicit deployment choices from model guesses. */
+  readonly userRequest?: string
   /** Position in the original combined request, including tasks that need no questions. */
   readonly task?: { index: number; total: number }
   /** Ask the user one batch of question cards. */
@@ -62,6 +64,8 @@ export interface WorkflowRuntime {
   input(binding: RouteBinding, args: CollectedInput, options?: CollectOptions): Promise<CollectedInput>
   /** List the configured mirror endpoints; internal to the dataset wizard. */
   readMirrorEndpoints(): Promise<GatewayResponse>
+  /** Read published platform addresses (`mohaAddress`, `kmsAddress`) when available. */
+  readPlatformDefaults?(): Promise<Record<string, unknown>>
   /** Read Apps catalog and version data for the deployment wizard. */
   readDeploymentChart(read: DeploymentChartRead): Promise<GatewayResponse>
   /** Confirm and submit one write plan. */

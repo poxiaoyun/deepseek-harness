@@ -291,8 +291,8 @@ export function pickChannels(value: unknown, window: ChannelWindow): AirouterCha
     ...(model === undefined ? {} : { model }),
     routing: routingOf(value.routing),
     summary: summaryOf(value.summary),
+    channelTotal: Math.max(rows.length, numberAt(value, 'channelTotal') ?? 0),
     ...(models.length === 0 ? {} : { models }),
     channels,
-    channelTotal: Array.isArray(value.channels) ? value.channels.length : channels.length,
   }
 }
