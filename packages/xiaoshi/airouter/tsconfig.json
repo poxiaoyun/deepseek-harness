@@ -50,5 +50,8 @@
     {
       "path": "../../typert/protocol"
     }
+  ],
+  "exclude": [
+    "src/client"
   ]
 }

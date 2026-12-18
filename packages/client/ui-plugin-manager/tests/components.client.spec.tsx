@@ -1590,13 +1590,14 @@ describe('PluginManagerPage', () => {
       expect(actions.setEnabled).toHaveBeenCalledExactlyOnceWith(name, false)
     })
 
-    it.each([en, zh])('keeps disabled CUA on the secondary page with experimental labels', (dict) => {
+    it.each([en, zh])('lists disabled CUA first in the experimental group with experimental labels', (dict) => {
       const name = '@deepseek-ai/dsh-cua-bundle'
+      const other = pkg({ name: '@deepseek-ai/dsh-experimental-voice-input-bundle', official: true, enabled: false, meta: { title: 'Voice' } })
       const entry = (enabled: boolean) => pkg({ name, official: true, enabled, meta: { title: 'Computer Use' } })
-      const b = renderTab({ packages: [entry(false)] })
+      const b = renderTab({ packages: [other, entry(false)] })
       b.setLanguage(dict)
-      expect(document.querySelector(`[data-plugin-package="${name}"]`)).toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: dict.moreAction }))
+      const mainCards = [...document.querySelectorAll('[data-plugin-group="extensions"] [data-plugin-package]')]
+      expect(mainCards.map(card => card.getAttribute('data-plugin-package'))).toEqual([name, other.name])
       const card = document.querySelector(`[data-plugin-package="${name}"]`) as HTMLElement
       expect(within(card).getByText(dict.statusBeta)).toBeTruthy()
       fireEvent.click(within(card).getByRole('button', { name: dict.openDetail.replace('{name}', 'Computer Use') }))
@@ -1604,17 +1605,8 @@ describe('PluginManagerPage', () => {
       expect(within(detail).getByText(dict.statusBeta)).toBeTruthy()
       fireEvent.click(within(detail).getByRole('switch', { name: dict.enableToggle.replace('{name}', 'Computer Use') }))
       expect(b.actions.setEnabled).toHaveBeenCalledExactlyOnceWith(name, true)
-      b.set({ packages: [entry(true)] })
-      fireEvent.click(screen.getByRole('button', { name: dict.backToPackage.replace('{name}', dict.moreTitle) }))
-      expect(screen.getByRole('heading', { name: dict.moreTitle, level: 1 })).toBeTruthy()
+      b.set({ packages: [other, entry(true)] })
       fireEvent.click(screen.getByRole('button', { name: dict.backToList }))
-      const enabledCard = document.querySelector(`[data-plugin-package="${name}"]`) as HTMLElement
-      expect(within(enabledCard).getByText(dict.statusBeta)).toBeTruthy()
-      fireEvent.click(within(enabledCard).getByRole('switch', { name: dict.enableToggle.replace('{name}', 'Computer Use') }))
-      expect(b.actions.setEnabled).toHaveBeenLastCalledWith(name, false)
-      b.set({ packages: [entry(false)] })
-      expect(document.querySelector(`[data-plugin-package="${name}"]`)).toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: dict.moreAction }))
       expect(document.querySelector(`[data-plugin-package="${name}"]`)).toBeTruthy()
     })
 

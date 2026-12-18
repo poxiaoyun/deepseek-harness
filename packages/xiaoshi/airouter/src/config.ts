@@ -16,6 +16,10 @@ export interface AirouterConfig {
   profilePath: string
   /** Billing balance path, with one `{organization}` placeholder. */
   balancePath: string
+  /** Operations dashboard path queried by calendar month. */
+  operationsPath: string
+  /** Channel dashboard path queried by time window. */
+  channelDashboardPath: string
   /** IAM token endpoint used by the client-credentials fallback. */
   tokenUrlPath: string
   /** OAuth scope requested with client credentials. */
@@ -47,6 +51,8 @@ export const DEFAULT_CONFIG: Readonly<AirouterConfig> = Object.freeze({
   auditPath: '/api/airouter/v1/me/audit/records',
   profilePath: '/api/airouter/v1/me/profile',
   balancePath: '/api/airouter/v2/tenants/{organization}/me/account',
+  operationsPath: '/api/airouter/v1/operations/dashboard',
+  channelDashboardPath: '/api/airouter/v1/channel-dashboard',
   tokenUrlPath: '/iam/oauth2/token',
   scope: '',
   timeoutMs: 10000,

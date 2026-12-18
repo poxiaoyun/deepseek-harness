@@ -33,6 +33,10 @@ import { resolveConfig, type AirouterConfig } from './config.ts'
 import { createServiceCredential, getJson, type ServiceToken } from './http.ts'
 import { mountAirouterModels, type TenantModelAccess } from './models.ts'
 import { errorOf, pickAudit, pickUsage, readBalance, readSummary, renderJson, windowQuery } from './usage.ts'
+import { channelWindow, operationsMonth, pickChannels, pickOperations } from './dashboards.ts'
+import {
+  auditReport, balanceReport, channelsReport, operationsReport, presentation, usageReport,
+} from './presentation.ts'
 import { runVoiceOperation } from './voice.ts'
 
 /** Cordis plugin name. */
@@ -50,6 +54,8 @@ export const Config = z.object({
   auditPath: z.string().default('/api/airouter/v1/me/audit/records'),
   profilePath: z.string().default('/api/airouter/v1/me/profile'),
   balancePath: z.string().default('/api/airouter/v2/tenants/{organization}/me/account'),
+  operationsPath: z.string().default('/api/airouter/v1/operations/dashboard'),
+  channelDashboardPath: z.string().default('/api/airouter/v1/channel-dashboard'),
   tokenUrlPath: z.string().default('/iam/oauth2/token'),
   scope: z.string().default(''),
   timeoutMs: z.number().default(10000),
@@ -110,6 +116,7 @@ function createTools(cfg: AirouterConfig, serviceToken: ServiceToken, {
     }
     return { token: await userToken() ?? await serviceToken({ signal }), signal }
   }
+
   return [
     {
       name: 'airouter_usage',
@@ -125,7 +132,10 @@ function createTools(cfg: AirouterConfig, serviceToken: ServiceToken, {
         },
         additionalProperties: false,
       },
-      output: { schema: JSON_OUTPUT, render: renderJson },
+      output: {
+        schema: JSON_OUTPUT, render: renderJson,
+        presentationMeta: (args, value) => presentation(usageReport(cfg, args, value)),
+      },
       async execute(args: unknown, exec: ToolRunContext): Promise<unknown> {
         const input = isObject(args) ? args : {}
         const interval = typeof input.interval === 'string' ? input.interval : cfg.interval
@@ -143,7 +153,10 @@ function createTools(cfg: AirouterConfig, serviceToken: ServiceToken, {
       name: 'airouter_balance',
       description: 'Read the AIRouter billing balance for the selected tenant.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
-      output: { schema: JSON_OUTPUT, render: renderJson },
+      output: {
+        schema: JSON_OUTPUT, render: renderJson,
+        presentationMeta: (_args, value) => presentation(balanceReport(value)),
+      },
       async execute(_args: unknown, exec: ToolRunContext): Promise<unknown> {
         const { token: credential, tenantId, signal } = await access(exec.signal)
         if (credential === undefined) throw new Error('AIRouter requires XIAOSHI_DSH_SERVICE_TOKEN or IAM client credentials')
@@ -166,7 +179,10 @@ function createTools(cfg: AirouterConfig, serviceToken: ServiceToken, {
         },
         additionalProperties: false,
       },
-      output: { schema: JSON_OUTPUT, render: renderJson },
+      output: {
+        schema: JSON_OUTPUT, render: renderJson,
+        presentationMeta: (args, value) => presentation(auditReport(args, value)),
+      },
       async execute(args: unknown, exec: ToolRunContext): Promise<unknown> {
         const input = isObject(args) ? args : {}
         const { token: credential, tenantId, signal } = await access(exec.signal)
@@ -183,6 +199,83 @@ function createTools(cfg: AirouterConfig, serviceToken: ServiceToken, {
           token: credential, signal, fetchImpl,
         })
         return toolJsonValue(pickAudit(audit))
+      },
+    },
+    {
+      name: 'airouter_operations',
+      description: 'Read the AIRouter operations dashboard for one calendar month: users, tokens, payable and recharge amounts, subscribers, daily trend, and top models, apps, and tools.',
+      parameters: {
+        type: 'object',
+        properties: {
+          month: {
+            type: 'string',
+            pattern: '^\\d{4}-(?:0[1-9]|1[0-2])$',
+            description: 'Calendar month in YYYY-MM; defaults to the current month in UTC+8.',
+          },
+        },
+        additionalProperties: false,
+      },
+      output: {
+        schema: JSON_OUTPUT, render: renderJson,
+        presentationMeta: (_args, value) => presentation(operationsReport(value)),
+      },
+      async execute(args: unknown, exec: ToolRunContext): Promise<unknown> {
+        const input = isObject(args) ? args : {}
+        const month = operationsMonth(input)
+        const { token: credential, signal } = await access(exec.signal)
+        if (credential === undefined) throw new Error('AIRouter requires XIAOSHI_DSH_SERVICE_TOKEN or IAM client credentials')
+        const query = new URLSearchParams({ month })
+        const dashboard = await getJson(cfg, `${cfg.operationsPath}?${query}`, {
+          token: credential, signal, fetchImpl,
+        })
+        const projected = pickOperations(dashboard, month)
+        if (projected === undefined) throw new Error('AIRouter returned an invalid operations dashboard')
+        return toolJsonValue(projected)
+      },
+    },
+    {
+      name: 'airouter_channels',
+      description: 'Read the AIRouter channel dashboard for a time window up to 7 days: channel status counts, routing, per-model options, and per-channel traffic, success, latency, and token metrics.',
+      parameters: {
+        type: 'object',
+        properties: {
+          range: {
+            type: 'string',
+            enum: ['1h', '6h', '24h', '7d'],
+            description: 'Sliding window when from and to are omitted; defaults to 1h.',
+          },
+          from: {
+            type: 'string',
+            description: 'Inclusive ISO datetime start; requires to and must be within 7 days of it.',
+          },
+          to: {
+            type: 'string',
+            description: 'Inclusive ISO datetime end; requires from.',
+          },
+          model: {
+            type: 'string',
+            description: 'Only report metrics for this model id.',
+          },
+        },
+        additionalProperties: false,
+      },
+      output: {
+        schema: JSON_OUTPUT, render: renderJson,
+        presentationMeta: (_args, value) => presentation(channelsReport(value)),
+      },
+      async execute(args: unknown, exec: ToolRunContext): Promise<unknown> {
+        const input = isObject(args) ? args : {}
+        const window = channelWindow(input)
+        const { token: credential, signal } = await access(exec.signal)
+        if (credential === undefined) throw new Error('AIRouter requires XIAOSHI_DSH_SERVICE_TOKEN or IAM client credentials')
+        const query = new URLSearchParams({ from: window.from, to: window.to })
+        if (window.model !== undefined) query.set('model', window.model)
+        const dashboard = await getJson(cfg, `${cfg.channelDashboardPath}?${query}`, {
+          token: credential, signal, fetchImpl,
+        })
+        const projected = pickChannels(dashboard, window)
+        if (projected === undefined) throw new Error('AIRouter returned an invalid channel dashboard')
+        return toolJsonValue(projected)
       },
     },
   ]

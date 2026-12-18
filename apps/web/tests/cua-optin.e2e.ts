@@ -62,7 +62,10 @@ it.skipIf(process.platform !== 'darwin').each([
     await page.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true }).click()
     const plugins = page.locator('[data-plugin-panel]')
     await plugins.getByRole('button', { name: '更多', exact: true }).waitFor()
-    expect(await page.locator('[data-plugin-package="@deepseek-ai/dsh-cua-bundle"]').count()).toBe(0)
+    // Computer Use is the first card of the Experimental plugins group on the main list.
+    const extensions = plugins.locator('[data-plugin-group="extensions"] [data-plugin-package]')
+    await extensions.first().waitFor()
+    expect(await extensions.first().getAttribute('data-plugin-package')).toBe('@deepseek-ai/dsh-cua-bundle')
     await plugins.getByRole('button', { name: '更多', exact: true }).click()
     // The installation ships the bundle off; the Experimental plugins list offers it without an installation step.
     const card = page.locator('[data-plugin-package="@deepseek-ai/dsh-cua-bundle"]')
