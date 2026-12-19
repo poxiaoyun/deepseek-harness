@@ -33,6 +33,9 @@
       "path": "../../client/ui-renderer"
     },
     {
+      "path": "../../client/ui-session-status/tsconfig.client.json"
+    },
+    {
       "path": "../../client/ui-settings/tsconfig.client.json"
     },
     {
@@ -40,6 +43,9 @@
     },
     {
       "path": "../../client/ui-slots"
+    },
+    {
+      "path": "../../client/ui-workspace/tsconfig.client.json"
     },
     {
       "path": "../../core/tool-registry-ptc"

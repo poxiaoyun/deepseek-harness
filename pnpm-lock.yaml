@@ -405,9 +405,9 @@ importers:
       '@deepseek-ai/dsh-cordis-client-runner':
         specifier: workspace:*
         version: link:../../packages/extensions/cordis-client-runner
-      '@deepseek-ai/dsh-cua-bundle':
+      '@xiaoshiai/dsh-freefall':
         specifier: workspace:*
-        version: link:../../packages/experimental/cua-bundle
+        version: link:../../packages/xiaoshi/freefall
       '@deepseek-ai/dsh-cua-mcp':
         specifier: workspace:*
         version: link:../../packages/experimental/cua-mcp
@@ -21916,6 +21916,8 @@ importers:
         specifier: workspace:*
         version: link:../../core/system-prompt
 
+  packages/xiaoshi/freefall: {}
+
   packages/xiaoshi/gateway:
     dependencies:
       ajv:
@@ -21983,6 +21985,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-renderer':
         specifier: workspace:*
         version: link:../../client/ui-renderer
+      '@deepseek-ai/dsh-client-ui-session-status':
+        specifier: workspace:*
+        version: link:../../client/ui-session-status
       '@deepseek-ai/dsh-client-ui-settings':
         specifier: workspace:*
         version: link:../../client/ui-settings
@@ -21992,6 +21997,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
+      '@deepseek-ai/dsh-client-ui-workspace':
+        specifier: workspace:*
+        version: link:../../client/ui-workspace
       '@deepseek-ai/dsh-host-webserver':
         specifier: workspace:*
         version: link:../../host/webserver

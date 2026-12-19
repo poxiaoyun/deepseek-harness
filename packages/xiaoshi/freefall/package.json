@@ -1,0 +1,27 @@
+{
+  "name": "@xiaoshiai/dsh-freefall",
+  "version": "0.2.3-alpha.3",
+  "description": "Rune Harness native Freefall desktop actions for macOS",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "icon": "./icon.svg",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": ["index.js", "driver.js", "icon.svg", "docs", "locale", "cordis.patch.yml", "native/LICENSE"],
+  "scripts": {
+    "build:driver": "node build.mjs",
+    "test:driver": "node --test tests/*.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml",
+      "platforms": ["darwin"]
+    }
+  }
+}

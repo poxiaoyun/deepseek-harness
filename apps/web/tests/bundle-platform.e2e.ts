@@ -44,13 +44,13 @@ it('disables unsupported bundles, shows the Host restriction, and refuses direct
   expect(scaffold.ctx.ptcRuntime.programFormat).toBe('scoped-repl')
   const refusals: [string, string[]][] = [[name, ['freebsd']]]
   await page.locator('[data-plugin-panel]').getByRole('button', { name: '更多', exact: true }).click()
-  const cua = page.locator('[data-plugin-package="@deepseek-ai/dsh-cua-bundle"]')
-  const cuaSupported = process.platform === 'darwin' || process.platform === 'win32'
-  expect(await cua.count()).toBe(cuaSupported ? 1 : 0)
-  if (!cuaSupported) {
-    expect((await scaffold.ctx.pluginManager.listBundles()).find(bundle => bundle.name === '@deepseek-ai/dsh-cua-bundle'))
-      .toMatchObject({ listedByDefault: false, enabled: false, error: { code: 'unsupported-platform', platforms: ['darwin', 'win32'] } })
-    refusals.push(['@deepseek-ai/dsh-cua-bundle', ['darwin', 'win32']])
+  const freefall = page.locator('[data-plugin-package="@xiaoshiai/dsh-freefall"]')
+  const freefallSupported = process.platform === 'darwin'
+  expect(await freefall.count()).toBe(0)
+  if (!freefallSupported) {
+    expect((await scaffold.ctx.pluginManager.listBundles()).find(bundle => bundle.name === '@xiaoshiai/dsh-freefall'))
+      .toMatchObject({ listedByDefault: false, enabled: false, error: { code: 'unsupported-platform', platforms: ['darwin'] } })
+    refusals.push(['@xiaoshiai/dsh-freefall', ['darwin']])
   }
   for (const [bundle, platforms] of refusals) {
     expect(await scaffold.ctx.pluginManager.setBundleEnabled(bundle, true)).toMatchObject({

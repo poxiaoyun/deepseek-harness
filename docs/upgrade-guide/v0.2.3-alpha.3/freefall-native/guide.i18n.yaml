@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.3/freefall-native/guide.md
+/:
+  en: 65a591afdebeecbc
+  zh: 4130eeb1d8261f3e
+/enable-freefall-on-rune-desktop:
+  en: 7c1bffd19c47db3a
+  zh: e42de31c75902415
+/enable-freefall-on-rune-desktop/change:
+  en: bea35714ee437431
+  zh: dd284918bdaee865
+/enable-freefall-on-rune-desktop/migration:
+  en: 0ec1fa8319c4c95b
+  zh: d969fa35085120aa

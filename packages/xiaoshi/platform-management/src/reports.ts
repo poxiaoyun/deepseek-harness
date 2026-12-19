@@ -2,6 +2,7 @@
 import { isBusinessTenant, isObject, workspaceInstancesRoute } from '@xiaoshiai/dsh-gateway'
 import type { BusinessReport, BusinessRow } from './business-report.ts'
 import type { readBillingQuotas } from './billing.ts'
+import { resourceCells } from './flavors.ts'
 import { reportIdentity } from './tasks.ts'
 import type { PlatformSession } from './session.ts'
 
@@ -29,9 +30,22 @@ export function resourceReport(session: PlatformSession, origin: string, path: s
     const id = text(item.id) || (kind === 'instances' && !Array.isArray(data.items) ? text(params.instance) : '')
     const name = text(item.name) || text(item.displayName) || id
     if (!name) continue
+    if (kind === 'datasets') {
+      const visibility = new Map([['public', '公开'], ['internal', '租户内公开'], ['private', '私有']])
+      rows.push({ name, detail: [text(item.alias), text(item.modified)].filter(Boolean).join(' · '),
+        state: visibility.get(text(item.visibility)) ?? '—' })
+      continue
+    }
+    if (kind === 'flavors') {
+      const [cpu, memory, accelerator] = resourceCells(item)
+      const schedulable = isObject(item.status) ? item.status.schedulable : undefined
+      const state = item.enabled === false ? '已停用' : schedulable === false ? '不可调度' : schedulable === true ? '可调度' : '—'
+      rows.push({ name, state, detail: `CPU ${cpu} · 内存 ${memory} · 加速卡 ${accelerator}` })
+      continue
+    }
     const status = kind === 'alertrules' && typeof item.enabled === 'boolean' ? (item.enabled ? '已启用' : '已停用')
       : isObject(item.status) ? item.status.phase : item.status
-    const detail = [name !== id ? id : '', text(item.application), text(item.category), text(item.templateRef),
+    const detail = [name !== id ? id : '', text(item.application).replace(/@sha256:[a-f0-9]{64}$/i, ''), text(item.category), text(item.templateRef),
       text(item.creationTimestamp)].filter(Boolean)
     rows.push({ name, state: text(status) || text(item.state) || text(item.phase) || '—', detail: detail.join(' · '),
       ...((path === workspaceInstancesRoute || path === workspaceInstancesRoute + '/{instance}')

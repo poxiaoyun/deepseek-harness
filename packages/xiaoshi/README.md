@@ -13,6 +13,7 @@ The xiaoshi group holds the Rune product packages this fork builds into the appl
 
 | Package | Role | ctx key |
 |---|---|---|
+| [`freefall/`](freefall/README.md) | Optional native macOS desktop actions with per-operation confirmation | — |
 | [`brand/`](brand/README.md) | Serves the Rune artwork, rewrites the served index document, and registers the harness identity | — |
 | [`gateway/`](gateway/README.md) | APIServer transport, tenant route allowlist, and the validated OpenAPI catalogue | — |
 | [`iam-auth/`](iam-auth/README.md) | XiaoShi IAM sign-in for the Desktop and Web surfaces, and the selected platform scope | `ctx.xiaoshiAuth` |

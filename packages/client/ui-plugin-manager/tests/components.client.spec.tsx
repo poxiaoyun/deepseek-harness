@@ -1077,24 +1077,26 @@ describe('PluginManagerPage', () => {
     expect(within(detail).getAllByRole('listitem').filter(item => item.hasAttribute('data-plugin-row'))).toHaveLength(1)
   })
 
-  it('shows Computer Use permission guidance on the experimental plugins page', () => {
+  it('shows Freefall permission guidance on Desktop', () => {
+    vi.stubGlobal('dshDesktop', {})
+    onTestFinished(() => { vi.unstubAllGlobals() })
     const description = 'Review application access before use.'
     const { actions } = renderTab({ packages: [pkg({
-      name: '@deepseek-ai/dsh-cua-bundle', enabled: false, optional: true, installed: false,
-      meta: { title: 'Computer Use', description },
+      name: '@xiaoshiai/dsh-freefall', enabled: false, optional: true, installed: false,
+      meta: { title: 'Freefall', description },
     })] })
     fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
-    expect(screen.getByText(en.statusBeta)).toBeTruthy()
+    expect(screen.queryByText(en.statusBeta)).toBeNull()
     expect(screen.getByText(description)).toBeTruthy()
-    fireEvent.click(screen.getByRole('switch', { name: en.enableToggle.replace('{name}', 'Computer Use') }))
-    expect(actions.setEnabled).toHaveBeenCalledExactlyOnceWith('@deepseek-ai/dsh-cua-bundle', true)
+    fireEvent.click(screen.getByRole('switch', { name: en.enableToggle.replace('{name}', 'Freefall') }))
+    expect(actions.setEnabled).toHaveBeenCalledExactlyOnceWith('@xiaoshiai/dsh-freefall', true)
   })
 
   it.each([
     ['@deepseek-ai/dsh-experimental-voice-input-bundle', true],
     ['@deepseek-ai/dsh-experimental-auto-review', true],
     ['@deepseek-ai/dsh-experimental-fixture-input', false],
-    ['@deepseek-ai/dsh-cua-bundle', true],
+    ['@deepseek-ai/dsh-cua-bundle', false],
     ['@acme/dsh-local-tools', false],
   ] as const)('localizes Host metadata for %s across cards, details, switches, and uninstall confirmation', (name, experimental) => {
     const meta = {
@@ -1563,8 +1565,10 @@ describe('PluginManagerPage', () => {
       expect(card()).not.toBeNull()
     })
 
-    it.each([en, zh])('hides unsupported CUA by default and retains installed or selected entries for management', (dict) => {
-      const name = '@deepseek-ai/dsh-cua-bundle'
+    it.each([en, zh])('hides unsupported Freefall by default and retains installed or selected entries for management', (dict) => {
+      vi.stubGlobal('dshDesktop', {})
+      onTestFinished(() => { vi.unstubAllGlobals() })
+      const name = '@xiaoshiai/dsh-freefall'
       const entry = pkg({ name, installed: false, enabled: false, optional: true, listedByDefault: false,
         error: { code: 'unsupported-platform' } })
       const other = pkg({ name: '@deepseek-ai/dsh-experimental-session-titles-bundle', installed: false, optional: true, enabled: false })
@@ -1590,20 +1594,22 @@ describe('PluginManagerPage', () => {
       expect(actions.setEnabled).toHaveBeenCalledExactlyOnceWith(name, false)
     })
 
-    it.each([en, zh])('lists disabled CUA first in the experimental group with experimental labels', (dict) => {
-      const name = '@deepseek-ai/dsh-cua-bundle'
+    it.each([en, zh])('lists disabled Freefall first on Desktop without an experimental label', (dict) => {
+      vi.stubGlobal('dshDesktop', {})
+      onTestFinished(() => { vi.unstubAllGlobals() })
+      const name = '@xiaoshiai/dsh-freefall'
       const other = pkg({ name: '@deepseek-ai/dsh-experimental-voice-input-bundle', official: true, enabled: false, meta: { title: 'Voice' } })
-      const entry = (enabled: boolean) => pkg({ name, official: true, enabled, meta: { title: 'Computer Use' } })
+      const entry = (enabled: boolean) => pkg({ name, official: true, enabled, meta: { title: 'Freefall' } })
       const b = renderTab({ packages: [other, entry(false)] })
       b.setLanguage(dict)
       const mainCards = [...document.querySelectorAll('[data-plugin-group="extensions"] [data-plugin-package]')]
       expect(mainCards.map(card => card.getAttribute('data-plugin-package'))).toEqual([name, other.name])
       const card = document.querySelector(`[data-plugin-package="${name}"]`) as HTMLElement
-      expect(within(card).getByText(dict.statusBeta)).toBeTruthy()
-      fireEvent.click(within(card).getByRole('button', { name: dict.openDetail.replace('{name}', 'Computer Use') }))
+      expect(within(card).queryByText(dict.statusBeta)).toBeNull()
+      fireEvent.click(within(card).getByRole('button', { name: dict.openDetail.replace('{name}', 'Freefall') }))
       const detail = document.querySelector('[data-plugin-detail]') as HTMLElement
-      expect(within(detail).getByText(dict.statusBeta)).toBeTruthy()
-      fireEvent.click(within(detail).getByRole('switch', { name: dict.enableToggle.replace('{name}', 'Computer Use') }))
+      expect(within(detail).queryByText(dict.statusBeta)).toBeNull()
+      fireEvent.click(within(detail).getByRole('switch', { name: dict.enableToggle.replace('{name}', 'Freefall') }))
       expect(b.actions.setEnabled).toHaveBeenCalledExactlyOnceWith(name, true)
       b.set({ packages: [other, entry(true)] })
       fireEvent.click(screen.getByRole('button', { name: dict.backToList }))

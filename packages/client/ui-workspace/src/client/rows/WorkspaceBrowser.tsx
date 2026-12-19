@@ -898,6 +898,42 @@ function SearchResults({
   )
 }
 
+function SessionShortcuts({ ids, current, open, useSessionStatus, t }: Pick<WorkspaceBrowserProps, 'open' | 'useSessionStatus' | 't'> & {
+  ids: readonly SessionId[]
+  current: SessionId | undefined
+}) {
+  const statuses = useSessionStatus(state => state)
+  const approvals: SessionId[] = []
+  const questions: SessionId[] = []
+  const running: SessionId[] = []
+  for (const id of ids) {
+    const status = statuses.get(id)
+    const kind = status?.pendingInteraction?.kind
+    if (kind === 'approval' || kind === 'plan-review') approvals.push(id)
+    else if (kind === 'question') questions.push(id)
+    else if (status?.running === true) running.push(id)
+  }
+  const shortcut = (matches: SessionId[], label: string) => {
+    if (matches.length === 0) return null
+    const index = current === undefined ? -1 : matches.indexOf(current)
+    const target = matches[(index + 1) % matches.length]
+    if (target === undefined) return null
+    return (
+      <button type="button" onClick={() => { open(target) }}>
+        {label} <strong>{matches.length}</strong>
+      </button>
+    )
+  }
+  if (approvals.length + questions.length + running.length === 0) return null
+  return (
+    <div className={css.sessionShortcuts}>
+      {shortcut(approvals, t('status.compact.approval'))}
+      {shortcut(questions, t('status.compact.answer'))}
+      {shortcut(running, t('status.running'))}
+    </div>
+  )
+}
+
 /**
  * Render the browsing region.
  * @param props - composed slot props (shell owner share + store + injected actions).
@@ -995,6 +1031,10 @@ export function WorkspaceBrowser({
     [orderState, archivedFilter],
   )
   const flatMemberIds = useMemo(() => sessionMemberIds(list), [list])
+  const activeMembers = useMemo(() => {
+    const archived = new Set(archivedSessionIds)
+    return flatMemberIds.filter(id => !archived.has(id))
+  }, [flatMemberIds, archivedSessionIds])
   const orderedWorkspaces = useMemo(() => workspaces.map((workspace) => {
     const memberIds = workspace.sessionIds
     const baseOrder = orderBy === 'updated'
@@ -1227,6 +1267,9 @@ export function WorkspaceBrowser({
   }
   return (
     <div className={clsx(css.root, !wide && css.rail)}>
+      {wide && workspaceReady && archivedFilter !== 'only' && !searchExpanded && (
+        <SessionShortcuts ids={activeMembers} current={currentRowId} open={guardedOpen} useSessionStatus={useSessionStatus} t={t} />
+      )}
       <div className={clsx(css.sectionHeader, wide && searchSpacingMotionEnabled && css.searchSpacingMotion)} data-sidebar-workspace-header="">
         {wide && (
           <span className={clsx(css.sectionLabel, css.wide, searchExpanded && css.sectionLabelHidden)}>

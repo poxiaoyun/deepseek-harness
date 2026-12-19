@@ -25,6 +25,11 @@
   background-color: var(--dsw-alias-interactive-bg-hover);
 }
 
+:global(body[data-rune-ui]) .sessionRow.selected {
+  background-color: var(--rune-accent-wash);
+  color: var(--rune-accent-ink);
+}
+
 .dragPreview {
   background: var(--dsw-specific-sidebar-fill);
 }

@@ -17,7 +17,12 @@ function quantity(value: unknown): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value).trim() : ''
 }
 
-function resourceCells(item: Record<string, unknown>): string[] {
+/**
+ * Project one flavor into CPU, memory and accelerator display cells.
+ * @param item - Gateway flavor.
+ * @returns Display values in table order.
+ */
+export function resourceCells(item: Record<string, unknown>): string[] {
   const config = isObject(item.config) ? item.config : {}
   const resources = isObject(item.resources) ? item.resources : {}
   const limits = isObject(resources.limits) ? resources.limits : {}
@@ -92,7 +97,7 @@ export async function readFlavors(runtime: WorkflowRuntime, scope: Record<string
     }
     if (cursor || data.limit) return available
     const pageSize = typeof data.size === 'number' && data.size > 0 ? data.size : size
-    const more = data.hasMore || data.next
+    const more = Boolean(data.hasMore || data.next)
       || (data.total !== undefined ? Number(data.total) > seen.size : data.hasMore !== false && items.length >= pageSize)
     if (page > 1 && items.length && seen.size === before) break
     if (!more) return available

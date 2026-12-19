@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/xiaoshi/freefall/README.md
+/:
+  en: 3c10552de595ed83
+  zh: ad7491bb915ccb3e
+/rune-harness-freefall:
+  en: 83d3d8e5d0d81626
+  zh: a1f3b60691e1d007
+/rune-harness-freefall/summary:
+  en: 35a908bbc3a35873
+  zh: dec70a6360e8e784
+/rune-harness-freefall/model-experience:
+  en: bca236a5af5b1691
+  zh: 718811b8edb71712
+/rune-harness-freefall/build-and-distribution:
+  en: faa876c1d469552a
+  zh: 413c5837143344c5

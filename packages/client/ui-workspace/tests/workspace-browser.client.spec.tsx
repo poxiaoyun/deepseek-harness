@@ -889,6 +889,8 @@ describe('WorkspaceBrowser', () => {
     expectVisible(7)
     const pendingRow = screen.getByText('session-7').closest('[role="treeitem"]') as HTMLElement
     expect(within(pendingRow).getByText('待审批')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '待审批 1' }))
+    expect(b.props.open).toHaveBeenCalledWith(sid('session-7'))
     rerender(b, { useSessionStatus: status('session-8', { completionUnread: true, completionFailed: false }) })
     expectVisible(8)
     expect(screen.queryByText('待审批')).toBeNull()

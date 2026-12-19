@@ -11,6 +11,8 @@ English | [中文](README.zh.md)
 
 `@deepseek-ai/dsh-official-bundles` holds the bundle package names the installation decides on: which bundles each shipped profile starts with, which bundles it ships switched off, which official bundles and connectors install on request, which bundles earlier releases shipped and profiles drop, and which packages the plugin manager protects, hides, orders, or marks experimental. [`dsh-app-boot`](../../boot/app-boot/README.md) applies these lists when loading a profile; the plugin manager, the CLI, Desktop, the image packer, and repository checks read them directly. The package holds data only, so changing a list leaves app-boot and the plugin manager untouched. Use it as a direct library dependency, not through `cordis.yml`.
 
+On macOS, Rune Desktop offers [Freefall](../../xiaoshi/freefall/README.md) as an opt-in extension. Profiles drop the previous Computer Use selection without enabling Freefall.
+
 ## Table of Contents
 
 - [Use this package](#use-this-package)

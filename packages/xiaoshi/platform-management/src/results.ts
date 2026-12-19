@@ -201,6 +201,9 @@ function appendDeployment(lines: string[], body: Record<string, unknown>): void 
  */
 export function approvalDetails(title: string, steps: readonly ApprovalStep[]): string {
   const lines = [`**${inlineText(title)}**`]
+  if (steps.length > 1) {
+    lines.push('', `共 ${steps.length} 项操作，按以下顺序执行。失败或结果不确定时停止，已完成的操作不会自动撤销。`)
+  }
   steps.forEach(({ request, input, name, route, monitorAfter, mohaSession }, index) => {
     lines.push('', `**${index + 1}. ${inlineText(name)}**`, '')
     for (const [key, value] of Object.entries(input.pathParams ?? {})) {

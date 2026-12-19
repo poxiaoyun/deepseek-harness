@@ -102,6 +102,14 @@ async function launchElectron(): Promise<void> {
 
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { 'skip-build': { type: 'boolean', default: false } } })
+  if (process.platform === 'darwin') {
+    const root = join(REPOSITORY_ROOT, 'packages/xiaoshi/freefall')
+    try {
+      execFileSync(process.execPath, [join(root, 'build.mjs'), process.arch], { stdio: 'inherit' })
+    } catch {
+      console.warn('desktop development: Freefall driver unavailable')
+    }
+  }
   if (!values['skip-build']) {
     await runPackageScript('build:artifacts', REPOSITORY_ROOT)
     await runPackageScript('build', APP_ROOT)

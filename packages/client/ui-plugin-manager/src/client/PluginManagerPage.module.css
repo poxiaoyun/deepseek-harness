@@ -1682,8 +1682,8 @@ label.registryOption {
   border-bottom: 0;
 }
 
-.detail[data-plugin-detail='@deepseek-ai/dsh-cua-bundle'] .facts div,
-.detail[data-plugin-detail='@deepseek-ai/dsh-cua-bundle'] .row {
+.detail[data-plugin-detail='@xiaoshiai/dsh-freefall'] .facts div,
+.detail[data-plugin-detail='@xiaoshiai/dsh-freefall'] .row {
   border-bottom-color: var(--dsw-alias-border-l3);
 }
 

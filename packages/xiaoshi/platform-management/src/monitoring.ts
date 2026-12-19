@@ -13,7 +13,7 @@ import {
   type GatewayCall,
 } from '@xiaoshiai/dsh-gateway'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { MAX_TREND_POINTS, type MonitoringPoint, type MonitoringReading, type MonitoringReport, type MonitoringScope } from './monitoring-report.ts'
+import { trendStride, type MonitoringPoint, type MonitoringReading, type MonitoringReport, type MonitoringScope } from './monitoring-report.ts'
 import type { ScopeInput } from './operation-scope.ts'
 import type { Collect } from './questions.ts'
 import type { PlatformSession } from './session.ts'
@@ -90,7 +90,7 @@ function summarize(data: unknown) {
     max = Math.max(max, value)
   }
   const lastIndex = samples.length - 1
-  const stride = Math.max(1, Math.ceil(lastIndex / (MAX_TREND_POINTS - 1)))
+  const stride = trendStride(samples.length)
   const trend = samples.filter((_sample, index) => index % stride === 0 || index === lastIndex)
   return {
     status: 'ok' as const, sampleCount: samples.length,

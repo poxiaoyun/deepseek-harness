@@ -137,3 +137,22 @@
   display: flex;
   align-items: center;
 }
+
+:global(body[data-rune-ui]) .inlinePlan {
+  max-block-size: min(480px, 51dvh);
+  padding: 16px 20px;
+}
+
+:global(body[data-rune-ui]) .inlinePlan > [data-markdown-variant="compact"] > ul {
+  gap: 8px 16px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-base);
+  list-style: none;
+}
+
+:global(body[data-rune-ui]) .inlinePlan li { min-width: 0; overflow-wrap: anywhere; }
+:global(body[data-rune-ui]) .inlinePlan li strong { color: var(--dsw-alias-label-secondary); font-weight: 500; }
+:global(body[data-rune-ui]) .footer { flex-wrap: wrap; }
+:global(body[data-rune-ui]) .feedback:empty { display: none; }
+:global(body[data-rune-ui]) .actions { margin-inline-start: auto; }

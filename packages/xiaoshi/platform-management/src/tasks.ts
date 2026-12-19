@@ -103,7 +103,8 @@ export function taskStore(ctx: Context, session: PlatformSession, url: string, r
       const receipts = []
       for (const file of files.filter(item => /^[a-f0-9]{64}\.json$/.test(item))) {
         const record = await readFile(join(dir, file), 'utf8').then((data): unknown => JSON.parse(data)).catch(() => undefined)
-        if (isBusinessReport(record) && record.tenant === identity.tenant && record.owner === identity.owner
+        if (isBusinessReport(record) && record.kind === 'task' && record.taskId === file.slice(0, -5)
+          && record.tenant === identity.tenant && record.owner === identity.owner
           && record.origin === identity.origin) {
           receipts.push({ taskId: record.taskId, title: record.title, at: record.at, states: record.rows.map(row => row.state) })
         }

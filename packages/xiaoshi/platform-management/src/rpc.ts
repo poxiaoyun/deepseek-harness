@@ -18,6 +18,7 @@ import type { PlatformConfig } from './config.ts'
 import { refreshResourceMonitoring } from './monitoring.ts'
 import { wrapSession } from './session.ts'
 import { workflowList } from './workflows.ts'
+import { readWorkbench } from './workbench.ts'
 import { quotaReport } from './reports.ts'
 import { taskStore } from './tasks.ts'
 import { readBillingQuotas } from './billing.ts'
@@ -159,10 +160,20 @@ export function createPlatformRpc(ctx: Context, config: PlatformConfig, fetchImp
         }
         case 'check':
           return { ok: true, value: await probeGateway(config, fetchImpl, signal) }
+        case 'task.recent':
+        case 'resource.scope':
+        case 'resource.instances':
+        case 'resource.jobs':
+        case 'resource.flavors':
+        case 'resource.datasets':
+        case 'resource.events':
+          return { ok: true, value: await readWorkbench(ctx, config.apiserverUrl, request, endpoint, payload, signal, peer) }
         case 'task.observe': {
           const current = ctx.get('xiaoshiAuth')?.currentSession()
           if (!current?.tenant || peer?.principal.kind !== 'owner' || !isObject(payload)
             || payload.tenantId !== current.tenant.id || typeof payload.taskId !== 'string') throw new Error('请切换至任务所属账号及租户')
+          if ((payload.owner !== undefined && payload.owner !== current.user.name)
+            || (payload.origin !== undefined && payload.origin !== new URL(config.apiserverUrl).origin)) throw new Error('账号或平台已变化')
           const tasks = taskStore(ctx, wrapSession(current, signal), config.apiserverUrl, request)
           return { ok: true, value: await tasks.refresh(payload.taskId) }
         }

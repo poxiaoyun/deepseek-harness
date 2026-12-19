@@ -136,7 +136,7 @@ export function installSettingsStyles(): () => void {
 /** The XiaoShi settings layout, applied only to the XiaoShi pages. */
 const SETTINGS_CSS = `
   body[data-rune-ui] {
-    --rune-indigo: #5548f9;
+    --rune-indigo: #5651e9;
     --rune-cyan: #00d8f5;
     --rune-accent-ink: #4638d0;
     --rune-accent-wash: color-mix(in srgb, var(--rune-indigo) 9%, var(--dsw-alias-bg-layer-1));
@@ -152,35 +152,59 @@ const SETTINGS_CSS = `
     --rune-border: #e6e8ec;
     --dsw-alias-bg-base: #fafbfd;
     --dsw-specific-sidebar-fill: #f2f4f8;
-    --dsw-specific-sidebar-nav-item-active: #fff;
+    --dsw-specific-sidebar-nav-item-active: var(--rune-accent-wash);
     --dsw-specific-sidebar-nav-item-active-accent: var(--rune-accent-wash);
   }
   body[data-rune-ui][data-ds-dark-theme] { --rune-accent-ink: #b8b1ff; --rune-shadow: 0 2px 10px rgb(0 0 0 / .16); }
-  .xs-hero-quickstart { container: rune-quickstart / inline-size; display: grid; gap: 14px; margin: 2px 0 6px; padding-inline: var(--dsh-composer-side-clearance, 16px); }
+  body[data-rune-ui] [data-composer-card] {
+    border-radius: 18px;
+    box-shadow: 0 0 0 1px var(--rune-border), 0 6px 20px rgb(25 28 70 / .05);
+  }
+  body[data-rune-ui] [data-composer-card]:focus-within {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--rune-indigo) 50%, var(--rune-border)), 0 8px 28px rgb(86 81 233 / .09);
+  }
+  body[data-rune-ui] [data-content-phase=hero] {
+    background-image: radial-gradient(ellipse 65% 48% at 50% 36%, color-mix(in srgb, var(--rune-indigo) 5%, transparent), transparent);
+  }
+  .xs-hero-quickstart {
+    display: grid; grid-template-columns: minmax(0, 1fr); order: 1; gap: 12px; margin-block: 10px 0; padding-inline: var(--dsh-composer-side-clearance, 16px);
+  }
   .xs-hero-tenant {
     display: flex; align-items: center; justify-content: center; gap: 7px; margin: 0;
     color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;
   }
   .xs-hero-tenant > span { inline-size: 7px; block-size: 7px; flex: none; border-radius: 50%; background: var(--dsw-alias-state-success-primary); }
-  .xs-hero-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  @container rune-quickstart (max-width: 420px) { .xs-hero-grid { grid-template-columns: minmax(0, 1fr); } }
-  .xs-hero-card {
-    display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 11px 12px;
-    border: 1px solid var(--rune-border); border-radius: var(--dsw-radius-lg); box-shadow: var(--rune-shadow);
-    background: var(--rune-card); color: var(--dsw-alias-label-primary); font: inherit; text-align: start; cursor: pointer;
+  .xs-resume { margin-top: 8px; min-width: 0; }
+  .xs-resume h3 { margin: 0 0 6px; color: var(--dsw-alias-label-secondary); font-size: 13px; font-weight: 500; }
+  .xs-resume button {
+    width: 100%; min-width: 0; padding: 10px 4px; border: 0; border-top: 1px solid var(--rune-border);
+    display: flex; align-items: center; gap: 16px; background: transparent; text-align: start;
+    font: inherit; font-size: 14px; color: var(--dsw-alias-label-primary); cursor: pointer;
   }
+  .xs-resume button:hover, .xs-resume button:focus-visible { color: var(--rune-accent-ink); background: var(--rune-accent-wash); }
+  .xs-resume button > span:first-child { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .xs-resume button > span:last-child { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+  .xs-resume button > span[data-active=true] { color: var(--rune-accent-ink); }
+  .xs-hero-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .xs-hero-more > summary {
+    width: fit-content; margin-inline: auto; font-size: 13px; cursor: pointer; color: var(--dsw-alias-label-secondary);
+  }
+  .xs-hero-more[open] > summary { margin-bottom: 10px; }
+  .xs-hero-card {
+    display: flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 13px;
+    border: 1px solid var(--rune-border); border-radius: 12px; min-height: 40px;
+    background: var(--rune-card); color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .xs-hero-card-icon { display: flex; color: var(--rune-accent-ink); }
   .xs-hero-card:hover { border-color: var(--rune-indigo); background: var(--rune-accent-wash); }
   .xs-hero-card:focus-visible { outline: 2px solid var(--rune-indigo); outline-offset: 2px; }
-  .xs-hero-card-icon, .xs-capability-icon, .xs-key-banner-icon, .xs-voice-drop-icon {
+  .xs-capability-icon, .xs-key-banner-icon, .xs-voice-drop-icon {
     display: grid; place-items: center; flex: none; inline-size: 32px; block-size: 32px;
     border-radius: var(--dsw-radius-md); color: var(--rune-accent-ink); background: var(--rune-accent-wash);
   }
-  .xs-hero-card-copy { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
-  .xs-hero-card-title { font-size: 13.5px; line-height: 1.4; font-weight: 500; }
-  .xs-hero-card-hint { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.45; }
   .xs-settings { container: xs-settings / inline-size; display: grid; gap: 24px; min-width: 0; padding: 8px 0; color: var(--dsw-alias-label-primary); }
   .xs-heading, .xs-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap; }
-  .xs-heading h2 { font-size: 18px; line-height: 28px; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+  .xs-heading h2 { font-size: 20px; line-height: 28px; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
   .xs-heading p, .xs-group-meta, .xs-subtext { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; }
   .xs-heading p { margin: 4px 0 0; font-size: 13px; overflow-wrap: anywhere; }
   .xs-heading > div { flex: 1 1 220px; min-width: 0; }
@@ -188,9 +212,9 @@ const SETTINGS_CSS = `
   .xs-group { gap: 8px; }
   .xs-group h3 { font-size: 14px; line-height: 1.45; font-weight: 500; margin: 0; }
   .xs-group-meta { margin: 0; }
-  .xs-box { min-width: 0; border-radius: var(--dsw-radius-xl); background: var(--rune-card); border: 1px solid var(--rune-border); box-shadow: var(--rune-shadow); }
+  .xs-box { min-width: 0; border-radius: 14px; background: var(--rune-card); border: 1px solid var(--rune-border); box-shadow: var(--rune-shadow); }
   .xs-state { padding: 12px 14px; margin: 0; font-size: 13px; overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary); }
-  .xs-panel { padding: 12px 14px; min-width: 0; display: grid; gap: 10px; }
+  .xs-panel { padding: 16px; min-width: 0; display: grid; gap: 10px; }
   .xs-panel-value { font-size: 13px; line-height: 1.5; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
   .xs-iam { display: grid; gap: 14px; font: 13px/1.5 var(--dsw-font-family); }
   .xs-iam-pills { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }

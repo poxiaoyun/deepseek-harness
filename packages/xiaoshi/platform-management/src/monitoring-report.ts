@@ -40,6 +40,15 @@ export const MONITORING_PRESENTATION = 'rune-resource-monitoring'
 /** Maximum chart samples stored per metric. */
 export const MAX_TREND_POINTS = 32
 
+/**
+ * Get the number of raw sampling intervals between regular chart points.
+ * @param count - Number of valid raw samples.
+ * @returns Sampling stride, excluding the shortened final interval.
+ */
+export function trendStride(count: number): number {
+  return Math.max(1, Math.ceil((count - 1) / (MAX_TREND_POINTS - 1)))
+}
+
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }

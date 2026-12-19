@@ -809,3 +809,23 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+:global(body[data-rune-ui]) .pager[data-single="true"] { display: none; }
+:global(body[data-rune-ui]) .choiceTable th { background: var(--rune-accent-wash); padding-block: 11px; }
+:global(body[data-rune-ui]) .choiceTable td { height: 46px; }
+:global(body[data-rune-ui]) .choiceBox { border: 1px solid var(--rune-border); border-radius: 14px; }
+:global(body[data-rune-ui]) .tiles label[data-selected="true"] {
+  color: var(--rune-accent-ink);
+  box-shadow: inset 0 0 0 1px var(--rune-indigo);
+}
+
+.choicePager button.selection {
+  text-align: start;
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: var(--rune-accent-ink, var(--dsw-alias-label-primary));
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

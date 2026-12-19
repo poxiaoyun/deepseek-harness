@@ -28,6 +28,8 @@ function ChoiceTable({ item, selected, name, choose, t }: {
   const table = item.form?.table
   const [page, setPage] = useState(() => Math.floor(Math.max(0, options.findIndex(o => o.label === selected)) / pageSize))
   if (!table) return null
+  const selectedIndex = options.findIndex(option => option.label === selected)
+  const selectedPage = Math.floor(selectedIndex / pageSize)
   const start = page * pageSize
   const pages = Math.ceil(options.length / pageSize)
   return (
@@ -56,7 +58,11 @@ function ChoiceTable({ item, selected, name, choose, t }: {
         </table>
       </div>
       {pages > 1 && <div className={css.choicePager}>
-        <span className={css.selection} title={selected}>{selected && t('table.selected') + ' · ' + selected}</span>
+        {selectedIndex >= 0 && selectedPage !== page
+          ? <button type="button" className={css.selection} title={selected} onClick={() => { setPage(selectedPage) }}>
+            {t('table.selected') + ' · ' + selected}
+          </button>
+          : <span className={css.selection} title={selected}>{selected && t('table.selected') + ' · ' + selected}</span>}
         <Button variant="ghost" size="sm" aria-label={t('table.prev')} disabled={page === 0}
           onClick={() => { setPage(page - 1) }}><IconChevronLeftOutlineRegular /></Button>
         <span aria-live="polite">{page + 1} / {pages}</span>
@@ -611,7 +617,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
                 <legend>{item.question}</legend>
                 {item.detail && <p>{item.detail}</p>}
                 {item.form?.table && choices.length > 0 ? (
-                  <ChoiceTable item={item} selected={selected} name={descriptionIdPrefix + item.id}
+                  <ChoiceTable key={item.id} item={item} selected={selected} name={descriptionIdPrefix + item.id}
                     choose={(label) => { setField(i, label, true) }} t={t} />
                 ) : choices.length > 6 ? (
                   <select value={selected} aria-label={item.question} onChange={(event) => { setField(i, event.target.value, true) }}>
@@ -805,7 +811,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, markdown
             </div>
 
             <footer className={css.footer}>
-              <div className={css.pager}>
+              <div className={css.pager} data-single={questions.length === 1}>
                 <button
                   type="button" className={css.iconButton} aria-label={t('nav.prev')}
                   disabled={index === 0 || busy !== null}

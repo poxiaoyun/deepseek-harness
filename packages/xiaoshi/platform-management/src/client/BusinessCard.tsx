@@ -42,7 +42,10 @@ function UpgradeLink({ initial, connection, t }: CardProps & { initial: Business
 
 const checks = [2000, 3000, 5000, 10000, 20000, 20000]
 
-export function BusinessView({ initial, connection, t }: CardProps & { initial: BusinessReport }) {
+export function BusinessView({ initial, connection, t, inspect }: CardProps & {
+  initial: BusinessReport
+  inspect?: (instance: string) => void
+}) {
   const [revision, refresh] = useState(0)
   const [paused, pause] = useState(false)
   const [chosen, select] = useState<string | null>()
@@ -77,7 +80,7 @@ export function BusinessView({ initial, connection, t }: CardProps & { initial: 
     && /^(running|ready)$/i.test(first.phase ?? '') ? first.instance : undefined
   const selected = chosen === undefined ? automatic : chosen
   const monitoring = useChannel<MonitoringReport>(connection, PLATFORM_CHANNEL, selected ? 'monitoring' : null,
-    JSON.stringify({ scope: { ...report.scope, tenant: report.tenant, instance: selected }, rangeMinutes: 1440 }), 0, t('failed'))
+    JSON.stringify({ scope: { ...report.scope, tenant: report.tenant, instance: selected }, rangeMinutes: 60 }), 0, t('failed'))
   const labels = new Map([
     ['submitted', t('submitted')], ['pending', t('pending')], ['unknown', t('unknown')], ['failed', t('taskFailed')],
   ])
@@ -99,18 +102,21 @@ export function BusinessView({ initial, connection, t }: CardProps & { initial: 
     <div className={css.rows}>
       {report.rows.map((row, index) => <div className={css.row} key={index}>
         <div className={css.main}>{row.name}{row.detail && <small>{row.detail}</small>}</div>
-        <span className={css.status} data-state={row.state}>
+        <span className={css.status} data-state={row.state} data-phase={row.phase?.toLowerCase() ?? row.state.toLowerCase()}>
           {report.kind === 'task' ? labels.get(row.state) ?? row.state : row.state}
           {row.phase && ' · ' + (phases.get(row.phase) ?? row.phase)}
         </span>
         {row.progress !== undefined && <progress value={row.progress} max={1} aria-label={row.name} />}
         {row.instance && report.scope && <Button variant="outline" size="sm"
-          onClick={() => { select(selected === row.instance ? null : row.instance) }}>
-          {selected === row.instance ? t('hidePlot') : t('inspect')}
+          onClick={() => {
+            if (inspect && row.instance) inspect(row.instance)
+            else select(selected === row.instance ? null : row.instance)
+          }}>
+          {inspect ? t('detail') : selected === row.instance ? t('hidePlot') : t('inspect')}
         </Button>}
       </div>)}
     </div>
-    {report.more && <small>{t('moreRows')}</small>}
+    {!inspect && report.more && <small>{t('moreRows')}</small>}
     {selected && isMonitoringReport(monitoring.data) &&
       <MonitoringView key={selected} initial={monitoring.data} connection={connection} t={t} />}
     {state.error && <small role="alert">{t('resultFailed')}</small>}

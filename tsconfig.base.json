@@ -32,6 +32,7 @@
       "@xiaoshiai/dsh-gateway": ["./packages/xiaoshi/gateway/src/index.ts"],
       "@xiaoshiai/dsh-iam-auth": ["./packages/xiaoshi/iam-auth/src/index.ts"],
       "@xiaoshiai/dsh-airouter": ["./packages/xiaoshi/airouter/src/index.ts"],
+      "@xiaoshiai/dsh-airouter/client": ["./packages/xiaoshi/airouter/src/client/index.ts"],
       "@xiaoshiai/dsh-platform-management": ["./packages/xiaoshi/platform-management/src/index.ts"],
       "@xiaoshiai/dsh-platform-management/client": ["./packages/xiaoshi/platform-management/src/client/index.ts"],
       "@deepseek-ai/dsh-desktop-publisher/*": ["./apps/desktop-publisher/src/*"],

@@ -207,7 +207,18 @@
   background: var(--dsw-specific-sidebar-fill);
 }
 
+:global(body[data-rune-ui]) .navCell {
+  gap: 10px;
+  border-radius: 10px;
+}
+
+:global(body[data-rune-ui]) .navTitle {
+  font-size: 18px;
+  font-weight: 600;
+}
+
 :global(body[data-rune-ui]) .navCell.active {
+  font-weight: 600;
   color: var(--rune-accent-ink);
   background: var(--rune-accent-wash);
 }

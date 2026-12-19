@@ -2,7 +2,7 @@
 
 import { resolveMacOSSignatureCacheDirectory } from './macos-signature-cache-directory.mjs'
 import { packagingStep } from './packaging-step.mjs'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -167,6 +167,11 @@ async function main(): Promise<void> {
     // Declared native addons are compiled and checked against their build records before macOS signing rewrites them;
     // the runtime descriptor seals the signed files.
     await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:native-packages', async () => {
+      if (target.platform === 'darwin') {
+        const script = resolve(APP_ROOT, '../../packages/xiaoshi/freefall/build.mjs')
+        const destination = join(DSH_OUTPUT_ROOT, 'node_modules/@xiaoshiai/dsh-freefall/native')
+        execFileSync(process.execPath, [script, target.arch, destination], { stdio: 'inherit' })
+      }
       buildNativePackages(DSH_OUTPUT_ROOT, target.arch)
       verifyNativePackages(DSH_OUTPUT_ROOT, target)
     })

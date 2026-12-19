@@ -9,6 +9,12 @@ kind: "package-reference"
 
 Give the model the Console business surface of the signed-in IAM user. `xiaoshi_catalog` discovers gateway operations, `xiaoshi_call` runs one read or one user-confirmed write, `xiaoshi_monitor` reads resource monitoring, and `xiaoshi_workflow` drives guided dataset, application, and batch flows. Every operation passes the tenant allowlist. Question cards collect missing scope and required values. Writes require a reviewed plan and a fresh contract check before submission. A browser RPC channel serves the platform connection settings page.
 
+The desktop workbench offers editable deployment, monitoring, dataset sync and batch job drafts for signed-in tenants. More actions retains cluster and usage queries. The three local conversation shortcuts prioritize approvals and questions over running and recent sessions in the selected local workspace. They reopen the original conversation without submitting a request or changing tenants.
+
+The task center reopens pending and running local conversations across workspaces. It also lists the ten most recent platform receipts scoped by gateway, account and tenant. Checking a receipt reads the original targets without replaying the operation. Submission and resource readiness are separate states.
+
+The resource center lists application instances, batch jobs and flavors in an available cluster and workspace. Datasets use the current tenant organization directly. Selecting an instance opens its metrics and a paginated summary of recent events. The chart starts at one hour. Selecting a sample can prepare an editable troubleshooting request with the resource, metric, time range and sample timestamp. Switching identities discards open resource and receipt details.
+
 ## Use this package
 
 Mount the row beside `tools`, `xiaoshiAuth`, and `userQuestions`. The runtime entry exports `name`, `inject`, `Config`, and `apply`; the catalogue session, result guards, question cards, scope resolution, workflows, tools, and RPC surface live in sibling modules.

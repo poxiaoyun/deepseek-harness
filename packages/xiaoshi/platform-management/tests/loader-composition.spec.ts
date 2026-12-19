@@ -210,7 +210,13 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
     if (url.pathname === '/api/apps/tenants/system/applications/golang/versions/1.4.1') {
       return reply({ reference: 'system/golang:1.4.1', schema })
     }
+    if (url.pathname === '/api/moha/organizations/team/datasets') {
+      return reply({ items: [{ name: 'Corpus', visibility: 'private', metadata: { token: 'hidden-credential' } }] })
+    }
     if (url.pathname === '/api/cloud/tenants/team/clusters/develop/workspaces/lab/flavors') {
+      if (!url.searchParams.has('type')) {
+        return reply({ items: [{ id: 'tiny', enabled: false, resources: { limits: { cpu: '2', memory: '4Gi' } } }] })
+      }
       expect(url.searchParams.get('type')).toBe('cpu,gpu')
       if (pagedFlavors) {
         const page = url.searchParams.get('page')
@@ -236,6 +242,13 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
       if (payload.id === 'broken') return new Response(null, { status: 409 })
       if (payload.id === 'uncertain') throw new Error('timeout')
       return reply({ id: payload.id })
+    }
+    if (url.pathname === '/api/apps/tenants/team/clusters/develop/workspaces/lab/instances/go-demo/events') {
+      expect(url.searchParams.get('sort')).toBe('-lastTimestamp')
+      return reply({ items: [{ reason: 'BackOff', type: 'Warning', message: 'hidden-message', involvedObject: { name: 'pod' } }] })
+    }
+    if (url.pathname === '/api/batch/tenants/team/clusters/develop/workspaces/lab/jobs') {
+      return reply({ items: [{ id: 'job-1', status: { phase: 'Running' } }], total: 21 })
     }
     if (url.pathname === '/api/apps/tenants/team/clusters/develop/workspaces/lab/instances') {
       return reply({ items: [{ id: 'go-demo', name: 'Go Demo', status: { phase: 'Running' } }] })
@@ -488,6 +501,30 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
     result: { ok: true, value: { cluster: 'develop', workspace: 'lab' } },
   })
   prompts.length = 0
+  const panel = { owner: 'member', tenantId: 'team', origin: 'https://rune.fixture.test' }
+  const location = { cluster: 'develop', workspace: 'lab' }
+  const query = { ...panel, ...location, page: 1 }
+  const readPanel = (endpoint: string, data: Record<string, unknown>) => rpc('/xiaoshi-platform', endpoint, data)
+  expect(await readPanel('resource.scope', panel)).toMatchObject({ result: { ok: true, value: location } })
+  for (const wrong of [{ tenantId: 'member' }, { origin: 'https://other.test' }, { owner: 'other' },
+    { cluster: 'unavailable' }, { workspace: 'gpu-lab' }, { page: -1 }]) {
+    expect(await readPanel('resource.instances', { ...query, ...wrong })).toMatchObject({ result: { ok: false } })
+  }
+  expect(await readPanel('resource.instances', query)).toMatchObject({
+    result: { ok: true, value: { scope: location, rows: [{ instance: 'go-demo' }] } },
+  })
+  expect(await readPanel('resource.jobs', query)).toMatchObject({
+    result: { ok: true, value: { more: true, rows: [{ name: 'job-1' }] } },
+  })
+  expect(await readPanel('resource.flavors', query)).toMatchObject({
+    result: { ok: true, value: { rows: [{ state: '已停用', detail: 'CPU 2 · 内存 4Gi · 加速卡 —' }] } },
+  })
+  const datasets = await readPanel('resource.datasets', { ...panel, page: 1 })
+  expect(datasets).toMatchObject({ result: { ok: true, value: { rows: [{ name: 'Corpus', state: '私有' }] } } })
+  expect(JSON.stringify(datasets)).not.toContain('hidden-credential')
+  const events = await readPanel('resource.events', { ...query, instance: 'go-demo' })
+  expect(events).toMatchObject({ result: { ok: true, value: { items: [{ reason: 'BackOff', object: 'pod', warning: true }] } } })
+  expect(JSON.stringify(events)).not.toContain('hidden-message')
   const instances = (call: string, pathParams?: Record<string, unknown>) =>
     callTool('xiaoshi_call', call, { method: 'GET', path: instancePath, pathParams })
   expect(await instances('list-instances')).toMatchObject({ status: 200 })
@@ -542,6 +579,8 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   })
   expect(prompts).toEqual(['confirm-platform-operation', 'displayName', 'values/flavor', 'values/runtime/version', 'confirm-platform-operation'])
   const taskId = (submitted as { report: { taskId: string } }).report.taskId
+  expect(await readPanel('task.recent', panel)).toMatchObject({ result: { ok: true, value: [{ taskId, states: ['submitted'] }] } })
+  expect(await readPanel('task.recent', { ...panel, tenantId: 'member' })).toMatchObject({ result: { ok: false } })
   expect(await workflow('recent', { action: 'recent' })).toMatchObject({ tasks: [{ taskId }] })
   expect(await rpc('/xiaoshi-platform', 'task.observe', { taskId, tenantId: 'team' })).toMatchObject({
     result: { ok: true, value: { rows: [{ state: 'submitted', phase: 'Running' }] } },

@@ -26,12 +26,15 @@ import { BusinessCard } from './BusinessCard.tsx'
 import { businessDefinition } from './business-definition.ts'
 import { BUSINESS_PRESENTATION } from '../business-report.ts'
 import { MonitoringCard } from './MonitoringCard.tsx'
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import { Workbench, WorkbenchIcon } from './Workbench.tsx'
 import { HeroQuickStart } from './HeroQuickStart.tsx'
 import { monitoringDefinition } from './monitoring-definition.ts'
 import { MONITORING_PRESENTATION } from '../monitoring-report.ts'
 
 /** Services the XiaoShi surfaces read: the slot registry, the locale runtime, and the RPC carrier. */
-export const inject = ['slots', 'locale', 'connection', 'uiConversation']
+export const inject = ['slots', 'locale', 'connection', 'uiConversation', 'uiWorkspace', 'uiSession.sessionStatus']
 
 /**
  * Settings-section ids whose rail glyph this package draws, paired with the
@@ -94,6 +97,22 @@ export function apply(ctx: Context): void {
   }, 'rune: hero headline')
   const connection = ctx.get('connection') as ConnectionHandle | undefined
   if (connection === undefined) return
+  const monitorT = ctx.locale.bind(MONITORING_NS)
+  const openLocalSession = (id: Parameters<typeof HeroQuickStart>[0]['sessionId']) => { ctx.uiWorkspace.openSession(id) }
+  for (const view of ['tasks', 'resources'] as const) {
+    const id = 'rune-' + view
+    ctx.slots.inject('main', () => ctx.slots.register({
+      name: 'main', key: id, locale: MONITORING_NS,
+      inject: () => ({
+        view, connection, localT: platformT, openLocalSession,
+        ask: (prompt: string) => { ctx.uiWorkspace.startSession(undefined, { prompt, whenDraftExists: 'append' }) },
+      }),
+    }, Workbench))
+    ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+      name: 'sidebar.panellist', id, order: view === 'tasks' ? -20 : -10, label: () => monitorT(view),
+      inject: () => ({ view }),
+    }, WorkbenchIcon))
+  }
   // Optional: a composition without the settings forms keeps the page but
   // shows the write switch read-only.
   const forms: ConfigForms | undefined = ctx.get('configForms')
@@ -136,6 +155,7 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
     name: 'conversation.input.dock',
     id: 'xiaoshi-quickstart',
+    inject: () => ({ openLocalSession }),
     order: -10,
     locale: PLATFORM_NS,
   }, HeroQuickStart))
