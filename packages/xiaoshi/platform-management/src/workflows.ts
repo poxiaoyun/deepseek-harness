@@ -11,6 +11,7 @@ import {
 } from '@xiaoshiai/dsh-gateway'
 import type { CollectedInput, CollectOptions, QuestionCard } from './questions.ts'
 import { planDeployment, type DeploymentChartRead } from './deployment.ts'
+import type { MohaSession } from './moha-session.ts'
 import { isUnset } from './values.ts'
 
 /** How one route is addressed by a workflow step. */
@@ -25,6 +26,8 @@ export interface RouteBinding {
 
 /** One step of a planned write. */
 export interface PlannedStep {
+  /** Optional Host-selected Moha credential destination, without the token. */
+  readonly mohaSession?: MohaSession | undefined
   /** The route this step calls. */
   readonly route: RouteBinding
   /** The completed input of this step. */

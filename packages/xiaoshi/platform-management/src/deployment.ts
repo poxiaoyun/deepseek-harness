@@ -3,6 +3,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { GatewayError, isBusinessTenant, isObject } from '@xiaoshiai/dsh-gateway'
 import { pinyin } from 'pinyin-pro'
+import { planMohaSession } from './moha-session.ts'
 import { chartValues } from './deployment-values.ts'
 import type { RouteBinding, WorkflowRuntime } from './workflows.ts'
 
@@ -57,6 +58,13 @@ async function findChart(runtime: WorkflowRuntime, tenant: string, hint: string 
   const qualified = /^([^/]+)\/([^/:@]+)/.exec(hint ?? '')
   const preferredOwner = qualified?.[1]
   let search = qualified?.[2] ?? hint
+  const prompt = runtime.task ? '' : runtime.userRequest ?? ''
+  if (!hint?.includes(':') && /pd\s*分离|prefill.{0,12}decode|预填充.{0,12}解码/i.test(prompt)
+    && !/(?:不要|无需|不使用|非)\s*pd/i.test(prompt) && (!search || /^(sglang|vllm|vllm-ascend|pd分离|pd)$/i.test(search))) {
+    if (/sglang/i.test(prompt) && !/vllm/i.test(prompt)) search = 'sglang-pd'
+    else if (/vllm/i.test(prompt) && !/sglang/i.test(prompt)) search = 'vllm-ascend-pd'
+    else search = 'pd'
+  }
   let retriedPd = false
   while (true) {
     const sources = [...new Set([tenant, 'system', undefined])]
@@ -198,10 +206,14 @@ export async function planDeployment(runtime: WorkflowRuntime, input: Record<str
   const values = await chartValues(runtime, schema, pathParams, input.values ?? known.values, {
     name, reference, editing, update(value) { name = value },
   })
+  const moha = (isObject(values.registry) && values.registry.name === 'moha')
+    || (isObject(values.model) && values.model.modelSource === 'moha')
+  const published = moha ? (await runtime.readPlatformDefaults?.())?.mohaAddress : undefined
+  const mohaSession = planMohaSession(reference, schema, values, published)
   const body = { ...known, id, name, ...(description === undefined ? {} : { description }), application: reference, values }
   return {
     title: `部署计划 · ${name}`,
-    steps: [{ route: create, input: { ...operation, body }, name: '创建应用实例' }],
+    steps: [{ route: create, input: { ...operation, body }, name: '创建应用实例', mohaSession }],
     reference: { ...pathParams, name: id, instanceId: id },
   }
 }

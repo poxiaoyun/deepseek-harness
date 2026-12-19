@@ -101,7 +101,7 @@ function validPath(value: string): boolean {
 function validHttpUrl(value: string): boolean {
   try {
     const parsed = new URL(value)
-    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !parsed.username && !parsed.password
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !parsed.username && !parsed.password && !parsed.search && !parsed.hash
   } catch {
     return false
   }
@@ -221,15 +221,13 @@ export async function collectModelSource(
   if (source === 'moha' && mohaPolicy.supported) {
     handled.add(group + '/mohaAddress')
     let address = source === current || !current ? supplied('mohaAddress') : ''
-    let fromPlatform = false
     if (!address) {
       const candidate = (await readDefaults()).mohaAddress
       if (typeof candidate === 'string' && validHttpUrl(candidate.trim())) {
         address = candidate.trim()
-        fromPlatform = true
       }
     }
-    if (mohaPolicy.required && (!address || (editing && !fromPlatform))) {
+    if (mohaPolicy.required && !address) {
       address = await ask({
         id: 'values/' + group + '/mohaAddress',
         question: 'Moha 服务地址',
@@ -268,11 +266,18 @@ export async function collectModelSource(
   if (encryptionFields.has('modelEncrypted')) {
     const modelEncrypted = catalog?.get(selected) ?? false
     const encryption: Record<string, unknown> = isObject(values.encryption) ? { ...values.encryption, modelEncrypted } : { modelEncrypted }
-    if (modelEncrypted && encryptionFields.has('kmsAddress')
-      && (typeof encryption.kmsAddress !== 'string' || !encryption.kmsAddress.trim())) {
+    if (source === 'moha' && !mohaPolicy.supported) {
+      const address = (await readDefaults()).mohaAddress
+      if (typeof address === 'string' && validHttpUrl(address.trim())) encryption.mohaAddress = address.trim()
+    } else delete encryption.mohaAddress
+    if (modelEncrypted && encryptionFields.has('kmsAddress')) {
       const kms = (await readDefaults()).kmsAddress
-      if (typeof kms === 'string' && validHttpUrl(kms.trim())) encryption.kmsAddress = kms.trim()
-    }
+      if (typeof kms !== 'string' || !validHttpUrl(kms.trim())) {
+        throw new Error('该加密模型需要 KMS 服务地址，请先在 Rune Console 中检查平台配置')
+      }
+      encryption.kmsAddress = kms.trim()
+      handled.add('encryption/kmsAddress')
+    } else delete encryption.kmsAddress
     values.encryption = encryption
   }
   if (selected && bodyFields(schema, root.get('api')).properties.has('modelName')) {

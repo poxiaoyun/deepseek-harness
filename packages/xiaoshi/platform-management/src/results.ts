@@ -126,6 +126,7 @@ const roleFieldLabels = new Map([
 
 function appendSettings(lines: string[], values: Record<string, unknown>): void {
   const labels = new Map<string, string>([
+    ['encryption/mohaAddress', 'Moha 服务地址'],
     ['scheduling/minMember', '最小协同调度节点数'],
     ['encryption/modelEncrypted', '加密模型'],
     ['encryption/kmsAddress', 'KMS 服务地址'],
@@ -200,13 +201,20 @@ function appendDeployment(lines: string[], body: Record<string, unknown>): void 
  */
 export function approvalDetails(title: string, steps: readonly ApprovalStep[]): string {
   const lines = [`**${inlineText(title)}**`]
-  steps.forEach(({ request, input, name, route, monitorAfter }, index) => {
+  steps.forEach(({ request, input, name, route, monitorAfter, mohaSession }, index) => {
     lines.push('', `**${index + 1}. ${inlineText(name)}**`, '')
     for (const [key, value] of Object.entries(input.pathParams ?? {})) {
       appendField(lines, scopeLabels.get(key) ?? key, value)
     }
     if (route.path === workspaceInstancesRoute && request.method === 'POST' && isObject(request.body)) {
       appendDeployment(lines, request.body)
+      if (mohaSession) appendField(lines, 'Moha 鉴权', '批准后将当前 Rune 登录令牌写入实例配置，用于拉取模型')
+      else if (isObject(request.body.values)) {
+        const { registry, model } = request.body.values
+        if ((isObject(registry) && registry.name === 'moha') || (isObject(model) && (model.modelSource ?? model.source) === 'moha')) {
+          appendField(lines, 'Moha 鉴权', '不传递登录令牌，仅可拉取无需鉴权的模型')
+        }
+      }
     } else {
       if (request.path.endsWith(':stop')) lines.push('停止后，当前连接和正在运行的服务可能中断。')
       if (request.method === 'DELETE') lines.push('删除后资源可能无法恢复，请核对目标。')

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { indexOpenApi, isBusinessOperation, prepareRequest, workspaceInstancesRoute } from '@xiaoshiai/dsh-gateway'
+import { planMohaSession, withMohaSession } from '../src/moha-session.ts'
 import { planDeployment } from '../src/deployment.ts'
 import { approvalDetails } from '../src/results.ts'
 import { chartValues } from '../src/deployment-values.ts'
@@ -195,6 +196,8 @@ it('fills platform Moha and KMS addresses for encrypted Moha models and prompts 
     encryption: { modelEncrypted: true, kmsAddress: 'https://kms.rune.test' },
   })
 
+  withGlobals.readPlatformDefaults.mockResolvedValueOnce({ mohaAddress: 'https://moha.rune.test', kmsAddress: '' })
+  await expect(chartValues(withGlobals, strictMohaSchema, scope, undefined, identity)).rejects.toThrow('KMS')
   const withoutGlobals = setup('moha')
   withoutGlobals.collect.mockImplementation(async cards => Object.fromEntries(cards.map(q => [
     q.id, q.id === 'values/registry/mohaAddress' ? 'https://manual-moha.test' : q.options?.[0]?.label,
@@ -254,6 +257,7 @@ const realInferenceCharts = [
 
 it.runIf(existsSync(realChartsDir))('validates all 17 real inference Charts and 63 source combinations against their schemas', async () => {
   let combinations = 0
+  let bindings = 0
   for (const chartName of realInferenceCharts) {
     const dir = join(realChartsDir, chartName)
     const rawSchema = JSON.parse(readFileSync(join(dir, 'values.schema.json'), 'utf8')) as Record<string, unknown>
@@ -300,6 +304,25 @@ it.runIf(existsSync(realChartsDir))('validates all 17 real inference Charts and 
       const values = await chartValues(runtime, rawSchema, scope, undefined, {
         name: chartName, reference: `system/${chartName}:1.0.0`, editing: false, update: vi.fn(),
       })
+      const application = 'system/' + chartName + ':1.0.0'
+      const binding = planMohaSession(application, rawSchema, values, 'https://moha.rune.test')
+      const optedIn = JSON.stringify(rawSchema).includes('"mohaToken"')
+      expect(Boolean(binding), application).toBe(index === 0 && optedIn)
+      if (binding) {
+        bindings++
+        const pd = chartName === 'sglang-pd'
+        expect(binding).toMatchObject(pd ? { group: 'model', field: 'modelAccessToken' } : { group: 'registry', field: 'token' })
+        const request = {
+          method: 'POST', path: '/instances', query: {}, headers: {}, mediaType: 'application/json', body: { application, values },
+        }
+        const wire = withMohaSession(request, binding, 'test-session-secret')
+        expect(wire.body).toMatchObject({ values: { [binding.group]: { [binding.field]: 'test-session-secret' } } })
+        expect(JSON.stringify(request)).not.toContain('test-session-secret')
+        expect(planMohaSession(application, rawSchema, values, 'https://other.test')).toBeUndefined()
+        expect(planMohaSession(application.replace('system/', 'team/'), rawSchema, values, binding.address)).toBeUndefined()
+        expect(planMohaSession(application, rawSchema, { ...values, imageSettings: { registry: 'other.test' } }, binding.address))
+          .toBeUndefined()
+      }
       expect(prepareRequest(route, { pathParams: scope, body: values })).toMatchObject({ method: 'POST' })
       const detail = approvalDetails(`部署计划 · ${chartName}`, [{
         name: '创建应用实例',
@@ -316,4 +339,5 @@ it.runIf(existsSync(realChartsDir))('validates all 17 real inference Charts and 
     }
   }
   expect(combinations).toBe(63)
+  expect(bindings).toBe(12)
 })

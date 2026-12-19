@@ -33,6 +33,7 @@ import { readBillingQuotas } from './billing.ts'
 import { BUSINESS_PRESENTATION, isBusinessReport } from './business-report.ts'
 import { reportIdentity, taskStore } from './tasks.ts'
 import { resolveConfig, type Config } from './config.ts'
+import { withMohaSession } from './moha-session.ts'
 import { monitoringParameters, readResourceMonitoring } from './monitoring.ts'
 import { isMonitoringReport, MONITORING_PRESENTATION } from './monitoring-report.ts'
 import { createScopeInput } from './operation-scope.ts'
@@ -238,6 +239,7 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
       session.signal.throwIfAborted()
       return userQuestions.ask({ questions, agent: exec.agent, signal: session.signal })
     }
+    let defaults: Record<string, unknown> | undefined
     const client: WorkflowRuntime = {
       get userRequest() { return userRequest(exec) },
       async collect(questions: QuestionCard[]): Promise<Record<string, string | undefined>> {
@@ -283,11 +285,14 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
       readMirrorEndpoints: () => request(session, { path: '/api/moha/mirror-endpoints' }),
       async readPlatformDefaults(): Promise<Record<string, unknown>> {
         try {
+          if (defaults) return defaults
           const { data } = await request(session, { path: '/api/iam/public-configurations/global' })
-          return isObject(data) ? data : {}
+          defaults = isObject(data) ? { mohaAddress: data.mohaAddress, kmsAddress: data.kmsAddress } : {}
         } catch {
-          return {}
+          session.signal.throwIfAborted()
+          defaults = {}
         }
+        return defaults
       },
       readDeploymentChart({ owner, application, version, search }): Promise<GatewayResponse> {
         // Only the deployment flow calls this. A foreign owner/version comes from
@@ -371,8 +376,16 @@ export function createTools(ctx: Context, rawConfig?: Config, fetchImpl?: typeof
               throw new Error('写入权限或审批已失效')
             }
             assertBusinessOperation(step.request, session.identity)
-            const response = await request(session, step.request)
-            results.push({ step: step.name, ...response })
+            if (step.mohaSession) {
+              if (step.route.path !== workspaceInstancesRoute || session.identity.expiresAt <= Date.now()) throw new Error('请重新登录')
+              const response = await request(session, withMohaSession(step.request, step.mohaSession, session.token))
+              // Apps can echo the entire instance, including values and rendered resources.
+              const id = isObject(step.request.body) ? step.request.body.id : undefined
+              results.push({ step: step.name, status: response.status, etag: undefined, data: { id } })
+            } else {
+              const response = await request(session, step.request)
+              results.push({ step: step.name, ...response })
+            }
           } catch (error) {
             const unknown = error instanceof GatewayError && error.outcomeUnknown
             if (!unknown) await task.mark(index, 'failed')

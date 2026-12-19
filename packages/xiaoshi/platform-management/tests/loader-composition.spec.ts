@@ -169,6 +169,7 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
       ].join('\n\n') + '\n\n', { headers: { 'content-type': 'text/event-stream' } })
     }
     if (url.pathname === '/openapi/openapi.json') return reply({ openapi: '3.1.0', paths: {
+      '/api/moha/models': { get: {} },
       [instancePath]: { get: {}, post: { requestBody: { required: true, content: {
         'application/json': { schema: { type: 'object', required: ['id', 'application', 'values'] } },
       } } } },
@@ -180,6 +181,7 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
       } },
     } })
     if (url.pathname === '/api/apps/tenants/system/applications') {
+      if (url.searchParams.get('search') === 'sglang-pd') return reply({ items: [{ id: 'sglang-pd', latestVersion: { version: '1' } }] })
       expect(url.searchParams.get('search')).toBe('golang')
       expect(url.searchParams.get('view')).toBe('catalog')
       return reply({ items: [
@@ -188,6 +190,22 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
       ] })
     }
     if (url.pathname === '/api/apps/tenants/team/applications' || url.pathname === '/api/apps/applications') return reply({ items: [] })
+    if (url.pathname === '/api/moha/models') return reply({ items: [{ name: 'Qwen', organization: 'team' }] })
+    if (url.pathname === '/api/iam/public-configurations/global') return reply({ mohaAddress: 'https://moha.test' })
+    if (url.pathname === '/api/apps/tenants/system/applications/sglang-pd/versions') return reply({ items: [{ id: '1' }] })
+    if (url.pathname === '/api/apps/tenants/system/applications/sglang-pd/versions/1') {
+      const model = {
+        properties: { modelSource: { enum: ['moha', 'local'] }, name: { type: 'string' } },
+        allOf: [{
+          if: { properties: { modelSource: { const: 'moha' } } },
+          then: { properties: {
+            mohaAddress: { type: 'string' },
+            modelAccessToken: { type: 'string', format: 'password', writeOnly: true, 'x-platform-default': 'mohaToken' },
+          } },
+        }],
+      }
+      return reply({ reference: 'system/sglang-pd:1', schema: Buffer.from(JSON.stringify({ properties: { model } })).toString('base64') })
+    }
     if (url.pathname === '/api/apps/tenants/system/applications/golang/versions') return reply({ items: [{ id: '1.4.1' }] })
     if (url.pathname === '/api/apps/tenants/system/applications/golang/versions/1.4.1') {
       return reply({ reference: 'system/golang:1.4.1', schema })
@@ -214,6 +232,7 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
     if (url.pathname === '/api/apps/tenants/team/clusters/develop/workspaces/lab/instances' && init?.method === 'POST') {
       const payload = JSON.parse(typeof init.body === 'string' ? init.body : '{}') as { id: string }
       writes.push(payload)
+      if (payload.id === 'pd-demo') return reply({ ...payload, echo: init.body })
       if (payload.id === 'broken') return new Response(null, { status: 409 })
       if (payload.id === 'uncertain') throw new Error('timeout')
       return reply({ id: payload.id })
@@ -364,6 +383,11 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
         expect(question.options).toEqual([{ label: '开发集群（develop）' }])
       }
       if (question.intent?.kind === 'plan-review') {
+        if (question.detail?.includes('system/sglang-pd:1')) {
+          expect(question.detail).toContain('Moha 鉴权')
+          expect(question.detail).not.toContain('fixture')
+          return { id: question.id, selected: [approve ? '批准并部署' : '取消操作'] }
+        }
         if (question.intent.approve.startsWith('批准全部')) return { id: question.id, selected: [question.intent.approve] }
         expect(writes).toHaveLength(0)
         expect(question.intent).toMatchObject({ presentation: 'inline' })
@@ -600,6 +624,24 @@ it('uses the selected tenant for inference, monitoring and confirmed deployment'
   expect(cross.results[0]?.result.isError).toBe(true)
   expect(prompts).toEqual([])
   expect(writes).toHaveLength(4)
+  userPrompt('帮我部署一个 SGLang PD 分离推理服务')
+  const pd = { id: 'apps.instance.create', fields: { application: 'sglang', instanceId: 'pd-demo' } }
+  const pdPreview = await workflow('pd-preview', { action: 'preview', ...pd })
+  expect(pdPreview).toMatchObject({ outcome: 'preview' })
+  expect(JSON.stringify(pdPreview)).not.toContain('modelAccessToken')
+  approve = false
+  expect(await workflow('pd-cancel', { action: 'start', ...pd })).toMatchObject({ outcome: 'cancelled' })
+  expect(writes).toHaveLength(4)
+  approve = true
+  const pdResult = await workflow('pd-submit', { action: 'start', ...pd })
+  expect(pdResult).toMatchObject({ outcome: 'submitted', steps: [{ data: { id: 'pd-demo' } }] })
+  expect(JSON.stringify(pdResult)).not.toContain('modelAccessToken')
+  expect(writes[4]).toMatchObject({
+    application: 'system/sglang-pd:1',
+    values: { model: { modelSource: 'moha', name: 'team/Qwen', mohaAddress: 'https://moha.test', modelAccessToken: 'fixture' } },
+  })
+  expect(prompts).not.toContain('values/model/modelAccessToken')
+  prompts.length = 0
   const readClusters = (call: string) => callTool('xiaoshi_call', call, { method: 'GET', path: clusterPath })
   expect(await readClusters('team-clusters')).toMatchObject({ data: { items: [{ id: 'develop' }, { id: 'gpu' }] } })
   expect(await rpc('/xiaoshi-iam', 'selectTenant', { tenantId: 'member' })).toMatchObject({
